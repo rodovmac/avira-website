@@ -1,0 +1,32 @@
+server {
+    listen 80;
+    server_name AVIRA_HOST;
+    location ^~ /.well-known/acme-challenge/ {
+        root /var/www/avira-acme;
+    }
+    location / {
+        return 308 https://AVIRA_HOST$request_uri;
+    }
+}
+server {
+    listen 443 ssl;
+    server_name AVIRA_HOST;
+    ssl_certificate CERT_FULLCHAIN;
+    ssl_certificate_key CERT_PRIVATE_KEY;
+    ssl_protocols TLSv1.2 TLSv1.3;
+
+    client_max_body_size 6m;
+
+    location / {
+        proxy_pass http://127.0.0.1:3010;
+        proxy_http_version 1.1;
+        proxy_set_header Host AVIRA_HOST;
+        proxy_set_header X-Forwarded-Host AVIRA_HOST;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header OAI-Authenticated-User-Id "";
+        proxy_set_header OAI-Authenticated-User-Email "";
+        proxy_set_header OAI-Authenticated-User-Full-Name "";
+        proxy_set_header OAI-Authenticated-User-Full-Name-Encoding "";
+    }
+}

@@ -1,0 +1,30 @@
+[Unit]
+Description=Avira administrator and moderation panel
+After=network.target
+
+[Service]
+Type=simple
+User=avira-admin
+Group=avira-admin
+WorkingDirectory=/opt/avira-admin/current
+EnvironmentFile=/etc/avira/pilot.env
+EnvironmentFile=/etc/avira/admin.env
+Environment=NODE_ENV=production
+Environment=PORT=3011
+Environment=AVIRA_ADMIN_STATE=/var/lib/avira-admin
+StateDirectory=avira-admin
+StateDirectoryMode=0700
+UMask=0077
+ExecStart=/usr/local/bin/node server.mjs
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/avira-admin
+MemoryMax=350M
+CPUQuota=80%
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,33 @@
+# Avira deployment
+
+The existing test website is hosted on an Oracle Linux VM, behind Nginx:
+
+- Visitor website: https://avira-test.dynv6.net/
+- Administrator panel: https://avira-test.dynv6.net/admin/
+- Test artist: https://avira-test.dynv6.net/artists/rodov-grigory/
+
+## Components and current installation
+
+| Component | Source | Runtime |
+| --- | --- | --- |
+| Website | `app/`, `components/`, `lib/`, `db/`, `drizzle/` | Next.js standalone, `avira.service`, loopback 3010, `/opt/avira/current` |
+| Administrator and moderation | `deploy/admin/` | Independent Node.js service, `avira-admin.service`, loopback 3011, `/opt/avira-admin/current` |
+| WhatsApp relay | `deploy/whatsapp/` | Windows ASUS, Node.js and Chrome; separate saved WhatsApp session |
+
+At repository setup the VM uses copied release directories, not Git checkouts. The main website release predates the WhatsApp-button source in this repository; the administrator service uses the later version 1.1.0. The test artist page is served by the administrator service. Do not assume that every file in the repository is already deployed to the main website.
+
+## What a push does
+
+Pushing saves source to the private GitHub repository and runs the configured GitHub Actions checks. It does **not** update the live website, administrator service, or running Windows relay. No deployment webhook, runner, or GitHub Actions deployment credentials have been configured by this setup.
+
+To make pushes deploy automatically, a separate deployment workflow and restricted server access must be configured, including environment configuration, release backups, health checks, and rollback. Keep deployment credentials in GitHub environment secrets and on the server, never in Git. Changing the website hostname also requires DNS, HTTPS, and Google OAuth callback updates.
+
+## Manual deployment
+
+Use the checked-in commit as the input to each release. Build the main Next.js service on Linux following `deploy/oracle/README.md`. Prepare administrator dependencies on Linux following `deploy/admin/README.md`; do not copy Windows `node_modules` to Linux.
+
+Before switching a service, back up its database and uploaded media, preserve its environment file, create a versioned release directory, and retain the previous release. Switch the corresponding `current` symlink only after checks pass. Verify the service, HTTPS routes, access controls, and relevant user flows. Save the deployed Git commit SHA alongside the release.
+
+The WhatsApp process currently runs from the earlier extracted source directory. Moving that running process to the repository is a separate operational step: stop only the Avira instance, use the same external state and routing configuration, restart from this checkout, and verify the linked business number. Never move or commit its authentication profile into Git.
+
+Private state currently lives outside the source tree in `/var/lib/avira`, `/var/lib/avira-admin`, protected `/etc/avira` files, and `%LOCALAPPDATA%\Avira\WhatsApp` on Windows. These paths are not repository content.

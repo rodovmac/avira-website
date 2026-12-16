@@ -1,0 +1,39 @@
+name: Check Avira
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  services:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        component: [admin, whatsapp]
+    defaults:
+      run:
+        working-directory: deploy/${{ matrix.component }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: deploy/${{ matrix.component }}/package-lock.json
+      - run: npm ci --no-audit --no-fund
+        env:
+          PUPPETEER_SKIP_DOWNLOAD: 'true'
+      - run: npm test
+  website:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx next build --webpack
+        env:
+          NEXT_TELEMETRY_DISABLED: '1'
+      - run: npx tsc --noEmit

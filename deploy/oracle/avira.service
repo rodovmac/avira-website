@@ -1,0 +1,30 @@
+[Unit]
+Description=Avira Oracle pilot
+After=network.target
+
+[Service]
+Type=simple
+User=avira
+Group=avira
+WorkingDirectory=/opt/avira/current
+EnvironmentFile=/etc/avira/pilot.env
+Environment=NODE_ENV=production
+Environment=HOSTNAME=127.0.0.1
+Environment=PORT=3010
+Environment=AVIRA_DATA_DIR=/var/lib/avira
+Environment=NEXT_TELEMETRY_DISABLED=1
+StateDirectory=avira
+StateDirectoryMode=0700
+UMask=0077
+ExecStartPre=/usr/bin/env node deploy/oracle/migrate.mjs
+ExecStart=/usr/bin/env node server.js
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/avira
+
+[Install]
+WantedBy=multi-user.target
