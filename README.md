@@ -2,6 +2,12 @@
 
 Avira is an art marketplace pilot for Israel, with a gallery, artist profiles, administrator moderation, and a WhatsApp messaging relay. This repository is the source of truth for future website changes.
 
+**Live website:** https://avira-test.dynv6.net/
+
+**Source repository:** https://github.com/rodovmac/avira-website
+
+`main` corresponds to the deployed website. The newer, un-deployed catalogue WhatsApp integration is preserved in `development/whatsapp-catalog`. The test artist's WhatsApp link and the administrator service remain part of the current installation. GitHub displays source files; visitors use the live website link above.
+
 ## Source layout
 
 - `app/`, `components/`, `lib/`, `db/`, `drizzle/`: the website, authentication, catalogue, private records, and chat.

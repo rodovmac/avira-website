@@ -3,7 +3,6 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { GET } from '../../app/api/whatsapp/route.ts'
 import { createRelay, readConfig, safeText } from './relay.mjs'
 
 const businessNumber = '12025550100'
@@ -16,15 +15,6 @@ const question = 'Картина ещё доступна?'
 function makeMessage(id, sender, body, quotedId = null, type = 'chat') {
   return { id, sender, body, quotedId, type }
 }
-
-test('public link contains the business number and artwork code, only for configured cards', async () => {
-  process.env.AVIRA_WHATSAPP_NUMBER = businessNumber
-  process.env.AVIRA_WHATSAPP_WORKS = '4,xyz,17'
-  assert.deepEqual(await GET().json(), { 4: `https://wa.me/${businessNumber}?text=AVIRA%20ART-4%0A` })
-  delete process.env.AVIRA_WHATSAPP_NUMBER
-  assert.deepEqual(await GET().json(), {})
-  delete process.env.AVIRA_WHATSAPP_WORKS
-})
 
 test('privacy applies to phrases, contact patterns, links and numbers written in multiple alphabets', () => {
   assert.equal(safeText(question, 'phrases'), question)

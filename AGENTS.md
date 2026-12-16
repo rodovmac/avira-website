@@ -2,6 +2,8 @@
 
 This repository is the source of truth for Avira's website, administrator panel, and WhatsApp relay. Work independently within the user's requested scope.
 
+`main` must correspond to the deployed website. Put not-yet-deployed feature work in a separate branch; commit and push it there. Do not silently replace `main` with a newer, un-deployed variant. After an authorized deployment is verified, merge the matching tested change into `main`. Save-only requests remain on their feature branch.
+
 ## Preserve existing work
 
 Before editing, run `git status --short`, inspect relevant diffs, fetch `origin`, and compare the current branch with its upstream. Preserve uncommitted user changes. Never discard work, reset a branch destructively, or force-push. Resolve diverged histories without overwriting user work.

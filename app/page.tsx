@@ -1,6 +1,6 @@
 'use client'
 import {useEffect,useRef,useState} from 'react'
-import {Heart,UserRound,Globe,ChevronDown,ChevronLeft,ChevronRight,SlidersHorizontal,Search,X,Menu,Image as Pic,Frame,Check,Plus,ShoppingBag,Expand,MessageCircle} from 'lucide-react'
+import {Heart,UserRound,Globe,ChevronDown,ChevronLeft,ChevronRight,SlidersHorizontal,Search,X,Menu,Image as Pic,Frame,Check,Plus,ShoppingBag,Expand} from 'lucide-react'
 import { AddressEditor, addressLabels, cities, cityKey, ParcelDimensions, type Addresses } from './delivery-controls'
 import { ChatConsole, ChatInviteCreator, messagesLabel } from './chat-controls'
 import { estimatePilotDelivery, sampleParcel } from '../lib/delivery'
@@ -25,16 +25,6 @@ export default function Gallery(){
  const [addresses,setAddresses]=useState<Addresses>({})
  const [demoCity,setDemoCity]=useState('')
  const [chatInvite,setChatInvite]=useState('')
- const [whatsappLinks,setWhatsappLinks]=useState<Record<string,string>>({})
- useEffect(()=>{
-  const controller=new AbortController()
-  fetch('/api/whatsapp',{signal:controller.signal})
-   .then(response=>response.ok?response.json():{})
-   .then(setWhatsappLinks)
-   .catch(()=>{})
-  return ()=>controller.abort()
- },[])
- const whatsappLabel='Написать в WhatsApp|כתבו ב-WhatsApp|راسلنا عبر واتساب|Message on WhatsApp'
  const addressReturn=useRef('account')
  useEffect(()=>{
   if(panel!=='cart')return
@@ -68,11 +58,7 @@ export default function Gallery(){
  let state=Math.floor(seed*4294967296)
  for(let n=rank.length-1;n>0;n--){state=(Math.imul(state,1664525)+1013904223)>>>0;let k=Math.floor(state/4294967296*(n+1));[rank[n],rank[k]]=[rank[k],rank[n]]}
  const results=items.flatMap(x=>{let j=x.variants.findIndex(a=>(!max||price(a.net)<=+max)&&(!wide||a.width&&a.width<=+wide));return j<0||tab&&x.type!==tab||!check(x.style,styles)||!check(x.tech,media)||![x.title,x.artist,x.tech,x.style].join(' ').toLowerCase().includes(q.trim().toLowerCase())?[]:[{...x,j,cost:price(x.variants[j].net)}]}).sort((a,b)=>sort===1?a.cost-b.cost:sort===2?b.cost-a.cost:sort===3?b.id-a.id:rank[a.id]-rank[b.id])
- function whatsappLink(workId:number){
-  const href=whatsappLinks[workId]
-  return href&&<a className="whatsapp-link" href={href} target="_blank" rel="noopener noreferrer"><MessageCircle size={18} aria-hidden="true"/>{t(whatsappLabel)}</a>
- }
- function grid(list:(typeof items[number]&{j?:number})[]){return list.length?<div className="grid">{list.map(x=>{let j=x.j||0,a=x.variants[j];return <article key={x.id}>{heart(x.id)}<button className="tile" onClick={()=>show(x.id,j)}><img src={'/'+x.id+'.webp'} alt={t(x.title)}/><strong>{t(x.title)}</strong><span>{x.artist} · {t(x.tech)} {a.width?<bdi>{a.width} × {a.height} {t(cm)}</bdi>:null}</span><div>{cash(price(a.net))} <small>{t(types[x.type])}</small></div></button>{whatsappLink(x.id)}</article>})}</div>:<p>{t('Пока нет работ|אין יצירות|لا توجد أعمال|No works here yet')}</p>}
+ function grid(list:(typeof items[number]&{j?:number})[]){return list.length?<div className="grid">{list.map(x=>{let j=x.j||0,a=x.variants[j];return <article key={x.id}>{heart(x.id)}<button className="tile" onClick={()=>show(x.id,j)}><img src={'/'+x.id+'.webp'} alt={t(x.title)}/><strong>{t(x.title)}</strong><span>{x.artist} · {t(x.tech)} {a.width?<bdi>{a.width} × {a.height} {t(cm)}</bdi>:null}</span><div>{cash(price(a.net))} <small>{t(types[x.type])}</small></div></button></article>})}</div>:<p>{t('Пока нет работ|אין יצירות|لا توجد أعمال|No works here yet')}</p>}
  const nav=<><button onClick={()=>{reset();catalog()}}>{t(cat)}</button><button onClick={()=>{reset();T(2);catalog()}}>{t(types[2])}</button><button onClick={()=>{A('');P('artists')}}>{t(authors)}</button><button onClick={()=>{A('');P('order')}}>{t(order)}</button><button onClick={()=>P('idea')}>{t(idea)}</button></>
  const headings:Record<string,string>={listing:sell,order,idea,offer,cart,artists:authors,likes:fav,account,filter,fit,menu:'Меню|תפריט|القائمة|Menu',detail:types[work.type],zoom:work.title,buyerAddress:addressLabels.buyer,artistAddress:addressLabels.artist,messages:messagesLabel}
  const form=data[panel]||{}
@@ -128,7 +114,7 @@ export default function Gallery(){
  {panel==='detail'&&<><article>{heart(id)}<button className="display" onClick={()=>P('zoom')}><img style={artStyle} src={'/'+id+'.webp'} alt={t(work.title)}/><Expand size={20}/></button></article><h2>{t(work.title)}</h2><button className="link" onClick={()=>{A(work.artist);P('artists')}}>{work.artist}</button><span>{t(work.style)} · {t(work.tech)} · {t('Эскиз ИИ|סקיצת AI|رسم بالذكاء الاصطناعي|AI concept')}</span>{chooser}
  {physical&&<ParcelDimensions parcel={sampleParcel(variant.width,variant.height,Boolean(f))} t={t}/>}
  <button className="primary" onClick={()=>{saveBasket([...basket.filter(x=>x.id!==id),{id,v,f}]);P('cart')}}><ShoppingBag size={18}/>{t('В корзину|הוספה לסל|أضف إلى السلة|Add to basket')}</button>
- {physical&&<button className="secondary" onClick={()=>P('fit')}><Frame size={18}/>{t(fit)}</button>}<button onClick={()=>P('offer')}>{t(offer)}</button>{whatsappLink(id)}<small>{t(demo)}</small></>}
+ {physical&&<button className="secondary" onClick={()=>P('fit')}><Frame size={18}/>{t(fit)}</button>}<button onClick={()=>P('offer')}>{t(offer)}</button><small>{t(demo)}</small></>}
  {panel==='fit'&&<><div className="row"><select aria-label={t(cat)} value={id} onChange={e=>{I(+e.target.value);V(0);F(0)}}>{items.filter(x=>x.type!==3).map(x=><option key={x.id} value={x.id}>{t(x.title)}</option>)}</select><input aria-label={t(fit)} type="file" accept="image/*" onChange={e=>{let a=e.target.files?.[0];if(a){Z(URL.createObjectURL(a));J([]);O([50,42])}}}/></div>
  <div dir="ltr" className="stage" ref={stage} onPointerDown={e=>{if(points.length===1||points.length===0&&measure)J([...points,coords(e)]);else O(coords(e))}}>{wall&&<img className="wall" alt="" src={wall}/>}<img draggable={false} alt={t(work.title)} src={'/'+id+'.webp'} style={{...artStyle,width:width*(ratio||1/300*100)+'%',aspectRatio:width+'/'+height,left:pos[0]+'%',top:pos[1]+'%'}} onPointerDown={e=>{if(!measure||points.length===2){e.stopPropagation();e.currentTarget.setPointerCapture(e.pointerId)}}} onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))O(coords(e))}}/>{points.map(([x,y],j)=><i key={j} style={{left:x+'%',top:y+'%'}}/>)}</div>
  <small>{t('Загрузите фото стены. Введите длину известного отрезка в см и отметьте две точки на фото. Перетаскивайте картину.|העלו תמונת קיר. הזינו אורך בס״מ וסמנו שתי נקודות בתמונה. גררו את הציור.|ارفع صورة الجدار وأدخل الطول بالسنتيمتر وحدد نقطتين ثم اسحب اللوحة.|Upload a wall photo. Enter a known length in cm and tap its two endpoints. Drag the artwork.')}</small>

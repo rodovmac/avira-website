@@ -1,0 +1,34 @@
+{
+  "captured_date": "2026-12-16",
+  "website_url": "https://avira-test.dynv6.net/",
+  "website_release": "5e319a9a64be243669c19d0f387340a9c804a267",
+  "admin_release": "20261216-v2",
+  "public_markup_sha256": "067da06aea4f3526ea8d14e68378f177082f217041570594193bbe7793783f37",
+  "public_assets": {
+    "public/0.webp": "039739ee3b15ed4f358830fe86be1e6348359879230c92ecc7b0207e2eaddc6b",
+    "public/1.webp": "c033ca14b54446f655bc8d2a1bf0e86e25886f5c8cbda7c5e4e73915f297c982",
+    "public/2.webp": "3c9d15d572241cb50addbaafe5d8a75147b6844f316c6e9e05548646d47a02df",
+    "public/3.webp": "ef7f4660769b0c54a74ba7931be1cf67bd2d3bbd76c989e561de042ae55a2c1e",
+    "public/4.webp": "efe40c38d8329c453d88bb638d851c39cc1c6509ea2673330d5a8ddab7e1b43f",
+    "public/5.webp": "0e06b27a366305e3753dc8af26f6e365353fc2c3560bc739c576b52873165ede",
+    "public/6.webp": "19c8e75d5a2e4a263fa9befd79f5812607222bd8f46a444236065c4adfc89805",
+    "public/7.webp": "2e76f4d2acc2fc5f2710ec9a48733f6c89b7fab31f27f66c8c4bdfbed8f25ba9",
+    "public/8.webp": "9293e9306c9724c11e16fa1358f97de6bf02d38d402e3d597a1b28af27c53b6f",
+    "public/favicon.svg": "6dc14703f3e422c9f50233d31c2a9e1c488539703dd3e0e18be57636b5447a28",
+    "public/room.webp": "2c2e7925cebeec5e93ebf271c26febc2129bafda7b26ac490da9c96a99d1bed6"
+  },
+  "stylesheet_assets": {
+    ".next/static/css/ceb2e366e6c84300.css": "0d4c704478b235f5cd0ba3b04fb0eb6d998a47e19d51059616e28e4870e83dd3"
+  },
+  "admin_source": {
+    "deploy/admin/admin.css": "b211bde74c253c77cdaa57f3e660aec6aaac110c5b3dfc483da1128f1c6d7f08",
+    "deploy/admin/admin.js": "eadc7281029bdb01974eea2303833a0964f70d06f35c5dfe01bf6fccb27ef293",
+    "deploy/admin/avira-admin.service": "a17a59e54049f9d63781c4a71fcb716b7a062258e9888e2da7b1f2b64fdf697d",
+    "deploy/admin/index.html": "7f05b745526fd96588c57ec40dd3bc47fb216061646be556306a9f88fbeeaf43",
+    "deploy/admin/package-lock.json": "cf73dafaf11d2b7bb94789adb558a067374b500c12843ca13d9f0be8d748d18d",
+    "deploy/admin/package.json": "a3717bfcaf9f3e751b7c814f423375a2575fdfcfdc8e8a3040a7c6239da09c83",
+    "deploy/admin/README.md": "c278666f3e3d15cafdacf14bd397ec7599a755a2b83af1256ab5335267dc8bad",
+    "deploy/admin/server.mjs": "c597f46ae7e575cd67feff36e7ac4b9189602924c2cdf3cb8bff9f3de1f05b3c",
+    "deploy/admin/store.mjs": "8007cf7e0ed3bc88eab5266a3d04124ee976f5ae31789b79d12fe2ea8ecbf47a"
+  }
+}

@@ -17,20 +17,3 @@ dialog{width:540px;max-width:96vw;max-height:94dvh;border:0;padding:0;border-rad
 .chat-log{display:flex;flex-direction:column;gap:10px;max-height:min(42vh,440px);overflow:auto;padding:5px 3px;overscroll-behavior:contain}
 .chat-bubble{max-width:86%;margin-inline-end:auto;background:#f5f0e8;padding:8px 12px;border-radius:10px;white-space:pre-wrap}
 .chat-bubble.chat-own{margin-inline-start:auto;margin-inline-end:0;background:#efe5d9}
-
-.whatsapp-link {
-  display: inline-flex;
-  align-items: center;
-  align-self: start;
-  gap: .45rem;
-  margin-block: .45rem;
-  padding: .45rem .7rem;
-  color: #215941;
-  border: 1px solid currentColor;
-  border-radius: 999px;
-  text-decoration: none;
-}
-
-.whatsapp-link:hover, .whatsapp-link:focus-visible {
-  background: #e4f1e8;
-}

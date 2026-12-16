@@ -14,7 +14,13 @@ The existing test website is hosted on an Oracle Linux VM, behind Nginx:
 | Administrator and moderation | `deploy/admin/` | Independent Node.js service, `avira-admin.service`, loopback 3011, `/opt/avira-admin/current` |
 | WhatsApp relay | `deploy/whatsapp/` | Windows ASUS, Node.js and Chrome; separate saved WhatsApp session |
 
-At repository setup the VM uses copied release directories, not Git checkouts. The main website release predates the WhatsApp-button source in this repository; the administrator service uses the later version 1.1.0. The test artist page is served by the administrator service. Do not assume that every file in the repository is already deployed to the main website.
+The VM uses copied release directories, not Git checkouts. The `main` branch has been aligned with the visitor website at the address above. The website runs release `5e319a9a64be243669c19d0f387340a9c804a267`; the administrator service runs release `20261216-v2`, version 1.1.0. The test artist page is served by the administrator service.
+
+The not-yet-deployed catalogue WhatsApp-button integration is preserved in branch `development/whatsapp-catalog`. It is intentionally absent from the live catalogue and from `main`. The running relay and the WhatsApp link on the test artist profile are separate, already working components.
+
+`deploy/oracle/live-baseline.json` records checksums taken from the running server. After a production build, `python scripts/verify-live-baseline.py` verifies the homepage's public markup, the stylesheet, public assets and administrator source against that captured baseline. Build-specific JavaScript names differ between build environments; this comparison does not claim binary identity of complete builds or verify browser hydration.
+
+The legacy `.openai/hosting.json` identifies the original Sites project. It does not connect this GitHub repository to the Oracle deployment.
 
 ## What a push does
 
