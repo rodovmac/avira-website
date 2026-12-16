@@ -22,9 +22,17 @@ The not-yet-deployed catalogue WhatsApp-button integration is preserved in branc
 
 The legacy `.openai/hosting.json` identifies the original Sites project. It does not connect this GitHub repository to the Oracle deployment.
 
+## GitHub Pages
+
+https://rodovmac.github.io/avira-website/ redirects to the visitor website. Publish only the static entry page from the root of the gh-pages branch. After committing changes to deploy/github-pages on main, run:
+
+    git subtree push --prefix=deploy/github-pages origin gh-pages
+
+Verify the published HTML and the destination. The gallery, sign-in and APIs run on Oracle.
+
 ## What a push does
 
-Pushing saves source to the private GitHub repository and runs the configured GitHub Actions checks. It does **not** update the live website, administrator service, or running Windows relay. No deployment webhook, runner, or GitHub Actions deployment credentials have been configured by this setup.
+Pushing saves source to the GitHub repository and runs the configured GitHub Actions checks. It does **not** update the live website, administrator service, or running Windows relay. No deployment webhook, runner, or GitHub Actions deployment credentials have been configured by this setup.
 
 To make pushes deploy automatically, a separate deployment workflow and restricted server access must be configured, including environment configuration, release backups, health checks, and rollback. Keep deployment credentials in GitHub environment secrets and on the server, never in Git. Changing the website hostname also requires DNS, HTTPS, and Google OAuth callback updates.
 
