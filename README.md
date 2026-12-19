@@ -2,7 +2,7 @@
 
 Avira is an art marketplace pilot for Israel, with a gallery, artist profiles, administrator moderation, and a WhatsApp messaging relay. This repository is the source of truth for future website changes.
 
-**Live website:** https://avira-test.dynv6.net/
+**Live website:** https://avira-art.com/
 
 **Source repository:** https://github.com/rodovmac/avira-website
 

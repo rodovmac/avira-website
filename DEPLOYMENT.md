@@ -1,10 +1,16 @@
 # Avira deployment
 
-The existing test website is hosted on an Oracle Linux VM, behind Nginx:
+The Avira gallery is hosted on an Oracle Linux VM, behind Nginx:
 
-- Visitor website: https://avira-test.dynv6.net/
-- Administrator panel: https://avira-test.dynv6.net/admin/
-- Test artist: https://avira-test.dynv6.net/artists/rodov-grigory/
+- Visitor website: https://avira-art.com/
+- Administrator panel: https://avira-art.com/admin/
+- Test artist: https://avira-art.com/artists/rodov-grigory/
+
+## Domain migration on 2026-12-19
+
+Porkbun serves an apex A record for the Oracle VM and a www CNAME to avira-art.com. The website and administrator service share AVIRA_PUBLIC_ORIGIN=https://avira-art.com in /etc/avira/pilot.env. Google OAuth uses https://avira-art.com/auth/callback.
+
+Use deploy/oracle/avira-art.conf for the gallery and www redirect, and avira-legacy.conf for the old avira-test.dynv6.net redirect. Keep both certificates renewing via avira-certbot-renew.timer with webroot /var/www/avira-acme. The avira-art-http.conf file was only used for initial certificate issuance and must stay disabled after cutover. Keep the existing Nginx callback map and login rate limit in place.
 
 ## Components and current installation
 
