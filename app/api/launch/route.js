@@ -3,6 +3,7 @@ import { getAviraUser, isSameOriginWrite } from '../../auth'
 import { readPrivateFile } from '../../../lib/private-files'
 import {
   migrate,
+  relayOnline,
   period,
   editPeriod,
   limit,
@@ -78,9 +79,7 @@ export async function GET(req) {
     ? period(db, registration.artist, registration.registered)
     : null
   const { promo, today, email, wa, auto, max, templates } = config(db)
-  const online = !!db
-    .prepare("SELECT 1 FROM health WHERE channel='wa' AND success>?")
-    .get(Date.now() - 120000)
+  const online = relayOnline(db, wa)
   return json({
     online,
     benefit,
@@ -219,6 +218,7 @@ export async function POST(req) {
         health: db.prepare('SELECT * FROM health').all(),
       })
     }
+    if (bridge) check(cfg.wa && req.headers.get('x-avira-business') === cfg.wa)
     if (mail || bridge) {
       if (op === 'heartbeat') {
         db.prepare(
@@ -326,7 +326,12 @@ export async function POST(req) {
     }
     const owner = (await getAviraUser())?.userId
     if (!owner) return json({}, 401)
-    if (op === 'phone') return json({ challenge: issue(db, owner, x.phone) })
+    if (op === 'phone') {
+      const challenge = issue(db, owner, x.phone)
+      return json(
+        relayOnline(db, cfg.wa, now) ? { challenge, business: cfg.wa } : {},
+      )
+    }
     const me = db.prepare('SELECT * FROM mobiles WHERE owner=?').get(owner)
     check(me)
     if (op === 'registerArtist') {
@@ -398,10 +403,7 @@ export async function POST(req) {
       }
       if (op === 'open') {
         check(
-          db
-            .prepare("SELECT 1 FROM health WHERE channel='wa' AND success>?")
-            .get(now - 120000) &&
-            cfg.wa &&
+          relayOnline(db, cfg.wa, now) &&
             me.verified &&
             me.reachable &&
             db

@@ -172,7 +172,7 @@ export function Mobile({ s, t }) {
             )
             if (!p?.isValid()) throw Error()
             const r = await post('phone', { phone: p.number })
-            V(r.challenge)
+            V(r.challenge ? { code: r.challenge, business: r.business } : null)
             M('')
             s.reload()
           } catch {
@@ -197,22 +197,26 @@ export function Mobile({ s, t }) {
           )}
         </button>
       </form>
-      {challenge && s.wa && !s.mobile?.verified && (
-        <a
-          target="_blank"
-          rel="noreferrer"
-          href={
-            'https://wa.me/' +
-            s.wa.slice(1) +
-            '?text=AVIRA%20VERIFY%20' +
-            challenge
-          }
-        >
-          {t(
-            'Отправить код через WhatsApp|שלחו קוד דרך WhatsApp|إرسال الرمز عبر WhatsApp|Send code via WhatsApp',
-          )}
-        </a>
-      )}
+      {challenge &&
+        s.online &&
+        challenge.business === s.wa &&
+        s.wa &&
+        !s.mobile?.verified && (
+          <a
+            target="_blank"
+            rel="noreferrer"
+            href={
+              'https://wa.me/' +
+              s.wa.slice(1) +
+              '?text=AVIRA%20VERIFY%20' +
+              challenge.code
+            }
+          >
+            {t(
+              'Отправить код через WhatsApp|שלחו קוד דרך WhatsApp|إرسال الرمز عبر WhatsApp|Send code via WhatsApp',
+            )}
+          </a>
+        )}
       {(!s.wa || !s.online) && (
         <small>
           {t(

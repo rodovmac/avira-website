@@ -69,7 +69,7 @@ client.on('ready', async () => {
 client.on('disconnected', () => { ready = false })
 client.on('auth_failure', () => { ready = false; console.error('Avira: WhatsApp authorisation failed.') })
 async function exchange(input){
- const r=await fetch('https://avira-art.com/api/launch',{method:'POST',redirect:'error',signal:AbortSignal.timeout(10000),headers:{Authorization:'Bearer '+process.env.AVIRA_WA_BRIDGE,'Content-Type':'application/json'},body:JSON.stringify(input)})
+ const r=await fetch('https://avira-art.com/api/launch',{method:'POST',redirect:'error',signal:AbortSignal.timeout(10000),headers:{'x-avira-business':'+'+businessNumber,Authorization:'Bearer '+process.env.AVIRA_WA_BRIDGE,'Content-Type':'application/json'},body:JSON.stringify(input)})
  if(!r.ok)throw Error('Exchange failed')
  return r.json()
 }

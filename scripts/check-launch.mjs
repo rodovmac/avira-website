@@ -67,6 +67,7 @@ const proc = spawn(
     stdio: 'inherit',
   },
 )
+let business = '+12025550100'
 async function request(u, data, q = '', status = 200) {
   const r = await fetch(base + q, {
     method: data ? 'POST' : 'GET',
@@ -74,6 +75,7 @@ async function request(u, data, q = '', status = 200) {
       origin,
       'x-avira': '1',
       cookie: cookies[u] || '',
+      ...(u === bridge ? { 'x-avira-business': business } : {}),
       authorization: u === admin || u === bridge ? 'Bearer ' + u : '',
       ...(Buffer.isBuffer(data)
         ? { 'content-type': 'image/jpeg', 'x-room': q.slice(1) }
@@ -115,6 +117,19 @@ try {
     'example[.]com',
   ])
     assert.throws(() => screened(s))
+  const guest = await request('')
+  assert.equal(guest.email, 'avira-art@outlook.com')
+  assert.equal(guest.wa, '+972552988733')
+  await request(bridge, { op: 'heartbeat' }, '', 400)
+  assert.equal(
+    (await request('artist', { op: 'phone', phone: '+12025550101' })).challenge,
+    undefined,
+  )
+  assert.equal((await request('')).online, false)
+  business = guest.wa
+  await request(bridge, { op: 'heartbeat' })
+  assert.equal((await request('')).online, true)
+  console.log('support contacts and mismatched bridge checks passed')
   const ticket = {
     op: 'ticket',
     name: 'Test',
