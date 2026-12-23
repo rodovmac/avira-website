@@ -77,12 +77,14 @@ async function request(u, data, q = '', status = 200) {
       cookie: cookies[u] || '',
       ...(u === bridge ? { 'x-avira-business': business } : {}),
       authorization: u === admin || u === bridge ? 'Bearer ' + u : '',
-      ...(Buffer.isBuffer(data)
-        ? { 'content-type': 'image/jpeg', 'x-room': q.slice(1) }
-        : { 'content-type': 'application/json' }),
+      ...(data instanceof FormData
+        ? {}
+        : Buffer.isBuffer(data)
+          ? { 'content-type': 'image/jpeg', 'x-room': q.slice(1) }
+          : { 'content-type': 'application/json' }),
     },
     body: data
-      ? Buffer.isBuffer(data)
+      ? data instanceof FormData || Buffer.isBuffer(data)
         ? data
         : JSON.stringify(data)
       : undefined,
@@ -248,6 +250,44 @@ try {
   console.log(
     'individual periods, Jerusalem date, repeat registration and isolation passed',
   )
+  // A private work need not be published before previewing its ad.
+  const audioForm = (voiceSize = 44100) => {
+    const form = new FormData()
+    form.set(
+      'options',
+      JSON.stringify({
+        op: 'render',
+        id,
+        seconds: 60,
+        format: 'portrait',
+        template: 'room',
+        lang: 'ru',
+        volume: 0.3,
+        voiceVolume: 1,
+      }),
+    )
+    form.set('music', new Blob([new Uint8Array(22050)]))
+    form.set('voice', new Blob([new Uint8Array(voiceSize)]))
+    return form
+  }
+  await request('other', audioForm(), '', 400)
+  await request('artist', audioForm(101), '', 400)
+  const ad = await request('artist', audioForm())
+  const query = '?id=' + ad.id
+  await request('other', null, query, 400)
+  await request('', null, query, 400)
+  for (const suffix of ['', '&preview=1']) {
+    const video = await request('artist', null, query + suffix)
+    assert(video.includes(Buffer.from('mp4a')))
+    const offset = video.indexOf(Buffer.from('mvhd'))
+    assert(offset > 0)
+    assert.equal(
+      video.readUInt32BE(offset + 20) / video.readUInt32BE(offset + 16),
+      60,
+    )
+  }
+  assert.deepEqual(ad, await request('artist', audioForm()))
+  console.log('60 second private draft, sound, preview and reuse passed')
   await request('artist', { op: 'publish', id, alias: 'Art' })
   await request('buyer', { op: 'connect', id }, '', 400)
   await request(admin, { op: 'review', id, state: 'approved' })

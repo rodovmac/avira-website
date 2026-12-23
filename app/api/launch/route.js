@@ -53,7 +53,7 @@ export async function GET(req) {
     const moderator = service(req, 'AVIRA_ADMIN_BRIDGE')
     const row = db
       .prepare(
-        `SELECT ${q.has('preview') ? 'preview' : 'full'} AS bytes FROM clips c JOIN objects o ON o.id=c.work WHERE c.id=? AND (c.owner=? OR ? OR (c.state='approved' AND o.state='approved' AND (c.price IS NULL OR c.price=o.price)))`,
+        `SELECT ${q.has('preview') ? 'preview' : 'full'} AS bytes FROM clips c LEFT JOIN objects o ON o.id=c.work WHERE c.id=? AND (c.owner=? OR ? OR (c.state='approved' AND o.state='approved' AND (c.price IS NULL OR c.price=o.price)))`,
       )
       .get(id, owner, +moderator)
     if (!row?.bytes) return bad()
@@ -141,10 +141,27 @@ export async function POST(req) {
     )
       return bad()
     const photo = req.headers.get('content-type') === 'image/jpeg'
-    check(+req.headers.get('content-length') <= (photo ? 5000000 : 32000))
+    const audio = req.headers
+      .get('content-type')
+      ?.startsWith('multipart/form-data;')
+    let form
+    if (audio) {
+      check(!admin && !bridge && !mail && (await getAviraUser())?.userId)
+      const size = Number(req.headers.get('content-length'))
+      check(size > 0 && size <= 5400000)
+      form = await req.formData()
+      check(
+        typeof form.get('options') === 'string' &&
+          form.get('options').length <= 32000,
+      )
+    } else
+      check(+req.headers.get('content-length') <= (photo ? 5000000 : 32000))
     const x = photo
       ? { op: 'upload', key: req.headers.get('x-room') }
-      : await req.json()
+      : audio
+        ? JSON.parse(form.get('options'))
+        : await req.json()
+    if (audio) check(x.op === 'render')
     const { op, id, code } = x
     if (admin) {
       if (op === 'startCall') {
@@ -551,6 +568,23 @@ export async function POST(req) {
         cfg.templates.includes(x.template) &&
         +x.seconds <= cfg.max,
     )
+    const tracks = {},
+      hashes = {}
+    for (const name of ['music', 'voice']) {
+      const file = form?.get(name)
+      if (file != null) {
+        check(
+          file.size > 0 &&
+            file.size % 2 === 0 &&
+            file.size <= 44100 * Math.min(60, +x.seconds),
+        )
+        tracks[name] = Buffer.from(await file.arrayBuffer())
+        hashes[name] = digest(tracks[name])
+      }
+    }
+    const volume = Number(x.volume ?? 0.3),
+      voiceVolume = Number(x.voiceVolume ?? 1)
+    check([volume, voiceVolume].every((n) => n >= 0 && n <= 1))
     const settings = JSON.stringify({
       title,
       alias,
@@ -559,7 +593,9 @@ export async function POST(req) {
       format: x.format,
       seconds: +x.seconds,
       price: !!x.price,
-      volume: +x.volume,
+      volume,
+      voiceVolume,
+      tracks: hashes,
       extra: x.extra || [],
     })
     const key = digest(id + settings)
@@ -600,7 +636,8 @@ export async function POST(req) {
           price,
           medium: ['Oil', 'Acrylic', 'Digital'][a.medium],
         },
-        x,
+        JSON.parse(settings),
+        tracks,
       )
       db.prepare(
         "UPDATE clips SET state='draft',full=?,preview=? WHERE id=?",

@@ -1,7 +1,10 @@
 'use client'
+import { SoundPanel, renderWithAudio } from './studio-audio'
 import { useState, useEffect } from 'react'
 import { post, Contact, Notice, Mobile } from './launch'
 export function Studio({ s, t, r, a, l, records }) {
+  const [files, change] = useState({}),
+    [recording, record] = useState(false)
   const [busy, B] = useState(false),
     [err, E] = useState(''),
     [rights, R] = useState(false)
@@ -10,11 +13,12 @@ export function Studio({ s, t, r, a, l, records }) {
   const [x, X] = useState(() => ({
     alias: a.author || 'AVIRA',
     title: a.title || a.description?.slice(0, 70) || '',
-    seconds: 15,
+    seconds: Math.min(60, s.max || 60),
     format: 'portrait',
     template: s.templates?.[0] || 'room',
     price: false,
-    volume: 0.45,
+    volume: 0.3,
+    voiceVolume: 1,
     lang: ['ru', 'he', 'ar', 'en'][l],
     extra: [],
     ...JSON.parse(clips[0]?.settings || '{}'),
@@ -25,12 +29,14 @@ export function Studio({ s, t, r, a, l, records }) {
     B(true)
     E('')
     try {
-      await post(op, { ...data, id, rights })
+      if (op === 'render' && (files.music || files.voice))
+        await renderWithAudio({ ...data, id }, files)
+      else await post(op, { ...data, id, rights })
       await s.reload()
     } catch {
       E(
         t(
-          'Не удалось обработать. Проверьте фото, заголовок и настройки, затем повторите.|בדקו תמונה והגדרות ונסו שוב|راجع الصورة والإعدادات وأعد المحاولة|Check image and settings, then retry.',
+          'Не удалось обработать. Проверьте фото, формат аудио и настройки, затем повторите.|בדקו תמונה והגדרות ונסו שוב|راجع الصورة والإعدادات وأعد المحاولة|Check image and settings, then retry.',
         ),
       )
     } finally {
@@ -83,7 +89,7 @@ export function Studio({ s, t, r, a, l, records }) {
       {r.kind === 'listing' && (
         <>
           <h4>AVIRA VIDEO STUDIO</h4>
-          <details>
+          <details open>
             <summary>
               {t('Настроить ролик|עריכת סרטון|تخصيص الفيديو|Customize video')}
             </summary>
@@ -103,6 +109,7 @@ export function Studio({ s, t, r, a, l, records }) {
                   ][i],
                 )}
                 <select
+                  disabled={recording || busy}
                   value={x[k]}
                   onChange={(e) => set({ [k]: e.target.value })}
                 >
@@ -115,17 +122,9 @@ export function Studio({ s, t, r, a, l, records }) {
                 </select>
               </label>
             ))}
-            <label>
-              {t('Музыка|מוזיקה|الموسيقى|Music')}
-              <input
-                type="range"
-                min="0"
-                max="1"
-                step=".05"
-                value={x.volume}
-                onChange={(e) => set({ volume: +e.target.value })}
-              />
-            </label>
+            <SoundPanel
+              {...{ files, change, x, set, t, busy, recording, record }}
+            />
             <label>
               <input
                 type="checkbox"
@@ -153,9 +152,25 @@ export function Studio({ s, t, r, a, l, records }) {
                 </label>
               ))}
           </details>
+          <p>
+            {x.seconds} {t('сек.|שניות|ثوان|sec')} ·{' '}
+            {[
+              files.music && t('Музыка|מוזיקה|الموسيقى|Music'),
+              files.voice && t('Голос|קול|صوت|Voice'),
+            ]
+              .filter(Boolean)
+              .join(' + ') || t('Без звука|ללא שמע|بدون صوت|Silent')}
+          </p>
+          {Object.keys(x.tracks || {}).some((k) => !files[k]) && (
+            <p>
+              {t(
+                'Для нового ролика прикрепите исходные аудиофайлы заново.|לסרטון חדש יש לצרף את הקבצים שוב|أعد إرفاق الصوت للفيديو الجديد|Reattach audio files for a new video.',
+              )}
+            </p>
+          )}
           <button
             className="primary"
-            disabled={busy}
+            disabled={busy || recording}
             onClick={() => act('render')}
           >
             {busy
@@ -203,7 +218,13 @@ export function Studio({ s, t, r, a, l, records }) {
                       </button>
                     </>
                   )}
-                  <button onClick={() => X(JSON.parse(c.settings))}>
+                  <button
+                    disabled={busy || recording}
+                    onClick={() => {
+                      change({})
+                      X(JSON.parse(c.settings))
+                    }}
+                  >
                     {t('Изменить|עריכה|تعديل|Edit')}
                   </button>
                 </>
