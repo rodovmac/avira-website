@@ -1,0 +1,268 @@
+import { spawn } from 'node:child_process'
+import { DatabaseSync } from 'node:sqlite'
+import { mkdtemp, readFile, rm, mkdir, writeFile } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { once } from 'node:events'
+import assert from 'node:assert/strict'
+import {
+  digest,
+  token,
+  migrate,
+  endDate,
+  period,
+  today,
+  screened,
+} from '../lib/launch.mjs'
+import { price } from '../lib/pricing.mjs'
+import sharp from 'sharp'
+import { setTimeout as wait } from 'node:timers/promises'
+const dir = await mkdtemp(join(tmpdir(), 'av-test-')),
+  db = migrate(new DatabaseSync(join(dir, 'avira.sqlite')))
+const issuer = 'https://example.invalid',
+  origin = 'https://avira.invalid',
+  admin = token(),
+  bridge = token(),
+  users = ['buyer', 'artist', 'other', 'client'],
+  cookies = {}
+db.exec(await readFile('drizzle/0000_old_sue_storm.sql', 'utf8'))
+db.exec(
+  'CREATE TABLE avira_session(token_hash TEXT PRIMARY KEY,issuer TEXT,subject TEXT,expires INTEGER)',
+)
+const owner = (u) => digest(JSON.stringify([issuer, u]))
+for (const u of users) {
+  const t = token().slice(0, 43)
+  cookies[u] = '__Host-avira-session=' + t
+  db.prepare('INSERT INTO avira_session VALUES(?,?,?,?)').run(
+    digest(t),
+    issuer,
+    u,
+    Date.now() + 300000,
+  )
+}
+const port = 32000 + Math.floor(Math.random() * 10000),
+  base = 'http://127.0.0.1:' + port + '/api/launch'
+const proc = spawn(
+  process.execPath,
+  [
+    'node_modules/next/dist/bin/next',
+    'start',
+    '-H',
+    '127.0.0.1',
+    '-p',
+    String(port),
+  ],
+  {
+    env: {
+      ...process.env,
+      AVIRA_OIDC_ISSUER: issuer,
+      AVIRA_OIDC_ALLOWED_SUBJECTS: JSON.stringify(users),
+      AVIRA_DATA_DIR: dir,
+      AVIRA_PUBLIC_ORIGIN: origin,
+      AVIRA_ADMIN_BRIDGE: admin,
+      AVIRA_WA_BRIDGE: bridge,
+    },
+    windowsHide: true,
+    stdio: 'inherit',
+  },
+)
+async function request(u, data, q = '', status = 200) {
+  const r = await fetch(base + q, {
+    method: data ? 'POST' : 'GET',
+    headers: {
+      origin,
+      'x-avira': '1',
+      cookie: cookies[u] || '',
+      authorization: u === admin || u === bridge ? 'Bearer ' + u : '',
+      ...(Buffer.isBuffer(data)
+        ? { 'content-type': 'image/jpeg', 'x-room': q.slice(1) }
+        : { 'content-type': 'application/json' }),
+    },
+    body: data
+      ? Buffer.isBuffer(data)
+        ? data
+        : JSON.stringify(data)
+      : undefined,
+  })
+  assert.equal(r.status, status, (data?.op || 'read') + ' ' + r.status)
+  return r.headers.get('content-type').startsWith('application/json')
+    ? r.json()
+    : Buffer.from(await r.arrayBuffer())
+}
+try {
+  for (let i = 0; i < 80; i++) {
+    if (proc.exitCode !== null) throw Error('server')
+    if (
+      await fetch(base)
+        .then((r) => r.ok)
+        .catch(() => false)
+    )
+      break
+    await wait(200)
+  }
+  for (const threshold of [50000, 150000, 300000])
+    for (const step of [-1, 0, 1])
+      assert.equal(price(threshold + step), (threshold + step) / 100)
+  assert.equal(endDate('2027-11-30'), '2028-02-29')
+  assert.equal(endDate('2026-01-31'), '2026-04-30')
+  assert.equal(screened('500 ₪ · 120 × 70'), '500 ₪ · 120 × 70')
+  for (const s of [
+    '+1 202-555-0100',
+    '@contact',
+    'https://wa.me',
+    '050–123–4567',
+    'example[.]com',
+  ])
+    assert.throws(() => screened(s))
+  const ticket = {
+    op: 'ticket',
+    name: 'Test',
+    address: 'test@example.invalid',
+    id: token(),
+    subject: 'Test',
+    body: 'Test',
+  }
+  assert.deepEqual(await request('', ticket), await request('', ticket))
+  await request('', { op: 'config' }, '', 401)
+  assert.equal(
+    (await request(admin, { op: 'dashboard', support: true })).tickets.length,
+    1,
+  )
+  const photo = await sharp('public/4.webp').withMetadata().jpeg().toBuffer()
+  const first = await request('', { op: 'room' }),
+    room = await request('', { op: 'room', reader: first.reader })
+  await request('', photo, '?' + first.key, 400)
+  await request('', photo, '?' + room.key)
+  await request('', photo, '?' + room.key, 400)
+  await request('', { op: 'poll', reader: room.key }, '', 400)
+  const image = await request('', { op: 'poll', reader: room.reader })
+  assert.equal((await sharp(image).metadata()).exif, undefined)
+  await request('', { op: 'received', reader: room.reader })
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM rooms').get().n, 0)
+  console.log('dates, privacy, ticket and QR checks passed')
+  const phones = {}
+  for (const [i, u] of users.entries()) {
+    const sender = (phones[u] = '+1202555010' + i)
+    const { challenge } = await request(u, { op: 'phone', phone: sender })
+    if (u === 'artist' || u === 'other')
+      await request(u, { op: 'registerArtist' })
+    const event = { type: 'chat', body: 'AVIRA VERIFY ' + challenge, sender }
+    assert.deepEqual(
+      await request(bridge, { ...event, id: token(), sender: '+12025550109' }),
+      {},
+    )
+    const result = await request(bridge, { ...event, id: token() })
+    assert.equal(result.check, true)
+    await request(bridge, { ...result, op: 'ack', external: token() })
+    assert.deepEqual(await request(bridge, { ...event, id: token() }), {})
+    assert.equal((await request(u)).mobile.reachable, 1)
+  }
+  const id = randomUUID(),
+    a = { title: 'Ocean', price: '500', size: '60 × 80' }
+  db.prepare('INSERT INTO records VALUES(?,?,?,?,?)').run(
+    id,
+    owner('artist'),
+    'listing',
+    JSON.stringify([a]),
+    Date.now(),
+  )
+  const folder = join(dir, 'private-media', owner('artist'))
+  await mkdir(folder, { recursive: true })
+  await writeFile(join(folder, id + '.jpg'), photo)
+  assert.equal(today(Date.parse('2026-12-31T22:15:00Z')), '2027-01-01')
+  const benefit = (await request('artist')).benefit
+  assert(benefit.active)
+  const other = (await request('other')).benefit
+  await request('artist', { op: 'registerArtist' })
+  assert.deepEqual((await request('artist')).benefit, benefit)
+  await request(admin, {
+    op: 'period',
+    actor: 'test',
+    artist: benefit.artist,
+    start: '2025-01-31',
+  })
+  const expired = (await request('artist')).benefit
+  assert.equal(expired.end, '2025-04-30')
+  assert(!expired.active)
+  assert(period(db, benefit.artist, 0, '2025-04-29').active)
+  assert(!period(db, benefit.artist, 0, '2025-04-30').active)
+  assert.deepEqual((await request('other')).benefit, other)
+  console.log(
+    'individual periods, Jerusalem date, repeat registration and isolation passed',
+  )
+  await request('artist', { op: 'publish', id, alias: 'Art' })
+  await request('buyer', { op: 'connect', id }, '', 400)
+  await request(admin, { op: 'review', id, state: 'approved' })
+  const pub = await request('')
+  assert.equal(pub.objects[0].price, 500)
+  assert.equal(pub.objects[0].width, 60)
+  assert(!JSON.stringify(pub).includes(phones.artist))
+  const r = await request('buyer', { op: 'connect', id }),
+    r2 = await request('other', { op: 'connect', id })
+  assert.notEqual(r.code, r2.code)
+  await request('other', { op: 'read', code: r.code }, '', 400)
+  const event = {
+    id: token(),
+    sender: phones.buyer,
+    type: 'chat',
+    body: 'AVIRA ' + r.code + '\n500 ₪?',
+  }
+  const sent = await request(bridge, event)
+  assert.equal(sent.number, phones.artist)
+  assert.deepEqual(await request(bridge, event), {})
+  await request(bridge, { op: 'ack', id: sent.id, external: 'test-msg' })
+  assert.equal(
+    (
+      await request(bridge, {
+        sender: phones.artist,
+        id: token(),
+        quotedId: 'test-msg',
+        type: 'chat',
+        body: 'Yes',
+      })
+    ).number,
+    phones.buyer,
+  )
+  await request('buyer', { op: 'phone', phone: '+12025550108' })
+  await request(bridge, { ...event, id: token() }, '', 200).then((r) =>
+    assert(!r.id),
+  )
+  console.log('OTP, phone change, isolation, reply and duplicate checks passed')
+  const opts = {
+    op: 'render',
+    id,
+    lang: 'he',
+    format: 'portrait',
+    template: 'room',
+    seconds: 5,
+    volume: 0.5,
+    price: true,
+  }
+  const clip = await request('artist', opts)
+  assert.deepEqual(clip, await request('artist', opts))
+  const q = '?id=' + clip.id
+  await request('other', null, q, 400)
+  await request('artist', { op: 'submit', id: clip.id })
+  await request('', null, q, 400)
+  await request(admin, {
+    op: 'review',
+    video: true,
+    id: clip.id,
+    state: 'approved',
+  })
+  assert((await request('', null, q)).length > 5000)
+  db.prepare('UPDATE objects SET price=501').run()
+  await request('', null, q, 400)
+  await request('artist', { op: 'hide', id })
+  assert.equal((await request('')).objects.length, 0)
+  console.log('clip privacy, moderation, price and withdrawal passed')
+} finally {
+  if (proc.exitCode === null) {
+    const ended = once(proc, 'exit')
+    proc.kill()
+    await ended
+  }
+  db.close()
+  await rm(dir, { recursive: true, force: true, maxRetries: 4 })
+}

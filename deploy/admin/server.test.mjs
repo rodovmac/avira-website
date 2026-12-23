@@ -27,6 +27,15 @@ test('HTTP authorization, CSRF, private uploads, versioned moderation and revoke
   assert.equal((await fetch(base+'/admin/api/artists',{method:'POST',headers:{...auth,'Content-Type':'application/json'},body:JSON.stringify({name:'Test'})})).status,403)
   assert.equal((await fetch(base+'/admin/api/artists',{method:'POST',headers:{...write,Origin:'https://evil.invalid','Content-Type':'application/json'},body:JSON.stringify({name:'Test'})})).status,403)
   const a=await (await fetch(base+'/admin/api/artists',{method:'POST',headers:{...write,'Content-Type':'application/json'},body:JSON.stringify({name:'Test Artist',phone:'12025550101'})})).json()
+  assert.equal(a.phone,undefined)
+  const hidden=await (await fetch(base+'/admin/api/bootstrap',{headers:auth})).json()
+  assert.equal(hidden.artists[0].phone,undefined)
+  process.env.AVIRA_PHONE_ADMINS='moderator@example.com'
+  const visible=await (await fetch(base+'/admin/api/bootstrap',{headers:auth})).json()
+  assert.equal(visible.artists[0].phone,'12025550101')
+  assert(!JSON.stringify(visible.audit).includes('12025550101'))
+  delete process.env.AVIRA_PHONE_ADMINS
+
   assert.ok(a.id)
   const activation=await fetch(base+'/admin/api/artists/'+a.id,{method:'PATCH',headers:{...write,'Content-Type':'application/json'},body:JSON.stringify({version:1,status:'active'})});assert.equal(activation.status,200)
   const photo=await sharp({create:{width:100,height:80,channels:3,background:'#426750'}}).jpeg().withMetadata({exif:{IFD0:{Artist:'Private Artist Metadata'}}}).toBuffer()

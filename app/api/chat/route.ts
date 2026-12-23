@@ -1,3 +1,5 @@
+import {migrate} from '../../../lib/launch.mjs'
+import {getDb} from '../../../db'
 import { sql } from '../../../db'
 import { getAviraUser, isSameOriginWrite } from '../../auth'
 import { chatModes, isChatPhrase, type ChatMode, type ChatRole } from '../../../lib/chat'
@@ -91,6 +93,7 @@ export async function POST(req: Request) {
   const user = await getAviraUser()
   if (!user) return json({ error: 'sign_in' }, 401)
   if (req.headers.get('x-avira') !== '1' || !isSameOriginWrite(req)) return json({ error: 'forbidden' }, 403)
+  if (!migrate(getDb()).prepare('SELECT 1 FROM mobiles WHERE owner=?').get(user.userId)) return json({error:'phone_required'},403)
   const body = await req.json().catch(() => null) as Record<string, unknown> | null
 
   if (body?.action === 'invite') {

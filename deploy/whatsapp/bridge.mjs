@@ -68,6 +68,27 @@ client.on('ready', async () => {
 })
 client.on('disconnected', () => { ready = false })
 client.on('auth_failure', () => { ready = false; console.error('Avira: WhatsApp authorisation failed.') })
+async function exchange(input){
+ const r=await fetch('https://avira-art.com/api/launch',{method:'POST',redirect:'error',signal:AbortSignal.timeout(10000),headers:{Authorization:'Bearer '+process.env.AVIRA_WA_BRIDGE,'Content-Type':'application/json'},body:JSON.stringify(input)})
+ if(!r.ok)throw Error('Exchange failed')
+ return r.json()
+}
+async function deliver(number,body){
+ const destination=await client.getNumberId(number.slice(1))
+ if(!ready||!destination?._serialized||!directChat.test(destination._serialized))throw Error('Unavailable')
+ const sent=await client.sendMessage(destination._serialized,body,{linkPreview:false,parseVCards:false})
+ return sent?.id?._serialized||null
+}
+if(process.env.AVIRA_WA_BRIDGE&&!pairingOnly){
+ client.on('message_ack',(m,ack)=>{if(ready&&ack>=2&&m.fromMe)exchange({op:'delivered',external:m.id._serialized}).catch(()=>{})})
+ setInterval(()=>{if(ready)queue=queue.then(async()=>{
+ await exchange({op:'heartbeat'})
+ const item=await exchange({op:'outbox'})
+ if(!item.id)return
+ const ok=await deliver(item.address,item.reply).catch(()=>null)
+ await exchange({op:'receipt',id:item.id,ok:!!ok})
+ }).catch(()=>console.error('Avira: support unavailable'))},30000).unref()
+}
 client.on('message', message => {
   if (!relay || !ready || message.fromMe || message.isStatus || !directChat.test(message.from)) return
   queue = queue.then(async () => {
@@ -75,13 +96,19 @@ client.on('message', message => {
     const sender = await numberFor(message.from)
     if (!sender) return
     const quoted = message.hasQuotedMsg ? await message.getQuotedMessage() : null
-    await relay.handle({
+    const event={
       id: message.id?._serialized,
       sender,
       quotedId: message.hasQuotedMsg ? quoted?.id?._serialized ?? 'unresolved' : null,
       type: message.hasMedia || message.isForwarded ? 'unsupported' : message.type,
       body: typeof message.body === 'string' ? message.body.replace(/\r\n?/g, '\n') : '',
-    })
+    }
+    if(!process.env.AVIRA_WA_BRIDGE)return relay.handle(event)
+    const result=await exchange({...event,sender:'+'+sender})
+    if(!result.number)return
+    let external=null
+    try{external=await deliver(result.number,result.text)}
+    finally{await exchange({op:'ack',id:result.id,check:result.check,number:result.number,version:result.version,external})}
   }).catch(() => console.error('Avira: an incoming WhatsApp message could not be handled.'))
 })
 for (const signal of ['SIGINT', 'SIGTERM']) {

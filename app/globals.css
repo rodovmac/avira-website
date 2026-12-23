@@ -17,3 +17,13 @@ dialog{width:540px;max-width:96vw;max-height:94dvh;border:0;padding:0;border-rad
 .chat-log{display:flex;flex-direction:column;gap:10px;max-height:min(42vh,440px);overflow:auto;padding:5px 3px;overscroll-behavior:contain}
 .chat-bubble{max-width:86%;margin-inline-end:auto;background:#f5f0e8;padding:8px 12px;border-radius:10px;white-space:pre-wrap}
 .chat-bubble.chat-own{margin-inline-start:auto;margin-inline-end:0;background:#efe5d9}
+
+.av-box,.av-note{padding:16px;margin:12px 0;background:#f6f4ef;color:#153c39;border-radius:12px;line-height:1.5;min-width:0;overflow-wrap:anywhere}
+.av-box summary{cursor:pointer;font-weight:600}
+.av-box :is(input:not([type=checkbox]),select,textarea,img,video){max-width:100%;display:block;margin-block:6px}
+.av-box video{width:100%;max-height:55vh;background:#142d2a}
+.av-box button,.av-box a{margin:6px;padding:9px;display:inline-flex;align-items:center}
+.av-box label{display:block}
+.av-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:16px}
+.av-camera{display:none!important}
+@media(pointer:coarse){.av-camera{display:block!important}}
