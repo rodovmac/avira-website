@@ -73,7 +73,6 @@ if(req.method==='GET'&&['/admin','/admin/','/admin/admin.js','/admin/launch.js',
 if(path==='/admin/api/launch'){
  const user=req.method==='GET'?admin(req):writeAccess(req)
  const key=process.env.AVIRA_ADMIN_BRIDGE
- if(!key||key.length<32)throw new Problem(503,'Не настроен защищённый канал к сайту')
  const target=new URL('http://127.0.0.1:3010/api/launch')
  const options={headers:{authorization:'Bearer '+key,'Content-Type':'application/json'}}
  if(req.method==='GET'){
@@ -83,9 +82,11 @@ if(path==='/admin/api/launch'){
  options.method='POST'
  const input=await data(req)
  const support=permission(user,'AVIRA_SUPPORT_ADMINS')
- if((['reply','close'].includes(input.op)&&!support)||(['config','period'].includes(input.op)&&!permission(user,'AVIRA_SETTINGS_ADMINS')))throw new Problem(403,'Недостаточно прав')
+ if(input.op==='startCall'&&!permission(user,'AVIRA_PHONE_ADMINS'))throw new Problem(403,'Недостаточно прав')
+ if((['reply','close','dispute'].includes(input.op)&&!support)||(['config','period'].includes(input.op)&&!permission(user,'AVIRA_SETTINGS_ADMINS')))throw new Problem(403,'Недостаточно прав')
  options.body=JSON.stringify({...input,profiles:store.db.prepare("SELECT id,created,CASE WHEN mode='anonymous' THEN pseudonym ELSE name END name FROM artists").all(),actor:user.email,support,phones:permission(user,'AVIRA_PHONE_ADMINS')})
  }
+ if(!key||key.length<32)throw new Problem(503,'Не настроен защищённый канал к сайту')
  const result=await fetch(target,options)
  if(!result.ok)throw new Problem(400,'Проверьте данные и статус материала')
  res.writeHead(200,{...headers,'Content-Type':result.headers.get('content-type')})

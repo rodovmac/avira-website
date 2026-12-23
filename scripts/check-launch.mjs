@@ -156,6 +156,48 @@ try {
   await request('', { op: 'received', reader: room.reader })
   assert.equal(db.prepare('SELECT COUNT(*) n FROM rooms').get().n, 0)
   console.log('dates, privacy, ticket and QR checks passed')
+  await request('client', { op: 'phone', phone: '+12025550109' })
+  await request('client', { op: 'callback' })
+  const pending = (await request('client')).callback
+  assert(pending.id)
+  assert.equal((await request(admin, { op: 'dashboard' })).calls.length, 0)
+  await request(admin, { op: 'startCall', id: pending.id }, '', 400)
+  const call = await request(admin, {
+    op: 'startCall',
+    actor: 'test',
+    phones: true,
+    id: pending.id,
+  })
+  assert.equal(call.phone, '+12025550109')
+  await request(
+    'artist',
+    { op: 'confirmCall', id: pending.id, pin: call.pin },
+    '',
+    400,
+  )
+  await request(
+    'client',
+    { op: 'confirmCall', id: pending.id, pin: '000000' },
+    '',
+    400,
+  )
+  await request('client', { op: 'confirmCall', id: pending.id, pin: call.pin })
+  await request(
+    'client',
+    { op: 'confirmCall', id: pending.id, pin: call.pin },
+    '',
+    400,
+  )
+  const checked = (await request('client')).mobile
+  assert(checked.verified && !checked.reachable)
+  assert(
+    !JSON.stringify(db.prepare('SELECT * FROM phone_audit').all()).includes(
+      call.phone,
+    ),
+  )
+  console.log(
+    'callback permissions, identity, invalid code, single use and site-only status passed',
+  )
   const phones = {}
   for (const [i, u] of users.entries()) {
     const sender = (phones[u] = '+1202555010' + i)
@@ -216,6 +258,24 @@ try {
   const r = await request('buyer', { op: 'connect', id }),
     r2 = await request('other', { op: 'connect', id })
   assert.notEqual(r.code, r2.code)
+  await request('buyer', {
+    op: 'send',
+    id: token(),
+    text: 'Test',
+    code: r.code,
+  })
+  await request('other', { op: 'flag', code: r.code }, '', 400)
+  await request('buyer', { op: 'flag', code: r.code })
+  assert.equal((await request('buyer')).threads[0].held, 1)
+  await request(admin, {
+    op: 'dispute',
+    kind: 'chat',
+    actor: 'test',
+    support: true,
+    id: r.code,
+    open: false,
+  })
+  assert.equal((await request('buyer')).threads[0].held, 0)
   await request('other', { op: 'read', code: r.code }, '', 400)
   const event = {
     id: token(),

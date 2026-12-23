@@ -1,4 +1,4 @@
-import { readFileSync, mkdirSync } from 'node:fs'
+import { readFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import whatsapp from 'whatsapp-web.js'
 import qrcode from 'qrcode-terminal'
@@ -18,9 +18,15 @@ process.umask(0o077)
 const state = resolve(statePath)
 mkdirSync(state, { recursive: true, mode: 0o700 })
 
+function pairingStatus(value){
+ if(pairingOnly)writeFileSync(resolve(state,'pairing-status.json'),JSON.stringify({status:value,time:Date.now()}),{mode:0o600})
+}
+pairingStatus('starting')
 const originalAttach = Client.prototype.attachEventListeners
 Client.prototype.attachEventListeners = async function (...args) { for (let attempt = 0; ; attempt++) { try { return await originalAttach.apply(this, args) } catch (error) { if (attempt >= 2 || !/Target closed/.test(error.message)) { console.error('Avira: listener setup failed:', error.message); throw error } console.log('Avira: retrying listener setup after browser context changed.'); await new Promise(resolve => setTimeout(resolve, 1000)) } } }
+const visibleQR=pairingOnly&&process.env.AVIRA_WA_PHONE_PAIR!=='1'
 const client = new Client({
+  ...(visibleQR?{puppeteer:{headless:false,defaultViewport:null,args:['--start-maximized']}}:{}),
   ...(process.env.AVIRA_WA_PHONE_PAIR === '1' ? { pairWithPhoneNumber: { phoneNumber: businessNumber, showNotification: true, intervalMs: 180000 } } : {}),
   authStrategy: new LocalAuth({ clientId: 'avira-pilot', dataPath: resolve(state, 'sessions') }),
 })
@@ -45,12 +51,17 @@ const relay = config && createRelay({
   onSendFailure: () => console.error('Avira: WhatsApp delivery or routing was not confirmed.'),
 })
 
-client.on('code', code => console.log('AVIRA PHONE PAIRING CODE: ' + code))
+client.on('code', code => {
+ if(!pairingOnly||!process.stdout.isTTY)return
+ pairingStatus('waiting')
+ console.log('AVIRA PHONE PAIRING CODE: ' + code)
+})
 client.on('authenticated', () => console.log('Avira: authenticated; preparing relay.'))
 client.on('loading_screen', percent => console.log('Avira: loading ' + percent + '%'))
 let ready = false
 let queue = Promise.resolve()
 client.on('qr', value => {
+  if(visibleQR){pairingStatus('qr');return}
   if (pairingOnly || (process.env.AVIRA_WA_PAIR === '1' && process.stdout.isTTY)) qrcode.generate(value, { small: true })
   else console.error('Avira: link WhatsApp from a private terminal in pairing mode.')
 })
@@ -58,8 +69,8 @@ client.on('ready', async () => {
   try {
     console.log('Avira: verifying linked number.');
     ready = await numberFor(client.info?.wid?._serialized) === businessNumber
-    if (!ready) console.error('Avira: linked number does not match the configuration.')
-    else if (pairingOnly) console.log('Avira: linked number verified. Press Ctrl+C to close pairing.')
+    if (!ready) {pairingStatus('mismatch');console.error('Avira: linked number does not match the configuration.')}
+    else if (pairingOnly) {pairingStatus('verified');console.log('Avira: linked number verified. Press Ctrl+C to close pairing.')}
     else console.log('Avira: WhatsApp relay ready.')
   } catch {
     ready = false
@@ -122,6 +133,7 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
 try {
   await client.initialize()
 } catch (error) {
+  pairingStatus('failed')
   console.error('Avira: WhatsApp client did not initialise.', error.message)
   relay?.close()
   process.exitCode = 1

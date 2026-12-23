@@ -41,6 +41,11 @@ async function launchPanel(input = {}) {
      )
    })
    .join('')}
+ <h2>Проверка телефона звонком</h2>
+ <p>Позвоните на указанный номер. Продиктуйте код только ответившему пользователю. Код вводит сам пользователь в кабинете AVIRA.</p>
+ ${data.calls.map((c) => `<p>${date(c.created)} · ${c.ready ? 'Код выдан' : 'Ожидает звонка'} <button class="button" data-call="${e(c.id)}">${c.ready ? 'Выдать новый код' : 'Начать звонок'}</button></p>`).join('') || 'Доступных заявок нет'}
+ <h2>Споры и хранение</h2><p>90 дней после последнего сообщения. Пока спор открыт, удаление приостановлено. После решения старые сообщения могут быть удалены уже при следующей проверке.</p>
+ ${data.conversations.map((c) => `<p>${e(c.kind)} · ${e(c.ref)} · ${date(c.updated)} <button class="button" data-dispute="${e(c.ref)}" data-kind="${e(c.kind)}" data-open="${c.opened ? 'no' : 'yes'}">${c.opened ? 'Завершить спор' : 'Открыть спор'}</button></p>`).join('')}
  <h2>Обращения и диалоги</h2><input id="ticket-search" placeholder="Поиск по тексту, каналу или коду">
  <select id="channel"><option value="">Все</option><option>web</option><option>wa</option><option>email</option><option>chat</option></select>
  <h3>Поддержка</h3>${tickets.map((r) => `<article data-channel="${r.channel}"><p>${date(r.created)} · ${r.channel} · № ${e(r.id)} · ${e(r.name)} · ${e(r.subject)} · ${e(r.status)}</p><p>${e(r.body)}</p><p>${e(r.reply)}</p>${r.closed ? 'Закрыто' : `<button data-reply="${r.id}">Ответить от AVIRA</button> <button data-close="${r.id}">Закрыть</button>`}</article>`).join('')}
@@ -98,8 +103,39 @@ async function launchPanel(input = {}) {
                 .toLowerCase()
                 .includes(search.value.toLowerCase())),
         )
-    root.onclick = (ev) => {
+    root.onclick = async (ev) => {
       const d = ev.target.dataset
+      if (d.call) {
+        ev.target.disabled = true
+        try {
+          const result = await api('/admin/api/launch', {
+            method: 'POST',
+            body: JSON.stringify({ op: 'startCall', id: d.call }),
+          })
+          alert(
+            'Телефон ' +
+              result.phone +
+              '\nПродиктуйте код ' +
+              result.pin +
+              '\nСрок действия 10 минут. Не запрашивайте другие коды.',
+          )
+          await launchPanel()
+        } catch (error) {
+          notify(error.message, true)
+          ev.target.disabled = false
+        }
+      }
+      if (d.dispute) {
+        const open = d.open === 'yes'
+        if (
+          confirm(
+            open
+              ? 'Открыть спор и приостановить удаление?'
+              : 'Завершить спор? Если прошло 90 дней с последнего сообщения, переписка будет удалена.',
+          )
+        )
+          launchPanel({ op: 'dispute', kind: d.kind, id: d.dispute, open })
+      }
       if (d.close) launchPanel({ op: 'close', id: d.close })
       if (d.reply) {
         const reply = prompt('Текст ответа для очереди отправки')

@@ -23,6 +23,10 @@ test('HTTP authorization, CSRF, private uploads, versioned moderation and revoke
   const raw=randomBytes(32).toString('base64url'),csrf=randomBytes(32).toString('base64url')
   db.prepare('INSERT INTO sessions VALUES(?,?,?,?,?)').run(hash(raw),'moderator@example.com','test-subject',Date.now()+600000,csrf)
   const auth={Cookie:'__Host-avira-admin='+raw},write={...auth,Origin:'https://avira.invalid','X-CSRF-Token':csrf}
+  for(const op of ['startCall','dispute']){
+   const response=await fetch(base+'/admin/api/launch',{method:'POST',headers:{...write,'Content-Type':'application/json'},body:JSON.stringify({op,phones:true,support:true})})
+   assert.equal(response.status,403)
+  }
   const initial=await fetch(base+'/admin/api/bootstrap',{headers:auth});assert.equal(initial.status,200);assert.equal((await initial.json()).csrf,csrf)
   assert.equal((await fetch(base+'/admin/api/artists',{method:'POST',headers:{...auth,'Content-Type':'application/json'},body:JSON.stringify({name:'Test'})})).status,403)
   assert.equal((await fetch(base+'/admin/api/artists',{method:'POST',headers:{...write,Origin:'https://evil.invalid','Content-Type':'application/json'},body:JSON.stringify({name:'Test'})})).status,403)

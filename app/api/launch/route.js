@@ -1,3 +1,10 @@
+import {
+  conversations,
+  dispute,
+  queueCall,
+  startCall,
+  finishCall,
+} from '../../../lib/privacy.mjs'
 import { getDb } from '../../../db'
 import { getAviraUser, isSameOriginWrite } from '../../auth'
 import { readPrivateFile } from '../../../lib/private-files'
@@ -90,6 +97,11 @@ export async function GET(req) {
     max,
     templates,
     logged: !!owner,
+    callback: db
+      .prepare(
+        'SELECT id,until,pin IS NOT NULL AS ready,tries FROM calls WHERE owner=? AND until>?',
+      )
+      .get(owner, Date.now()),
     mobile: db
       .prepare('SELECT phone,verified,reachable FROM mobiles WHERE owner=?')
       .get(owner),
@@ -108,7 +120,7 @@ export async function GET(req) {
       .all(owner),
     threads: db
       .prepare(
-        'SELECT code,title,object FROM threads JOIN objects ON object=id WHERE ? IN (a,b)',
+        "SELECT code,title,object,EXISTS(SELECT 1 FROM holds WHERE kind='chat' AND ref=code) AS held FROM threads JOIN objects ON object=id WHERE ? IN (a,b)",
       )
       .all(owner),
   })
@@ -135,6 +147,14 @@ export async function POST(req) {
       : await req.json()
     const { op, id, code } = x
     if (admin) {
+      if (op === 'startCall') {
+        check(x.phones)
+        return json(startCall(db, id, x.actor))
+      }
+      if (op === 'dispute') {
+        check(x.support)
+        dispute(db, x.kind, id, x.open, x.actor)
+      }
       if (op === 'lookup' && x.phones) {
         const user = db
           .prepare('SELECT phone FROM mobiles WHERE owner=?')
@@ -164,12 +184,29 @@ export async function POST(req) {
         )
       } else if (op === 'close')
         db.prepare('UPDATE tickets SET closed=1 WHERE id=?').run(id)
-      else if (op === 'reply')
-        db.prepare(
-          "UPDATE tickets SET reply=?,status='queued' WHERE id=? AND closed=0",
-        ).run(clean(x.reply, 3000), id)
+      else if (op === 'reply') {
+        check(x.support)
+        const updated = db
+          .prepare(
+            "UPDATE tickets SET reply=?,status='queued' WHERE id=? AND closed=0",
+          )
+          .run(clean(x.reply, 3000), id)
+        if (updated.changes)
+          db.prepare('INSERT OR REPLACE INTO support_activity VALUES(?,?)').run(
+            id,
+            now,
+          )
+      }
       return json({
         cfg: config(db),
+        conversations: x.support ? conversations(db) : [],
+        calls: x.phones
+          ? db
+              .prepare(
+                'SELECT id,created,until,pin IS NOT NULL AS ready,tries FROM calls WHERE until>? ORDER BY created',
+              )
+              .all(now)
+          : [],
         periods: [
           ...db
             .prepare(
@@ -334,6 +371,24 @@ export async function POST(req) {
     }
     const me = db.prepare('SELECT * FROM mobiles WHERE owner=?').get(owner)
     check(me)
+    if (op === 'callback') {
+      limit(db, 'callback:' + owner, 4, 86400000)
+      queueCall(db, owner)
+      return json({ ok: true })
+    }
+    if (op === 'confirmCall') {
+      finishCall(db, owner, id, x.pin)
+      return json({ ok: true })
+    }
+    if (op === 'flag') {
+      check(
+        db
+          .prepare('SELECT 1 FROM threads WHERE code=? AND ? IN (a,b)')
+          .get(code, owner),
+      )
+      dispute(db, 'chat', code, true, owner)
+      return json({ ok: true })
+    }
     if (op === 'registerArtist') {
       if (
         db.prepare('SELECT 1 FROM artist_registration WHERE owner=?').get(owner)
@@ -364,6 +419,7 @@ export async function POST(req) {
       )
       return json({ ok: true })
     }
+    if (['send', 'open', 'connect'].includes(op)) check(me.verified)
     if (op === 'connect') {
       if (id === 'demo-4' || id.startsWith('profile-')) {
         const slug = id === 'demo-4' ? 'rodov-grigory' : id.slice(8)

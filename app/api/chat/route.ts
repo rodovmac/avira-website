@@ -55,6 +55,7 @@ function getInvite(id: string) {
 }
 
 export async function GET(req: Request) {
+  migrate(getDb())
   const user = await getAviraUser()
   if (!user) return json({ error: 'sign_in' }, 401)
   const params = new URL(req.url).searchParams
@@ -93,7 +94,7 @@ export async function POST(req: Request) {
   const user = await getAviraUser()
   if (!user) return json({ error: 'sign_in' }, 401)
   if (req.headers.get('x-avira') !== '1' || !isSameOriginWrite(req)) return json({ error: 'forbidden' }, 403)
-  if (!migrate(getDb()).prepare('SELECT 1 FROM mobiles WHERE owner=?').get(user.userId)) return json({error:'phone_required'},403)
+  if (!migrate(getDb()).prepare('SELECT 1 FROM mobiles WHERE owner=? AND verified=1').get(user.userId)) return json({error:'phone_required'},403)
   const body = await req.json().catch(() => null) as Record<string, unknown> | null
 
   if (body?.action === 'invite') {

@@ -106,6 +106,11 @@ export function Mobile({ s, t }) {
     const timer = setInterval(s.reload, 5000)
     return () => clearInterval(timer)
   }, [challenge])
+  useEffect(() => {
+    if (!s.callback || s.mobile?.verified) return
+    const timer = setInterval(s.reload, 12000)
+    return () => clearInterval(timer)
+  }, [s.callback?.id, s.mobile?.verified])
   if (!s.logged)
     return (
       <a
@@ -197,6 +202,82 @@ export function Mobile({ s, t }) {
           )}
         </button>
       </form>
+      {s.mobile && !s.mobile.verified && (
+        <section className="av-call">
+          <p>
+            {t(
+              'Без WhatsApp администратор позвонит на сохранённый номер и продиктует код. Введите его только здесь. После проверки доступен чат сайта.|ללא WhatsApp נתקשר למספר השמור ונקריא קוד. הזינו אותו רק כאן כדי להשתמש בצ׳אט באתר.|بدون واتساب سيتصل المشرف بالرقم المحفوظ ويملي رمزاً. أدخله هنا فقط لاستخدام دردشة الموقع.|Without WhatsApp an administrator will call your saved number. Enter the code only here to enable site chat.',
+            )}
+          </p>
+          {!s.callback ? (
+            <button
+              className="primary"
+              onClick={() =>
+                post('callback')
+                  .then(() => {
+                    M('')
+                    s.reload()
+                  })
+                  .catch(() => M(t(fail)))
+              }
+            >
+              {t(
+                'Заказать обратный звонок|בקשת שיחה|طلب مكالمة|Request a call',
+              )}
+            </button>
+          ) : (
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault()
+                try {
+                  await post('confirmCall', {
+                    id: s.callback.id,
+                    pin: e.currentTarget.pin.value,
+                  })
+                  M('')
+                  V('')
+                  await s.reload()
+                } catch {
+                  M(
+                    t(
+                      'Код неверный или истёк|הקוד שגוי או פג תוקף|الرمز خاطئ أو منتهي|Invalid or expired code',
+                    ),
+                  )
+                  s.reload()
+                }
+              }}
+            >
+              <p>
+                {t(
+                  'Заявка принята. Код действует 10 минут с начала звонка.|הבקשה התקבלה. הקוד תקף לעשר דקות מתחילת השיחה.|تم تسجيل الطلب. الرمز صالح لعشر دقائق من بدء الاتصال.|Call requested. Code valid for 10 minutes from the call.',
+                )}
+              </p>
+              <label>
+                {t('Код звонка|קוד השיחה|رمز المكالمة|Call code')}
+                <input
+                  dir="ltr"
+                  name="pin"
+                  inputMode="numeric"
+                  pattern="[0-9]{6}"
+                  maxLength={6}
+                  autoComplete="one-time-code"
+                  required
+                />
+              </label>
+              <button className="primary" disabled={s.callback.tries >= 5}>
+                {t('Подтвердить|אימות|تأكيد|Verify')}
+              </button>
+              {s.callback.tries >= 5 && (
+                <p>
+                  {t(
+                    'Попытки исчерпаны. Дождитесь окончания срока кода.|אין עוד ניסיונות, המתינו לפקיעת הקוד.|انتظر انتهاء الرمز.|Wait until the code expires.',
+                  )}
+                </p>
+              )}
+            </form>
+          )}
+        </section>
+      )}
       {challenge &&
         s.online &&
         challenge.business === s.wa &&
@@ -303,11 +384,15 @@ export function Contact({ s, t, obj, P }) {
     >
       <summary style={{ color: '#147647' }}>
         ●{' '}
-        {obj.kind === 'order'
-          ? t('Написать заказчику|כתבו למזמין|راسل العميل|Contact client')
-          : t(
-              'Написать художнику в WhatsApp|כתבו לאמן ב־WhatsApp|راسل الفنان عبر واتساب|Message artist on WhatsApp',
-            )}
+        {!s.online
+          ? t(
+              'Написать на сайте|שליחת הודעה באתר|مراسلة عبر الموقع|Message on site',
+            )
+          : obj.kind === 'order'
+            ? t('Написать заказчику|כתבו למזמין|راسل العميل|Contact client')
+            : t(
+                'Написать художнику в WhatsApp|כתבו לאמן ב־WhatsApp|راسل الفنان عبر واتساب|Message artist on WhatsApp',
+              )}
       </summary>
       <Notice s={s} t={t} />
       <small>
@@ -315,6 +400,39 @@ export function Contact({ s, t, obj, P }) {
           'AVIRA пересылает текст без номера. Уполномоченные сотрудники могут читать переписку. Не указывайте контакты и личные данные.|הטקסט מועבר בלי מספר. צוות מורשה יכול לקרוא. אין למסור פרטים אישיים.|ينقل النص دون الرقم ويمكن للموظفين المخولين قراءته. لا تذكر بياناتك.|AVIRA relays text without numbers. Authorized staff may read messages. Avoid personal details.',
         )}
       </small>
+      <p>
+        {t(
+          'AVIRA хранит чат 90 дней после последнего сообщения. При споре переписка сохраняется до его разрешения.|השיחה נשמרת ל־90 יום מההודעה האחרונה ובמחלוקת עד לסיומה.|نحتفظ بالدردشة ٩٠ يوماً بعد آخر رسالة وفي حالة النزاع حتى حله.|AVIRA retains chat for 90 days after the last message. Open disputes pause deletion until resolved.',
+        )}
+      </p>
+      {code &&
+        rows.length > 0 &&
+        (s.threads?.some((th) => th.code === code && th.held) ? (
+          <strong>
+            {t('Спор открыт|מחלוקת פתוחה|نزاع مفتوح|Dispute open')}
+          </strong>
+        ) : (
+          <button
+            onClick={async () => {
+              if (
+                !confirm(
+                  t(
+                    'Открыть спор по этому диалогу?|לפתוח מחלוקת?|فتح نزاع؟|Open a dispute for this conversation?',
+                  ),
+                )
+              )
+                return
+              try {
+                await post('flag', { code })
+                await s.reload()
+              } catch {
+                E(t(fail))
+              }
+            }}
+          >
+            {t('Открыть спор|פתיחת מחלוקת|فتح نزاع|Open dispute')}
+          </button>
+        ))}
       {rows.map((r, i) => (
         <p key={i}>
           {r.mine ? '←' : '→'} {r.body} · {r.status}
@@ -329,7 +447,7 @@ export function Contact({ s, t, obj, P }) {
           sessionStorage.setItem(key, e.target.value)
         }}
       />
-      {!s.mobile ? (
+      {!s.mobile?.verified ? (
         <Mobile s={s} t={t} />
       ) : (
         <>
@@ -342,13 +460,13 @@ export function Contact({ s, t, obj, P }) {
             <button className="primary" onClick={() => send('open')}>
               WhatsApp ↗
             </button>
-          ) : (
+          ) : s.online ? (
             <button onClick={() => P('account')}>
               {t(
                 'Подтвердить WhatsApp|אימות WhatsApp|تأكيد واتساب|Verify WhatsApp',
               )}
             </button>
-          )}
+          ) : null}
         </>
       )}
       <output>{err}</output>

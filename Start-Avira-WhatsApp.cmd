@@ -14,10 +14,11 @@ if errorlevel 1 goto missing_node
 where npm.cmd >nul 2>&1
 if errorlevel 1 goto missing_node
 
-set "AVIRA_WHATSAPP_NUMBER=972524739402"
-set "AVIRA_WA_STATE=%LOCALAPPDATA%\Avira\WhatsApp"
+set "AVIRA_WHATSAPP_NUMBER=972552988733"
+set "AVIRA_WA_STATE=%LOCALAPPDATA%\Avira\WhatsApp-Support"
 set "AVIRA_WA_PAIR_ONLY=1"
 set "AVIRA_WA_PAIR="
+set "AVIRA_WA_PHONE_PAIR="
 if defined PUPPETEER_EXECUTABLE_PATH goto install
 if exist "%ProgramFiles%\Google\Chrome\Application\chrome.exe" set "PUPPETEER_EXECUTABLE_PATH=%ProgramFiles%\Google\Chrome\Application\chrome.exe"
 if not defined PUPPETEER_EXECUTABLE_PATH if exist "%LOCALAPPDATA%\Google\Chrome\Application\chrome.exe" set "PUPPETEER_EXECUTABLE_PATH=%LOCALAPPDATA%\Google\Chrome\Application\chrome.exe"
@@ -31,7 +32,7 @@ if errorlevel 1 goto failed
 
 :pair
 echo On the Avira phone: WhatsApp ^> Linked devices ^> Link a device.
-echo Scan the QR that appears here. This mode does not forward messages.
+echo Scan the QR in the separate WhatsApp window. This mode does not forward messages.
 node.exe bridge.mjs
 if errorlevel 1 goto failed
 popd
