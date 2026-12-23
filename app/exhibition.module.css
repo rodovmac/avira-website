@@ -10,7 +10,7 @@
 .stage {
   container-type: inline-size;
   position: relative;
-  height: clamp(380px, 69vh, 650px);
+  height: clamp(610px, calc(100svh - 78px), 850px);
   isolation: isolate;
   background: #ddc4a1;
 }
@@ -56,15 +56,15 @@
 .wall {
   top: 0;
   height: 77%;
-  background-color: #d9bb91;
+  background-color: #f6e5cc;
   background-image:
-    linear-gradient(180deg, #6d4b402b, transparent 24%, #fff2ca24 60%, #7a502230),
-    repeating-linear-gradient(119deg, transparent 0 5%, #fff4cb62 5.45% 6.65%, #fff5d52b 7.1% 9%, transparent 9.8% 15%),
+    linear-gradient(180deg, #7a553b10, transparent 24%, #fff2ca24 58%, #9c705431),
+    repeating-linear-gradient(128deg, transparent 0 242px, #80512a1a 248px 303px, #fff7dd69 311px 365px, #9b70491b 370px 391px, #fff7dd64 398px 480px, transparent 490px 720px),
     url('/gallery-plaster.webp');
   background-size: auto, auto, 460px 460px;
-  background-blend-mode: multiply, screen, multiply;
-  border-bottom: 12px solid #a98b6a;
-  box-shadow: inset 0 -3px 0 #e1c39c, inset 0 14px 42px #69492b44;
+  background-blend-mode: multiply, normal, multiply;
+  border-bottom: 10px solid #b59070;
+  box-shadow: inset 0 -3px 0 #edd1ad, inset 0 14px 48px #69492b25;
 }
 
 .floor {
@@ -73,10 +73,11 @@
   transform-origin: center top;
   transform: rotateX(57deg) scaleY(1.48);
   background:
-    linear-gradient(#4833225b, transparent 40%, #fff2d160),
+    linear-gradient(#64472f50, transparent 40%, #fff2d160),
+    repeating-linear-gradient(128deg, #fff1d050 0 12%, transparent 12% 24%),
     repeating-linear-gradient(90deg, #6f554124 0 1px, transparent 1px 146px),
     repeating-linear-gradient(0deg, #6f554143 0 1px, transparent 1px 74px),
-    #b59a79;
+    #cdb198;
   box-shadow: inset 0 4px 10px #2c1a1546;
 }
 
@@ -88,10 +89,25 @@
   background: #c5ac8e;
 }
 
+.archLeft, .archRight {
+  position: absolute;
+  top: -13%;
+  bottom: 19%;
+  width: clamp(94px, 14cqw, 240px);
+  border: clamp(14px, 2.3cqw, 36px) solid #e6c8a6;
+  border-bottom: 0;
+  border-radius: 50% 50% 0 0 / 28% 28% 0 0;
+  background: linear-gradient(100deg, #5f402f66, #e5c4a3c9 28%, #f4dfc6d4 66%);
+  box-shadow: inset 11px 0 27px #6b49364d, 3px 6px 26px #67473136;
+  pointer-events: none;
+}
+.archLeft { left: -9%; transform: skewY(-4deg); }
+.archRight { right: -8%; transform: skewY(4deg) scaleX(-1); }
+
 .bay {
   position: absolute;
   left: calc(50% + var(--bay) * var(--step));
-  top: 48%;
+  top: 46%;
   width: var(--step);
   transform: translate(-50%, -50%) translateZ(2px);
   display: grid;
@@ -110,7 +126,7 @@
 
 .painting {
   position: relative;
-  width: min(69%, calc(230px * var(--aspect)));
+  width: min(76%, calc(265px * var(--aspect)));
   aspect-ratio: var(--aspect);
   display: block;
   padding: clamp(5px, .75vw, 11px);
@@ -159,13 +175,13 @@
 .sign, .catalogLink, .hint, .arrows { position: absolute; }
 
 .sign {
-  inset-block-start: clamp(20px, 4cqw, 46px);
-  inset-inline-start: 5%;
+  inset-block-start: clamp(20px, 3.2cqw, 48px);
+  inset-inline-start: 7%;
   max-width: 65%;
   pointer-events: none;
 }
 
-.sign h1 { margin: 0 0 6px; font-size: clamp(30px, 4.4cqw, 67px); line-height: 1; letter-spacing: -.045em; }
+.sign h1 { margin: 0 0 6px; font-size: clamp(32px, 4.8cqw, 76px); line-height: .98; letter-spacing: -.045em; text-wrap: balance; }
 .sign span { font-size: clamp(12px, 1.3cqw, 17px); }
 
 .catalogLink, .hint {
@@ -181,12 +197,12 @@
   text-decoration: none;
 }
 
-.catalogLink { inset-inline-end: 5%; inset-block-start: clamp(18px, 4cqw, 46px); }
-.catalogLink:hover { background: #fffaf0; }
-.hint { inset-inline-start: 5%; inset-block-end: 17px; pointer-events: none; }
+.catalogLink { inset-inline-end: 7%; inset-block-start: clamp(18px, 3.2cqw, 48px); color: #fffaf0; background: #5d664b; }
+.catalogLink:hover { background: #48523b; }
+.hint { inset-inline-start: 7%; inset-block-end: 174px; pointer-events: none; }
 
 .arrows {
-  inset: 49% 3% auto;
+  inset: 44% 4% auto;
   display: flex;
   justify-content: space-between;
   pointer-events: none;
@@ -207,12 +223,20 @@
 .arrows button:disabled { opacity: .4; cursor: default; }
 
 .plinth {
+  position: absolute;
+  inset-inline: 7%;
+  inset-block-end: 76px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 14px 24px;
-  min-height: 98px;
-  padding: 15px 5% 10px;
+  min-height: 80px;
+  padding: 13px clamp(14px, 2cqw, 30px);
+  border: 1px solid #fff6e1bd;
+  border-radius: 18px;
+  background: #fff6e5eb;
+  backdrop-filter: blur(12px);
+  box-shadow: 0 10px 35px #57372224;
 }
 
 .work h2 { font-size: clamp(24px, 3vw, 37px); line-height: 1.1; }
@@ -224,6 +248,9 @@
 .actions .preview:hover { background: #833820; color: #fff; }
 
 .filmstrip {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: 8px;
   display: flex;
   gap: 9px;
   justify-content: center;
@@ -231,7 +258,10 @@
   width: fit-content;
   max-width: 100%;
   margin-inline: auto;
-  padding: 8px 13px 16px;
+  padding: 7px 13px 9px;
+  border-radius: 12px;
+  background: #fff6e7b8;
+  backdrop-filter: blur(9px);
 }
 
 .filmstrip button { flex: none; border: 1px solid #ae947b; padding: 3px; border-radius: 4px; }
@@ -241,15 +271,19 @@
 .filmstrip img { display: block; object-fit: cover; border-radius: 1px; }
 
 @media (max-width: 700px) {
-  .stage { height: clamp(340px, 54svh, 530px); }
+  .stage { height: clamp(540px, calc(100svh - 68px), 780px); }
   .viewport { --step: 68cqw; }
-  .sign { max-width: 59%; }
-  .sign h1 { font-size: clamp(24px, 6.2cqw, 40px); }
+  .sign { max-width: 58%; }
+  .sign h1 { font-size: clamp(30px, 7.4cqw, 46px); }
   .catalogLink, .hint { font-size: 11px; padding: 6px 9px; }
+  .hint { inset-block-end: 212px; }
   .arrows button { width: 40px; height: 40px; }
-  .painting { width: min(76%, calc(185px * var(--aspect))); }
-  .plinth { align-items: flex-start; flex-direction: column; }
-  .filmstrip { justify-content: flex-start; }
+  .painting { width: min(77%, calc(205px * var(--aspect))); }
+  .plinth { inset-inline: 5%; align-items: flex-start; flex-direction: column; gap: 8px; }
+  .actions button { min-height: 38px; padding: 6px 12px; font-size: 13px; }
+  .filmstrip { justify-content: flex-start; max-width: 90%; }
+  .archLeft { left: -18%; }
+  .archRight { right: -18%; }
 }
 
 @media (prefers-reduced-motion: reduce) {

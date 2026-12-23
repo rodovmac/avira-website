@@ -119,9 +119,11 @@ export function Exhibition({ artworks, translate: t, onOpen, onPreview }: Props)
               </div>
             ))}
           </div>
+          <div className={styles.archLeft} aria-hidden="true" />
+          <div className={styles.archRight} aria-hidden="true" />
         </div>
         <div className={styles.sign}>
-          <h1 id="exhibition-title">{t(exhibitionLabel)}</h1>
+          <h1 id="exhibition-title">{t('Искусство для дома|אמנות לבית|فنّ لمنزلك|Art that feels like home')}</h1>
           <span>{t('Картины израильских художников|יצירות של אמנים ישראלים|لوحات لفنانين إسرائيليين|Art by Israeli artists')}</span>
         </div>
         <a className={styles.catalogLink} href="#catalog">
@@ -139,7 +141,6 @@ export function Exhibition({ artworks, translate: t, onOpen, onPreview }: Props)
         <span id="exhibition-controls" className={styles.hint}>
           <MoveHorizontal size={16} aria-hidden="true" />{t(controls)}
         </span>
-      </div>
       <div className={styles.plinth}>
         <div className={styles.work} aria-live="polite" aria-atomic="true">
           <h2>{work.title}</h2>
@@ -160,6 +161,7 @@ export function Exhibition({ artworks, translate: t, onOpen, onPreview }: Props)
             <img src={`/${art.id}.webp`} alt="" width={40} height={40} draggable={false} />
           </button>
         ))}
+      </div>
       </div>
     </section>
   )
