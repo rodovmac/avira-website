@@ -25,7 +25,7 @@ export const exhibitionLabel = 'Прогулка по галерее|סיור ב
 const previous = 'Предыдущая картина|היצירה הקודמת|اللوحة السابقة|Previous artwork'
 const next = 'Следующая картина|היצירה הבאה|اللوحة التالية|Next artwork'
 const details = 'О картине|על היצירה|عن اللوحة|View artwork'
-const preview = 'Примерить на стене|תצוגה על הקיר|جرّبها على الجدار|Try on your wall'
+const preview = 'Увидеть в интерьере|תצוגה על הקיר|جرّبها على الجدار|View in your interior'
 const controls = 'Перетащите зал или используйте стрелки|גררו את הגלריה או השתמשו בחיצים|اسحب المعرض أو استخدم الأسهم|Drag the gallery or use the arrows'
 
 export function Exhibition({ artworks, translate: t, onOpen, onPreview }: Props) {
