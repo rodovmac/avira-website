@@ -1,0 +1,74 @@
+.contact {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  background: #136449;
+  color: white;
+  padding: 10px 16px;
+  border-radius: 30px;
+}
+dialog.panel {
+  padding: 22px;
+  color: #213d32;
+  background: #fffdf9;
+  text-align: start;
+  font: 16px/1.45 Arial;
+  width: min(93vw, 440px);
+  margin: auto;
+}
+.panel .top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 21px;
+}
+.panel small {
+  display: block;
+  color: #546a60;
+  font-size: 13px;
+}
+.panel form {
+  display: grid;
+  gap: 10px;
+}
+.panel textarea {
+  width: 100%;
+  padding: 12px;
+  border: 1px solid #bbc7bf;
+  border-radius: 12px;
+  font: inherit;
+  resize: vertical;
+}
+.panel a {
+  display: block;
+  color: #136449;
+  text-align: center;
+  font-size: 14px;
+  margin-top: 14px;
+}
+.log {
+  max-height: 38dvh;
+  overflow: auto;
+  display: grid;
+  gap: 10px;
+  margin: 14px 0;
+}
+.mine,
+.theirs {
+  background: #edf4e9;
+  padding: 10px 14px;
+  border-radius: 14px;
+  justify-self: end;
+  max-width: 88%;
+  overflow-wrap: anywhere;
+}
+.theirs {
+  background: #f3ede2;
+  justify-self: start;
+}
+.log p {
+  color: #213d32;
+  font: 16px/1.45 Arial;
+  margin: 3px 0;
+  white-space: pre-wrap;
+}

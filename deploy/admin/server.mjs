@@ -1,3 +1,4 @@
+import {translate} from './translate.mjs'
 import { createServer } from 'node:http'
 import { readFile,writeFile,mkdir,rm,stat } from 'node:fs/promises'
 import { createReadStream } from 'node:fs'
@@ -19,6 +20,8 @@ if(process.env.AVIRA_SEED_TEST_ARTIST==='1'&&!store.db.prepare('SELECT slug FROM
 }
 const origin=new URL(process.env.AVIRA_PUBLIC_ORIGIN??'https://avira-test.dynv6.net').origin
 const allowed=new Set((process.env.AVIRA_ADMIN_EMAILS??'').split(',').map(s=>s.trim().toLowerCase()).filter(Boolean))
+const inboxOnly=new Set((process.env.AVIRA_INBOX_ONLY??'').split(',').map(s=>s.trim().toLowerCase()).filter(Boolean))
+for(const email of inboxOnly)allowed.add(email)
 const cookieName='__Host-avira-admin',loginCookie='__Host-avira-admin-login'
 const token=()=>randomBytes(32).toString('base64url')
 const secureCookie=(name,value,age)=>`${name}=${value}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${age}`
@@ -27,8 +30,17 @@ const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Re
 function json(res,status,data){res.writeHead(status,{...headers,'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(data))}
 function redirect(res,path,extra={}){res.writeHead(303,{...headers,...extra,Location:path});res.end()}
 const escape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
-function publicProfile(slug){const mapping=store.db.prepare('SELECT artist_id FROM public_profiles WHERE slug=?').get(slug);if(!mapping)throw new Problem(404,'Профиль не найден');const a=store.artist(mapping.artist_id);if(a.status!=='active')throw new Problem(404,'Профиль не опубликован');const title=a.mode==='anonymous'?a.pseudonym:a.name;const demo=!!store.db.prepare('SELECT slug FROM public_profiles WHERE slug=? AND artist_id=?').get('rodov-grigory',a.id);const rows=store.db.prepare("SELECT id FROM media WHERE artist_id=? AND status='approved' ORDER BY created DESC").all(a.id).map(row=>store.publicMedia(row.id)).filter(Boolean);return `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${escape(title)} — AVIRA</title><link rel="stylesheet" href="/admin/admin.css"></head><body><main class="public-profile"><header class="public-header"><a href="/">AVIRA</a><a href="/">В каталог</a></header><p class="kicker">${a.mode==='anonymous'?'Анонимный':'Тестовый'} профиль художника</p><h1>${escape(title)}</h1>${a.mode==='named'?`<p>${escape(a.bio)}</p>`:''}${demo?`<article class="card demo-art"><img src="/4.webp" alt="Берег солнца — демонстрационная работа"><div class="card-body"><h2>Берег солнца</h2><p>ART-4 · Демонстрационная работа</p><p class="sub">Изображение из тестового каталога. Используется для проверки сервиса и не заявлено как авторская работа художника.</p><p><a class="button" href="https://wa.me/972524739402?text=AVIRA%20ART-4%0A%D0%9A%D0%B0%D1%80%D1%82%D0%B8%D0%BD%D0%B0%20%D0%B5%D1%89%D1%91%20%D0%B4%D0%BE%D1%81%D1%82%D1%83%D0%BF%D0%BD%D0%B0%3F">Написать через WhatsApp AVIRA</a></p><small>Закрытый тест для приглашённых участников. Не указывайте личные контакты в сообщениях.</small></div></article>`:''}${rows.length?`<h2>Портфолио и видео</h2><section class="media-grid">${rows.map(m=>`<article class="card"><div class="cover">${m.kind==='artwork_video'?`<video src="/avira-media/${m.id}" controls preload="metadata" playsinline aria-label="${escape(m.title)}"></video>`:`<img src="/avira-media/${m.id}" alt="${escape(m.title)}" loading="lazy">`}</div><div class="card-body"><h3>${escape(m.title)}</h3><p>${escape(m.description)}</p></div></article>`).join('')}</section>`:''}<footer class="note">AVIRA · Тестовая площадка · Покупка и оплата отключены.</footer></main></body></html>`}
+function publicProfile(slug){const mapping=store.db.prepare('SELECT artist_id FROM public_profiles WHERE slug=?').get(slug);if(!mapping)throw new Problem(404,'Профиль не найден');const a=store.artist(mapping.artist_id);if(a.status!=='active')throw new Problem(404,'Профиль не опубликован');const title=a.mode==='anonymous'?a.pseudonym:a.name;const demo=!!store.db.prepare('SELECT slug FROM public_profiles WHERE slug=? AND artist_id=?').get('rodov-grigory',a.id);const rows=store.db.prepare("SELECT id FROM media WHERE artist_id=? AND status='approved' ORDER BY created DESC").all(a.id).map(row=>store.publicMedia(row.id)).filter(Boolean);return `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${escape(title)} — AVIRA</title><link rel="stylesheet" href="/admin/admin.css"></head><body><main class="public-profile"><header class="public-header"><a href="/">AVIRA</a><a href="/">В каталог</a></header><p class="kicker">${a.mode==='anonymous'?'Анонимный':'Тестовый'} профиль художника</p><h1>${escape(title)}</h1><a class="button" href="/#support">Написать AVIRA на сайте</a>${a.mode==='named'?`<p>${escape(a.bio)}</p>`:''}${demo?`<article class="card demo-art"><img src="/4.webp" alt="Берег солнца — демонстрационная работа"><div class="card-body"><h2>Берег солнца</h2><p>ART-4 · Демонстрационная работа</p><p class="sub">Изображение из тестового каталога. Используется для проверки сервиса и не заявлено как авторская работа художника.</p><p><a class="button" href="/#support">Написать AVIRA на сайте</a></p><small>Закрытый тест для приглашённых участников. Не указывайте личные контакты в сообщениях.</small></div></article>`:''}${rows.length?`<h2>Портфолио и видео</h2><section class="media-grid">${rows.map(m=>`<article class="card"><div class="cover">${m.kind==='artwork_video'?`<video src="/avira-media/${m.id}" controls preload="metadata" playsinline aria-label="${escape(m.title)}"></video>`:`<img src="/avira-media/${m.id}" alt="${escape(m.title)}" loading="lazy">`}</div><div class="card-body"><h3>${escape(m.title)}</h3><p>${escape(m.description)}</p></div></article>`).join('')}</section>`:''}<footer class="note">AVIRA · Тестовая площадка · Покупка и оплата отключены.</footer></main></body></html>`}
 function session(req){const raw=cookies(req)[cookieName];if(!/^[A-Za-z0-9_-]{43}$/.test(raw??''))return null;const row=store.db.prepare('SELECT * FROM sessions WHERE token_hash=? AND expires>?').get(hash(raw),Date.now());return row&&allowed.has(row.email)?row:null}
+function permission(user,name){
+ if(inboxOnly.has(user.email))return name==='AVIRA_SUPPORT_ADMINS'
+ const list=process.env[name]
+ return (list??'').split(',').map(v=>v.trim().toLowerCase()).includes(user.email)
+}
+function publicAdminArtist(user,artist){
+ const {phone,...other}=artist
+ return permission(user,'AVIRA_PHONE_ADMINS')?artist:other
+}
 function admin(req){const user=session(req);if(!user)throw new Problem(401,'Войдите с Google-почтой администратора');return user}
 function writeAccess(req){const user=admin(req);if(req.headers.origin!==origin||req.headers['x-csrf-token']!==user.csrf)throw new Problem(403,'Проверка запроса не пройдена. Обновите страницу');return user}
 async function body(req,max=32000){const chunks=[];let size=0;for await(const chunk of req){size+=chunk.length;if(size>max)throw new Problem(413,'Файл или запрос слишком большой');chunks.push(chunk)}return Buffer.concat(chunks)}
@@ -52,12 +64,42 @@ if(req.method==='GET'&&path==='/admin/login')return await login(req,res)
 if(req.method==='GET'&&path==='/auth/callback')return await callback(req,res,url)
 const profileMatch=path.match(/^\/artists\/([a-z0-9-]+)\/$/)
 if(req.method==='GET'&&profileMatch){const html=publicProfile(profileMatch[1]);res.writeHead(200,{...headers,'Content-Type':'text/html; charset=utf-8'});return res.end(html)}
-if(req.method==='GET'&&['/admin','/admin/','/admin/admin.js','/admin/admin.css'].includes(path)){const file=path.endsWith('.js')?'admin.js':path.endsWith('.css')?'admin.css':'index.html';res.writeHead(200,{...headers,'Content-Type':file.endsWith('.js')?'text/javascript; charset=utf-8':file.endsWith('.css')?'text/css; charset=utf-8':'text/html; charset=utf-8'});return res.end(await readFile(new URL(file,import.meta.url)))}
-if(req.method==='GET'&&path==='/admin/api/bootstrap'){const user=admin(req);return json(res,200,{...store.bootstrap(),user:{email:user.email},csrf:user.csrf})}
+if(req.method==='GET'&&['/admin','/admin/','/admin/admin.js','/admin/inbox.js','/admin/admin.css'].includes(path)){const file=path==='/admin/inbox.js'?'inbox.js':path.endsWith('.js')?'admin.js':path.endsWith('.css')?'admin.css':'index.html';res.writeHead(200,{...headers,'Content-Type':file.endsWith('.js')?'text/javascript; charset=utf-8':file.endsWith('.css')?'text/css; charset=utf-8':'text/html; charset=utf-8'});return res.end(await readFile(new URL(file,import.meta.url)))}
+const operator=session(req)
+if(operator&&inboxOnly.has(operator.email)&&path.startsWith('/admin/')){
+ if(path==='/admin/api/bootstrap'&&req.method==='GET')return json(res,200,{user:{email:operator.email,inboxOnly:true,support:true,translator:!!process.env.AVIRA_TRANSLATOR_KEY},csrf:operator.csrf,media:[],artists:[],audit:[]})
+ if(req.method!=='POST'||!['/admin/api/translate','/admin/api/launch','/admin/logout'].includes(path))throw new Problem(403,'Только переписка')
+}
+if(path==='/admin/api/translate'&&req.method==='POST'){
+ const user=writeAccess(req)
+ if(!permission(user,'AVIRA_SUPPORT_ADMINS'))throw new Problem(403,'Недостаточно прав')
+ const input=await data(req)
+ try{return json(res,200,await translate(input))}
+ catch{throw new Problem(503,process.env.AVIRA_TRANSLATOR_KEY?'Перевод временно недоступен':'Переводчик не подключён')}
+}
+if(path==='/admin/api/launch'){
+ const user=writeAccess(req)
+ if(req.method!=='POST'||!permission(user,'AVIRA_SUPPORT_ADMINS'))throw new Problem(403,'Только переписка')
+ const input=await data(req)
+ if(!['inbox','reply'].includes(input.op))throw new Problem(403,'Нет доступа')
+ const target='http://127.0.0.1:3010/api/launch'
+ const key=process.env.AVIRA_ADMIN_BRIDGE
+ const options={method:'POST',headers:{authorization:'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify({...input,actor:user.email,support:true})}
+ if(!key||key.length<32)throw new Problem(503,'Не настроен защищённый канал к сайту')
+ const result=await fetch(target,options)
+ if(!result.ok)throw new Problem(400,'Проверьте данные и статус материала')
+ res.writeHead(200,{...headers,'Content-Type':result.headers.get('content-type')})
+ return res.end(Buffer.from(await result.arrayBuffer()))
+}
+if(req.method==='GET'&&path==='/admin/api/bootstrap'){const user=admin(req);const result=store.bootstrap()
+ const phones=permission(user,'AVIRA_PHONE_ADMINS')
+ if(phones)store.db.prepare("INSERT INTO audit VALUES(?,?,?,?,?,?)").run(randomUUID(),user.email,'artist.directory_read','artists','',Date.now())
+ return json(res,200,{...result,artists:result.artists.map(a=>publicAdminArtist(user,a)),user:{email:user.email,phones,support:permission(user,'AVIRA_SUPPORT_ADMINS'),translator:!!process.env.AVIRA_TRANSLATOR_KEY},csrf:user.csrf})}
+
 if(req.method==='POST'&&path==='/admin/logout'){const user=writeAccess(req);store.db.prepare('DELETE FROM sessions WHERE token_hash=?').run(user.token_hash);res.setHeader('Set-Cookie',secureCookie(cookieName,'',0));return json(res,200,{ok:true})}
-if(req.method==='POST'&&path==='/admin/api/artists'){const user=writeAccess(req);return json(res,201,store.addArtist(await data(req),user.email))}
+if(req.method==='POST'&&path==='/admin/api/artists'){const user=writeAccess(req);return json(res,201,publicAdminArtist(user,store.addArtist(await data(req),user.email)))}
 const artistMatch=path.match(/^\/admin\/api\/artists\/([a-f0-9-]{36})$/)
-if(req.method==='PATCH'&&artistMatch){const user=writeAccess(req);return json(res,200,store.updateArtist(artistMatch[1],await data(req),user.email))}
+if(req.method==='PATCH'&&artistMatch){const user=writeAccess(req);const input=await data(req);if(!permission(user,'AVIRA_PHONE_ADMINS'))delete input.phone;return json(res,200,publicAdminArtist(user,store.updateArtist(artistMatch[1],input,user.email)))}
 if(req.method==='POST'&&path==='/admin/api/media'){const user=writeAccess(req);return json(res,201,await upload(req,user))}
 const reviewMatch=path.match(/^\/admin\/api\/media\/([a-f0-9-]{36})$/)
 if(req.method==='PATCH'&&reviewMatch){const user=writeAccess(req);return json(res,200,store.review(reviewMatch[1],await data(req),user.email))}
