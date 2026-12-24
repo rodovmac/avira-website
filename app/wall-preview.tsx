@@ -127,7 +127,7 @@ export function WallPreview({ title, image, width, height, frame, translate: t }
       link.href = canvas.toDataURL('image/png')
       link.download = 'avira-interior.png'
       link.hidden = true
-      stage.current?.append(link)
+      stage.current?.appendChild(link)
       link.click()
       link.remove()
     } catch { setProblem(labels.exportError) }
