@@ -1,4 +1,19 @@
 const languages = ['ru', 'he', 'ar', 'en']
+
+// Google LanguageApp handles source detection, but does not return the detected
+// language. Suggest a reply language from the dominant script, leaving ties blank.
+function suggest(text) {
+  const counts = [
+    /\p{Script=Cyrillic}/gu,
+    /\p{Script=Hebrew}/gu,
+    /\p{Script=Arabic}/gu,
+    /\p{Script=Latin}/gu,
+  ].map((re) => text.match(re)?.length || 0)
+  const top = Math.max(...counts)
+  return top > counts.reduce((sum, n) => sum + n, 0) / 2
+    ? languages[counts.indexOf(top)]
+    : ''
+}
 export async function translate({ text, to, from }, request = fetch) {
   if (
     !languages.includes(to) ||
@@ -10,30 +25,34 @@ export async function translate({ text, to, from }, request = fetch) {
     throw Error('Invalid translation')
   if (from === to) return { text, source: from }
   const key = process.env.AVIRA_TRANSLATOR_KEY
-  if (!key) throw Error('Missing key')
-  const url = new URL(
-    'https://api.cognitive.microsofttranslator.com/translate?api-version=3.0',
+  const url = new URL(process.env.AVIRA_GOOGLE_TRANSLATOR_URL)
+  if (
+    !key ||
+    url.origin !== 'https://script.google.com' ||
+    !/^\/macros\/s\/[\w-]+\/exec$/.test(url.pathname)
   )
-  url.searchParams.set('to', to)
-  if (from) url.searchParams.set('from', from)
-  const headers = {
-    'Content-Type': 'application/json',
-    'Ocp-Apim-Subscription-Key': key,
-  }
-  if (process.env.AVIRA_TRANSLATOR_REGION)
-    headers['Ocp-Apim-Subscription-Region'] =
-      process.env.AVIRA_TRANSLATOR_REGION
-  const response = await request(url, {
+    throw Error('Invalid configuration')
+  const signal = AbortSignal.timeout(20000)
+  let response = await request(url, {
     method: 'POST',
-    headers,
-    body: JSON.stringify([{ Text: text }]),
-    signal: AbortSignal.timeout(12000),
-    redirect: 'error',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ key, text, from: from || '', to }),
+    signal,
+    redirect: 'manual',
   })
+  if ([302, 303].includes(response.status)) {
+    const resultUrl = new URL(response.headers.get('location'))
+    if (resultUrl.origin !== 'https://script.googleusercontent.com')
+      throw Error('Unexpected redirect')
+    response = await request(resultUrl, {
+      method: 'GET',
+      signal,
+      redirect: 'error',
+    })
+  }
   if (!response.ok) throw Error('Translation unavailable')
-  const [item] = await response.json()
-  const result = item?.translations?.[0]
-  if (result?.to !== to || !result.text?.trim())
+  const data = await response.json()
+  if (typeof data.text !== 'string' || !data.text.trim())
     throw Error('Missing translation')
-  return { text: result.text, source: from || item.detectedLanguage?.language }
+  return { text: data.text, source: from || suggest(text) }
 }

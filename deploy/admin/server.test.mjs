@@ -80,18 +80,23 @@ test('HTTP authorization, CSRF, private uploads, versioned moderation and revoke
 
 test('translation detects Hebrew, uses explicit reply language and fails closed',async t=>{
  const {translate}=await import('./translate.mjs')
+ const oldUrl=process.env.AVIRA_GOOGLE_TRANSLATOR_URL
+ process.env.AVIRA_GOOGLE_TRANSLATOR_URL='https://script.google.com/macros/s/test/exec'
+ t.after(()=>{if(oldUrl)process.env.AVIRA_GOOGLE_TRANSLATOR_URL=oldUrl;else delete process.env.AVIRA_GOOGLE_TRANSLATOR_URL})
  const previous=process.env.AVIRA_TRANSLATOR_KEY
  t.after(()=>{if(previous===undefined)delete process.env.AVIRA_TRANSLATOR_KEY;else process.env.AVIRA_TRANSLATOR_KEY=previous})
  process.env.AVIRA_TRANSLATOR_KEY='test'
  const request=async(url,options)=>{
-  assert.equal(url.hostname,'api.cognitive.microsofttranslator.com')
-  const to=url.searchParams.get('to')
-  assert.equal(url.searchParams.get('from'),to==='ru'?null:'ru')
-  assert.equal(JSON.parse(options.body)[0].Text,to==='ru'?'שלום':'Привет')
-  return Response.json([{detectedLanguage:{language:'he'},translations:[{to,text:to==='ru'?'Привет':'שלום'}]}])
+  assert.equal(url.hostname,'script.google.com')
+  const {text,from,to}=JSON.parse(options.body)
+  assert.equal(from,to==='ru'?'':'ru')
+  assert.equal(text,to==='ru'?'שלום':'Привет')
+  return Response.json({text:to==='ru'?'Привет':'שלום'})
  }
  assert.deepEqual(await translate({text:'שלום',to:'ru'},request),{text:'Привет',source:'he'})
  assert.equal((await translate({text:'Привет',to:'he',from:'ru'},request)).text,'שלום')
  await assert.rejects(translate({text:'Привет',to:'he'},async()=>new Response('',{status:503})))
+ await assert.rejects(translate({text:'Привет',to:'he'},async()=>Response.redirect('https://example.invalid/')))
+ await assert.rejects(translate({text:'Привет',to:'he'},async()=>Response.json({})))
  await assert.rejects(translate({text:'Привет',to:'unknown'},request))
 })
