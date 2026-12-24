@@ -10,7 +10,7 @@
 .stage {
   container-type: inline-size;
   position: relative;
-  height: clamp(610px, calc(100svh - 78px), 850px);
+  height: clamp(610px, 100svh, 950px);
   isolation: isolate;
   background: #ddc4a1;
 }
@@ -187,8 +187,8 @@
   text-decoration: none;
 }
 
-.catalogLink { inset-inline-end: 7%; inset-block-start: clamp(18px, 3.2cqw, 48px); color: white; background: var(--avira-blue); }
-.catalogLink:hover { background: var(--avira-blue-hover); }
+.catalogLink { inset-inline-end: 7%; inset-block-start: 100px; color: var(--avira-warm-ink); background: var(--avira-surface); border-color: var(--avira-edge); box-shadow: var(--avira-lift); }
+.catalogLink:hover { background: var(--avira-surface-hover); }
 .hint { inset-inline-start: 7%; inset-block-end: 174px; pointer-events: none; }
 
 .arrows {
@@ -201,12 +201,12 @@
 .arrows button {
   width: 45px;
   height: 45px;
-  border: 1px solid #a583657e;
+  border: 1px solid var(--avira-edge);
   border-radius: 50%;
-  background: var(--avira-glass);
-  color: var(--avira-ink);
+  background: var(--avira-surface);
+  color: var(--avira-warm-ink);
   pointer-events: auto;
-  box-shadow: 0 2px 9px #422d2826;
+  box-shadow: var(--avira-lift);
 }
 
 .arrows button:hover:not(:disabled) { background: #fff; }
@@ -230,13 +230,14 @@
   box-shadow: var(--avira-shadow);
 }
 
-.work h2 { font-size: clamp(24px, 3vw, 37px); line-height: 1.1; }
+.work h2 { font-family: var(--avira-editorial); font-size: clamp(24px, 3vw, 37px); line-height: 1.1; }
 .work p { color: var(--avira-ink); font-size: 14px; margin-top: 6px; }
 .actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-.actions button { min-height: 42px; padding: 8px 15px; border-radius: 99px; border: 1px solid var(--avira-control); font-size: 14px; }
-.actions .details:hover { background: var(--avira-surface); color: var(--avira-ink); }
-.actions .preview { background: var(--avira-blue); color: white; border-color: var(--avira-blue); }
-.actions .preview:hover { background: var(--avira-blue-hover); color: white; }
+.actions button { min-height: 42px; padding: 8px 15px; border-radius: 99px; border: 1px solid var(--avira-edge); font-size: 14px; box-shadow: var(--avira-lift); }
+.actions .details { background: var(--avira-surface); color: var(--avira-warm-ink); }
+.actions .details:hover { background: var(--avira-surface-hover); }
+.actions .preview { background: var(--avira-action); color: white; border-color: var(--avira-action-edge); }
+.actions .preview:hover { background: var(--avira-action-hover); color: white; }
 
 .filmstrip {
   position: absolute;
@@ -262,9 +263,10 @@
 .filmstrip img { display: block; object-fit: cover; border-radius: 1px; }
 
 @media (max-width: 700px) {
-  .stage { height: clamp(540px, calc(100svh - 68px), 780px); }
+  .stage { height: clamp(540px, 100svh, 900px); }
   .viewport { --step: 68cqw; }
   .catalogLink, .hint { font-size: 11px; padding: 6px 9px; }
+  .catalogLink { inset-block-start: 76px; }
   .hint { inset-block-end: 212px; }
   .arrows button { width: 40px; height: 40px; }
   .painting { width: min(77%, calc(205px * var(--aspect))); }

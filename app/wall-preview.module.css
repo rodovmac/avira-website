@@ -10,7 +10,7 @@
 .art:focus-visible { outline: 3px solid var(--avira-blue); outline-offset: 4px; box-shadow: 0 0 0 4px white; }
 .art img { width: 100%; height: 100%; display: block; pointer-events: none; user-select: none; }
 .mark { position: absolute; width: 13px; height: 13px; border: 2px solid white; border-radius: 50%; background: var(--avira-blue); transform: translate(-50%,-50%); pointer-events: none; }
-.tools { display: grid; gap: 10px; padding: 16px clamp(14px, 3vw, 28px) 12px; color: var(--avira-ink); background: var(--avira-glass); backdrop-filter: blur(14px); }
+.tools { display: grid; gap: 10px; padding: 16px clamp(14px, 3vw, 28px) 12px; color: var(--avira-ink); background: var(--avira-ivory); }
 .tools :is(button,label) { font-size: 14px; }
 .buttons { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .scale, .measure { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }

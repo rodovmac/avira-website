@@ -1,10 +1,22 @@
 :root {
   --avira-font: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --avira-editorial: Georgia, "Times New Roman", serif;
   --avira-ink: #142e44;
   --avira-blue: #164e77;
   --avira-blue-hover: #103b5c;
   --avira-control: #607b8e;
-  --avira-surface: #eff7fc;
+  --avira-ivory: #fff9f0;
+  --avira-sand: #e9d4b9;
+  --avira-olive: #545738;
+  --avira-warm-ink: #493522;
+  --avira-edge: #a7886b;
+  --avira-surface: linear-gradient(155deg, #fffaf1, #f2e2cf);
+  --avira-surface-hover: #fffcf6;
+  --avira-action: linear-gradient(155deg, #9e4a30, #833820);
+  --avira-action-hover: #843b25;
+  --avira-action-edge: #843b25;
+  --avira-lift: inset 0 1px 0 rgb(255 255 255 / .63), 0 3px 6px rgb(79 44 23 / .14), 0 10px 25px rgb(65 41 25 / .21);
+  --avira-lift-hover: inset 0 1px 0 rgb(255 255 255 / .74), 0 6px 12px rgb(79 44 23 / .16), 0 13px 27px rgb(65 41 25 / .24);
   --avira-glass: rgb(222 241 251 / .80);
   --avira-rim: rgb(248 253 255 / .87);
   --avira-shadow: 0 10px 30px rgb(34 64 82 / .14), 0 2px 5px rgb(34 64 82 / .08);
@@ -12,6 +24,7 @@
 
 body { font-family: var(--avira-font); }
 :is(h1, h2, h3, h4) { font-family: var(--avira-font); font-weight: 400; }
+html:is([lang="ar"], [lang="he"]) { --avira-editorial: var(--avira-font); }
 :is(button, a, input, select, textarea, summary):focus-visible {
   outline: 2px solid var(--avira-blue);
   outline-offset: 3px;
@@ -19,20 +32,21 @@ body { font-family: var(--avira-font); }
 }
 
 .gallery-header {
-  position: relative;
-  z-index: 2;
-  height: 78px;
-  background: linear-gradient(100deg, #fff6e7, #f5e5d0);
-  box-shadow: 0 1px 12px #623d241c;
-  color: #35271d;
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 5;
+  pointer-events: none;
+  color: var(--avira-warm-ink);
 }
 
-.gallery-header .logo { display: grid; gap: 0; line-height: 1; justify-items: center; }
+.gallery-header .logo { display: grid; gap: 0; line-height: 1; justify-items: center; padding: 8px 14px; border-radius: 14px; }
 .gallery-header .logo small { font: 11px/1.35 Georgia, serif; letter-spacing: .025em; color: #66513e; }
-.gallery-header .seller { background: var(--avira-blue); color: white; border-color: var(--avira-blue); }
-.gallery-header .seller:hover { background: var(--avira-blue-hover); }
-.gallery-hud { height: 74px; }
+.gallery-header .seller { background: var(--avira-action); color: white; border-color: var(--avira-action-edge); box-shadow: var(--avira-lift); }
+.gallery-header .seller:hover { background: var(--avira-action-hover); box-shadow: var(--avira-lift-hover); }
+.gallery-hud { height: 94px; }
 .gallery-hud .logo { color: inherit; text-decoration: none; }
+.gallery-hud :is(.logo, .actions) { pointer-events: auto; }
+.gallery-hud :is(.logo, .gallery-language) { background: var(--avira-surface); border: 1px solid var(--avira-edge); box-shadow: var(--avira-lift); }
 .gallery-hud .actions { flex-wrap: nowrap; gap: clamp(7px, 1.6vw, 24px); }
 .gallery-hud .seller { display: inline-flex; }
 .gallery-language {
@@ -40,13 +54,15 @@ body { font-family: var(--avira-font); }
   align-items: center;
   gap: clamp(4px, .7vw, 12px);
   direction: ltr;
+  padding: 2px 9px;
+  border-radius: 99px;
 }
 .gallery-language button {
-  padding: 4px 2px;
-  border-bottom: 1px solid transparent;
+  padding: 0 2px;
+  min-height: 34px;
   font-size: 12px;
 }
-.gallery-language button[aria-pressed="true"] { color: var(--avira-blue); border-bottom-width: 2px; border-color: currentColor; }
+.gallery-language button[aria-pressed="true"] { color: var(--avira-blue); text-decoration: underline; text-underline-offset: .35em; }
 .gallery-catalog-links {
   display: flex;
   gap: 10px 22px;
@@ -54,8 +70,12 @@ body { font-family: var(--avira-font); }
   margin: 16px 0 20px;
   font-size: 14px;
 }
-.gallery-catalog-links button { min-height: 36px; color: var(--avira-ink); }
-.gallery-catalog-links button:hover { color: var(--avira-blue); text-decoration: underline; }
+.gallery-catalog-links button {
+  min-height: 40px; padding: 7px 14px; border-radius: 99px;
+  color: var(--avira-warm-ink); border: 1px solid var(--avira-edge);
+  background: var(--avira-surface); box-shadow: var(--avira-lift);
+}
+.gallery-catalog-links button:hover { background: var(--avira-surface-hover); box-shadow: var(--avira-lift-hover); }
 
 .gallery-main {
   background: linear-gradient(#fff7eaee, #fcf6ece8), url('/gallery-plaster.webp') 0 0 / 420px;
@@ -64,17 +84,17 @@ body { font-family: var(--avira-font); }
 
 .gallery-main #catalog { padding-block-start: clamp(34px, 5vw, 76px); }
 .gallery-main #catalog .search { border-bottom-color: #a88b6d; }
-.gallery-main #catalog :is(.tools button, .sort, .tabs button):not(.active) { background: #fffaefb8; }
+.gallery-main #catalog h2, .artwork-card h2 { font-family: var(--avira-editorial); }
 .gallery-main #catalog .tile img {
   border: 5px solid #986c49;
   border-radius: 1px;
   box-shadow: 0 7px 14px #57372224, inset 0 0 0 1px #f5d2ad;
 }
 .gallery-main #catalog .tile:hover img { filter: brightness(1.04); }
-.gallery-main #catalog :is(.tools button, .sort, .tabs button):not(.active) { border-color: var(--avira-control); }
+.gallery-main #catalog :is(.tools button, .sort, .tabs button):not(.active) { border-color: var(--avira-edge); background: var(--avira-surface); box-shadow: var(--avira-lift); }
 .gallery-main #catalog .tabs .active {
-  background: var(--avira-blue);
-  border-color: var(--avira-blue);
+  background: var(--avira-olive);
+  border-color: var(--avira-olive);
   color: white;
   text-decoration: underline;
   text-underline-offset: .2em;
@@ -86,11 +106,13 @@ body { font-family: var(--avira-font); }
   border: 1px solid #e7d4bb;
 }
 .gallery-dialog::backdrop { background: #39291bb0; backdrop-filter: blur(5px); }
-.gallery-dialog .top { background: var(--avira-glass); border-bottom: 1px solid var(--avira-rim); backdrop-filter: blur(16px); }
+.gallery-dialog .top { background: rgb(255 249 240 / .93); border-bottom: 1px solid var(--avira-sand); backdrop-filter: blur(12px); }
+.gallery-dialog .top > button { width: 38px; height: 38px; flex: none; border-radius: 50%; }
+.gallery-dialog .top > button, .gallery-dialog .secondary { background: var(--avira-surface); border: 1px solid var(--avira-edge); color: var(--avira-warm-ink); box-shadow: var(--avira-lift); }
+.gallery-dialog .top > button:hover, .gallery-dialog .secondary:hover { background: var(--avira-surface-hover); box-shadow: var(--avira-lift-hover); }
 .gallery-dialog :is(input, select, textarea) { background-color: #fffaf3; }
-.gallery-dialog .primary { background: var(--avira-blue); border-color: var(--avira-blue); color: white; }
-.gallery-dialog .primary:hover { background: var(--avira-blue-hover); }
-.gallery-dialog .secondary { background: var(--avira-surface); border-color: var(--avira-control); color: var(--avira-ink); }
+.gallery-dialog .primary { background: var(--avira-action); border-color: var(--avira-action-edge); color: white; box-shadow: var(--avira-lift); }
+.gallery-dialog .primary:hover { background: var(--avira-action-hover); box-shadow: var(--avira-lift-hover); }
 
 .gallery-dialog.gallery-room-dialog {
   width: min(1220px, calc(100% - 32px));
@@ -178,11 +200,11 @@ body { font-family: var(--avira-font); }
 .room-upload input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 
 @media (max-width: 760px) {
-  .gallery-header { height: 66px; }
-  .gallery-header.gallery-hud { height: 60px; gap: 8px; }
-  .gallery-hud .logo { font-size: clamp(20px, 6.2vw, 30px); }
+  .gallery-header.gallery-hud { height: 74px; gap: 6px; }
+  .gallery-hud .logo { font-size: clamp(18px, 5.5vw, 28px); padding: 6px 8px; }
   .gallery-hud .seller { font-size: clamp(10px, 2.8vw, 14px); padding: 6px 9px; }
-  .gallery-language button { font-size: 10px; }
+  .gallery-language { padding-inline: 5px; gap: 2px; }
+  .gallery-language button { font-size: 10px; min-height: 30px; }
   .gallery-header .logo small { font-size: 9px; }
   .gallery-dialog.gallery-room-dialog { width: calc(100% - 16px); max-height: calc(100dvh - 16px); }
   .artwork-room { grid-template-columns: minmax(0, 1fr); }
@@ -192,11 +214,22 @@ body { font-family: var(--avira-font); }
   .preview-dock { width: calc(100% - 20px); }
 }
 
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  :is(.gallery-hud .seller, .gallery-catalog-links button, .gallery-dialog :is(.primary, .secondary)):hover { transform: translateY(-2px); }
+}
+
 @media (prefers-contrast: more), (forced-colors: active) {
   :root {
     --avira-glass: #eaf5fc;
     --avira-rim: #4d697d;
     --avira-control: #405d73;
     --avira-shadow: none;
+    --avira-edge: #624a37;
+    --avira-lift: none;
+    --avira-lift-hover: none;
   }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is(.gallery-hud, .gallery-main, .gallery-dialog) button { transition: none; }
 }
