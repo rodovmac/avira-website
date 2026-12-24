@@ -15,7 +15,8 @@ type Props = {
   translate: (label: string) => string
 }
 
-const center = { x: 50, y: 42 }
+const demoCenter = { x: 50, y: 29 }
+const photoCenter = { x: 50, y: 42 }
 const frameColors = ['', '#ab8055', '#25211e']
 const clamp = (value: number, min = 0, max = 100) => Math.max(min, Math.min(max, value))
 const labels = {
@@ -37,7 +38,7 @@ const labels = {
 
 export function WallPreview({ title, image, width, height, frame, translate: t }: Props) {
   const [photo, setPhoto] = useState<Photo | null>(null)
-  const [point, setPoint] = useState(center)
+  const [point, setPoint] = useState(demoCenter)
   const [scale, setScale] = useState(100)
   const [length, setLength] = useState('')
   const [marks, setMarks] = useState<Point[]>([])
@@ -62,8 +63,8 @@ export function WallPreview({ title, image, width, height, frame, translate: t }
   useEffect(() => () => { if (photo) URL.revokeObjectURL(photo.url) }, [photo])
   useEffect(() => () => { if (loading.current) URL.revokeObjectURL(loading.current); loading.current = '' }, [])
 
-  function reset() {
-    setPoint(center)
+  function reset(nextPoint: Point) {
+    setPoint(nextPoint)
     setScale(100)
     setLength('')
     setMarks([])
@@ -81,7 +82,7 @@ export function WallPreview({ title, image, width, height, frame, translate: t }
       if (loading.current !== url) return
       if (!picture.naturalWidth || !picture.naturalHeight) throw new Error('Invalid room photo')
       loading.current = ''
-      reset()
+      reset(photoCenter)
       setPhoto({ url, aspect: picture.naturalWidth / picture.naturalHeight })
     } catch {
       URL.revokeObjectURL(url)
@@ -135,7 +136,7 @@ export function WallPreview({ title, image, width, height, frame, translate: t }
 
   return <div className={styles.editor}>
     <div className={styles.imageArea}>
-      <div ref={stage} dir="ltr" className={`${styles.stage} ${photo ? styles.photo : 'preview-demo'}`}
+      <div ref={stage} dir="ltr" className={styles.stage}
         style={{ '--ratio': aspect } as CSSProperties}
         onPointerDown={event => {
           if (event.button !== 0 || !event.isPrimary) return
@@ -144,10 +145,10 @@ export function WallPreview({ title, image, width, height, frame, translate: t }
         }}
       >
         {photo ? <img className={styles.room} ref={roomImage} src={photo.url} alt={t(labels.image)} draggable={false} />
-          : <div className="preview-furniture" aria-hidden="true"><img src="/room.webp" alt="" draggable={false} /></div>}
+          : <img className={styles.room} src="/room.webp" alt="" draggable={false} />}
         <button type="button" className={styles.art} aria-label={`${title}. ${t(labels.move)}`}
           style={{
-            width: `${artWidth}%`, height: photo ? `${artHeight}%` : 'auto', aspectRatio: width / height,
+            width: `${artWidth}%`, height: `${artHeight}%`,
             left: `${position.x}%`, top: `${position.y}%`,
             '--frame': frameColors[frame] || 'transparent', '--border': frame ? 'clamp(2px, .55vw, 8px)' : '0px',
           } as CSSProperties}
@@ -191,9 +192,9 @@ export function WallPreview({ title, image, width, height, frame, translate: t }
           if (loading.current) URL.revokeObjectURL(loading.current)
           loading.current = ''
           setPhoto(null)
-          reset()
+          reset(demoCenter)
         }}>{t(labels.demo)}</button>}
-        <button type="button" onClick={reset}>{t(labels.reset)}</button>
+        <button type="button" onClick={() => reset(photo ? photoCenter : demoCenter)}>{t(labels.reset)}</button>
       </div>
       <label className={styles.scale}>
         <span>{t(labels.size)} <bdi>{scale}%</bdi></span>

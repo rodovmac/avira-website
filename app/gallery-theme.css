@@ -103,7 +103,7 @@ body { font-family: var(--avira-font); }
 .gallery-room-dialog .top .lang { flex: none; }
 
 .artwork-room { display: grid; grid-template-columns: 1.65fr 1fr; min-height: min(660px, 74svh); }
-.artwork-wall, .preview-demo {
+.artwork-wall {
   background:
     linear-gradient(120deg, #fff8e6aa 0 14%, #e3bd8d36 14.5% 18%, #fff9e197 18.5% 28%, #c4976d2c 29% 32%, #fff6df3b 32.5% 46%, transparent 47%),
     url('/gallery-plaster.webp') 0 0 / 540px;
@@ -154,16 +154,6 @@ body { font-family: var(--avira-font); }
 .artwork-card .row label { min-width: 125px; }
 
 .preview-room { position: relative; isolation: isolate; }
-.preview-room .preview-wall { width: 100%; }
-.preview-room .preview-wall.preview-demo { height: clamp(320px, 52svh, 565px); aspect-ratio: auto; }
-.preview-furniture {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  mask-image: linear-gradient(to bottom, transparent 59%, black 74%);
-  pointer-events: none;
-}
-.preview-furniture img { position: absolute; inset: auto 0 0; width: 100%; min-width: 570px; height: auto; margin-inline: auto; }
 .preview-room .stage > img:not(.wall) { box-shadow: 0 7px 17px #422b215c; }
 .preview-dock {
   position: relative;
@@ -199,8 +189,6 @@ body { font-family: var(--avira-font); }
   .artwork-wall { padding: 38px 40px; border-bottom-width: 20px; }
   .artwork-wall .display img { max-height: 42svh; }
   .artwork-card { border-inline-start: 0; }
-  .preview-room .preview-wall.preview-demo { height: clamp(260px, 43svh, 500px); }
-  .preview-furniture img { left: 50%; right: auto; transform: translateX(-50%); }
   .preview-dock { width: calc(100% - 20px); }
 }
 
