@@ -42,7 +42,7 @@ export async function sync({ request, exchange, since, allowSend = false }) {
       try {
         await request(graph + 'me/sendMail', {
           message: {
-            subject: 'AVIRA · ' + item.id,
+            subject: item.subject ? 'Re: ' + item.subject : 'AVIRA · ' + item.id,
             body: { contentType: 'Text', content: item.reply },
             toRecipients: [{ emailAddress: { address: item.address } }],
           },

@@ -24,6 +24,7 @@ const issuer = 'https://example.invalid',
   origin = 'https://avira.invalid',
   admin = token(),
   bridge = token(),
+  mail = token(),
   users = ['buyer', 'artist', 'other', 'client'],
   cookies = {}
 db.exec(await readFile('drizzle/0000_old_sue_storm.sql', 'utf8'))
@@ -62,6 +63,7 @@ const proc = spawn(
       AVIRA_PUBLIC_ORIGIN: origin,
       AVIRA_ADMIN_BRIDGE: admin,
       AVIRA_WA_BRIDGE: bridge,
+      AVIRA_MAIL_BRIDGE: mail,
     },
     windowsHide: true,
     stdio: 'inherit',
@@ -76,7 +78,8 @@ async function request(u, data, q = '', status = 200) {
       'x-avira': '1',
       cookie: cookies[u] || '',
       ...(u === bridge ? { 'x-avira-business': business } : {}),
-      authorization: u === admin || u === bridge ? 'Bearer ' + u : '',
+      authorization:
+        u === admin || u === bridge || u === mail ? 'Bearer ' + u : '',
       ...(data instanceof FormData
         ? {}
         : Buffer.isBuffer(data)
@@ -145,6 +148,88 @@ try {
   assert.equal(
     (await request(admin, { op: 'dashboard', support: true })).tickets.length,
     1,
+  )
+  const key = digest(token())
+  const guestMessage = { op: 'siteSend', key, id: randomUUID(), body: 'שלום' }
+  const [site] = await request('', guestMessage)
+  assert.equal((await request('', guestMessage)).length, 1)
+  assert.deepEqual(
+    await request('', { op: 'siteRead', key: digest(token()) }),
+    [],
+  )
+  await request(admin, { op: 'inbox', support: false }, '', 400)
+  const reply = {
+    op: 'reply',
+    support: true,
+    actor: 'test',
+    draft: 'Привет',
+    lang: 'he',
+    reply: 'שלום',
+    nonce: randomUUID(),
+    id: site.id,
+  }
+  await request(admin, reply)
+  await request(admin, reply)
+  const thread = await request('', { op: 'siteRead', key })
+  assert.equal(thread[0].answers.length, 1)
+  assert.equal(thread[0].answers[0].reply, 'שלום')
+  assert(!JSON.stringify(thread).includes('Привет'))
+  await request(mail, { ...ticket, id: 'mail1', op: 'incoming' })
+  await request(bridge, {
+    op: 'inbound',
+    id: 'wa1',
+    sender: '+12025550104',
+    type: 'chat',
+    body: 'שלום',
+  })
+  const { tickets } = await request(admin, { op: 'inbox', support: true })
+  for (const channel of ['wa', 'email']) {
+    const row = tickets.find((r) => r.channel === channel)
+    assert(!row.address)
+    await request(admin, { ...reply, id: row.id, address: 'spoof@example.org' })
+  }
+  for (const service of [mail, bridge]) {
+    const item = await request(service, { op: 'outbox' })
+    assert.equal(
+      item.address,
+      service === mail ? ticket.address : '+12025550104',
+    )
+    assert.equal(item.reply, 'שלום')
+    assert.deepEqual(await request(service, { op: 'outbox' }), {})
+    await request(service, {
+      op: 'receipt',
+      ok: true,
+      id: item.id,
+      external: 'receipt1',
+    })
+  }
+  await request(bridge, {
+    op: 'inbound',
+    id: 'wa2',
+    sender: '+12025550104',
+    quotedId: 'receipt1',
+    type: 'chat',
+    body: 'תודה',
+  })
+  assert.equal(
+    (await request(admin, { op: 'inbox', support: true })).tickets.filter(
+      (r) => r.channel === 'wa',
+    ).length,
+    2,
+  )
+  const threadRows = (
+    await request(admin, { op: 'inbox', support: true })
+  ).tickets.filter((r) => r.channel === 'wa')
+  assert.equal(threadRows[0].thread, threadRows[1].thread)
+  db.prepare('DELETE FROM tickets WHERE id=?').run(site.id)
+  assert.equal(
+    db
+      .prepare('SELECT count(*) n FROM support_replies WHERE ticket=?')
+      .get(site.id).n,
+    0,
+  )
+  console.log(
+    'Inbox isolation, duplicate suppression, guest privacy and channel routing passed',
   )
   const photo = await sharp('public/4.webp').withMetadata().jpeg().toBuffer()
   const first = await request('', { op: 'room' }),

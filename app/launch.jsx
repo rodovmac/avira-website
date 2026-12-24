@@ -287,9 +287,9 @@ export function Mobile({ s, t }) {
             target="_blank"
             rel="noreferrer"
             href={
-              'https://wa.me/' +
+              'https://web.whatsapp.com/send?phone=' +
               s.wa.slice(1) +
-              '?text=AVIRA%20VERIFY%20' +
+              '&text=AVIRA%20VERIFY%20' +
               challenge.code
             }
           >
@@ -458,7 +458,7 @@ export function Contact({ s, t, obj, P }) {
           </button>
           {s.online && s.wa && s.mobile.reachable ? (
             <button className="primary" onClick={() => send('open')}>
-              WhatsApp ↗
+              WhatsApp Web ↗
             </button>
           ) : s.online ? (
             <button onClick={() => P('account')}>

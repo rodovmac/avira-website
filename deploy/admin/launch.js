@@ -137,10 +137,7 @@ async function launchPanel(input = {}) {
           launchPanel({ op: 'dispute', kind: d.kind, id: d.dispute, open })
       }
       if (d.close) launchPanel({ op: 'close', id: d.close })
-      if (d.reply) {
-        const reply = prompt('Текст ответа для очереди отправки')
-        if (reply) launchPanel({ op: 'reply', id: d.reply, reply })
-      }
+      if(d.reply){view='inbox';render();openSupportTicket(d.reply)}
       if (d.reviewLaunch) {
         const reason = d.status === 'approved' ? '' : prompt('Причина решения')
         if (reason !== null)

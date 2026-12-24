@@ -92,13 +92,14 @@ async function deliver(number,body){
 }
 if(process.env.AVIRA_WA_BRIDGE&&!pairingOnly){
  client.on('message_ack',(m,ack)=>{if(ready&&ack>=2&&m.fromMe)exchange({op:'delivered',external:m.id._serialized}).catch(()=>{})})
- setInterval(()=>{if(ready)queue=queue.then(async()=>{
+ let polling=false
+ setInterval(()=>{if(ready&&!polling){polling=true;queue=queue.then(async()=>{
  await exchange({op:'heartbeat'})
  const item=await exchange({op:'outbox'})
  if(!item.id)return
  const ok=await deliver(item.address,item.reply).catch(()=>null)
- await exchange({op:'receipt',id:item.id,ok:!!ok})
- }).catch(()=>console.error('Avira: support unavailable'))},30000).unref()
+ await exchange({op:'receipt',id:item.id,ok:!!ok,external:ok})
+ }).catch(()=>console.error('Avira: support unavailable')).finally(()=>{polling=false})}},8000).unref()
 }
 client.on('message', message => {
   if (!relay || !ready || message.fromMe || message.isStatus || !directChat.test(message.from)) return

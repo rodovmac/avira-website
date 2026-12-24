@@ -1,3 +1,4 @@
+import { inbox, answer, siteChat, claim, receipt } from '../../../lib/inbox.mjs'
 import {
   conversations,
   dispute,
@@ -164,6 +165,9 @@ export async function POST(req) {
     if (audio) check(x.op === 'render')
     const { op, id, code } = x
     if (admin) {
+      if (op === 'inbox') return json(inbox(db, x))
+      if (op === 'reply') return json(answer(db, x))
+      if (op === 'close') check(x.support)
       if (op === 'startCall') {
         check(x.phones)
         return json(startCall(db, id, x.actor))
@@ -201,19 +205,6 @@ export async function POST(req) {
         )
       } else if (op === 'close')
         db.prepare('UPDATE tickets SET closed=1 WHERE id=?').run(id)
-      else if (op === 'reply') {
-        check(x.support)
-        const updated = db
-          .prepare(
-            "UPDATE tickets SET reply=?,status='queued' WHERE id=? AND closed=0",
-          )
-          .run(clean(x.reply, 3000), id)
-        if (updated.changes)
-          db.prepare('INSERT OR REPLACE INTO support_activity VALUES(?,?)').run(
-            id,
-            now,
-          )
-      }
       return json({
         cfg: config(db),
         conversations: x.support ? conversations(db) : [],
@@ -280,18 +271,9 @@ export async function POST(req) {
         ).run(bridge ? 'wa' : 'email', now)
         return json({})
       }
-      if (op === 'outbox')
-        return json(
-          db
-            .prepare(
-              "UPDATE tickets SET status='sending' WHERE id=(SELECT id FROM tickets WHERE status='queued' AND (channel='wa')=? LIMIT 1) RETURNING id,address,reply",
-            )
-            .get(+bridge) || {},
-        )
+      if (op === 'outbox') return json(claim(db, bridge))
       if (op === 'receipt') {
-        db.prepare(
-          "UPDATE tickets SET status=? WHERE id=? AND status='sending' AND (channel='wa')=?",
-        ).run(x.ok ? 'sent' : 'error', id, +bridge)
+        receipt(db, bridge, x)
         return json({})
       }
       if (mail) {
@@ -326,6 +308,7 @@ export async function POST(req) {
       return json(inbound(db, x))
     }
     db.prepare('DELETE FROM rooms WHERE expires<=?').run(now)
+    if (op === 'siteSend' || op === 'siteRead') return json(siteChat(db, x))
     if (op === 'ticket') {
       limit(db, 'support', 60, 60000)
       return json(ticket(db, x, clean(id, 100), 'web'))
@@ -487,9 +470,9 @@ export async function POST(req) {
         )
         return json({
           url:
-            'https://wa.me/' +
+            'https://web.whatsapp.com/send?phone=' +
             cfg.wa.slice(1) +
-            '?text=' +
+            '&text=' +
             encodeURIComponent('AVIRA ' + code + '\n' + screened(x.text)),
         })
       }
