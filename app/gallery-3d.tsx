@@ -12,8 +12,7 @@ import styles from './gallery-3d.module.css'
 const Scene = dynamic(() => import('./gallery-3d-scene'), { ssr: false })
 
 const labels = {
-  heading: 'Искусство для дома|אמנות לבית|فنّ لمنزلك|Art that feels like home|Мистецтво для дому',
-  subheading: 'Картины израильских художников|יצירות של אמנים ישראלים|لوحات لفنانين إسرائيليين|Art by Israeli artists|Картини ізраїльських художників',
+  gallery: 'Галерея AVIRA|גלריית AVIRA|معرض AVIRA|AVIRA Gallery|Галерея AVIRA',
   room: 'Виртуальный выставочный зал|חלל גלריה וירטואלי|قاعة عرض افتراضية|Virtual exhibition room|Віртуальна виставкова зала',
   help: 'Клавиши WASD или стрелки · перетащите для обзора · нажмите на пол, чтобы подойти|מקשי WASD או חצים · גררו כדי להביט · לחצו על הרצפה כדי להתקרב|مفاتيح WASD أو الأسهم · اسحب للنظر · اضغط على الأرض للاقتراب|WASD or arrows · drag to look · click the floor to walk|Клавіші WASD або стрілки · перетягніть для огляду · натисніть на підлогу, щоб підійти',
   touch: 'Смахните для обзора · нажмите на пол, чтобы подойти|החליקו כדי להביט · הקישו על הרצפה כדי להתקרב|اسحب للنظر · اضغط على الأرض للاقتراب|Swipe to look · tap the floor to walk|Проведіть для огляду · торкніться підлоги, щоб підійти',
@@ -71,17 +70,13 @@ export function Gallery3D({ artworks, translate: t, onOpen, onPreview, likes, on
 
   if (unavailable) return <Exhibition artworks={artworks} translate={t} onOpen={onOpen} onPreview={onPreview} />
 
-  return <section id="exhibition" className={styles.gallery} aria-labelledby="gallery-heading">
+  return <section id="exhibition" className={styles.gallery} aria-label={t(labels.gallery)}>
     <div ref={viewport} role="region" aria-label={t(labels.room)} aria-describedby="gallery-help"
       className={styles.world} tabIndex={0} dir="ltr" data-ready={ready}>
       <SceneBoundary onError={onUnavailable}>
         <Scene artworks={artworks} selected={index} request={request} viewport={viewport} onSelect={focus}
           onReady={onReady} onUnavailable={onUnavailable} visible={visible} lite={lite} />
       </SceneBoundary>
-    </div>
-    <div className={styles.intro}>
-      <h1 id="gallery-heading">{t(labels.heading)}</h1>
-      <p>{t(labels.subheading)}</p>
     </div>
     <div className={styles.arrows} dir="ltr">
       <button type="button" aria-label={t(labels.previous)} onClick={() => focus(index - 1)} disabled={index === 0}>

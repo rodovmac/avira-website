@@ -1,3 +1,23 @@
+:root {
+  --avira-font: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --avira-ink: #142e44;
+  --avira-blue: #164e77;
+  --avira-blue-hover: #103b5c;
+  --avira-control: #607b8e;
+  --avira-surface: #eff7fc;
+  --avira-glass: rgb(222 241 251 / .80);
+  --avira-rim: rgb(248 253 255 / .87);
+  --avira-shadow: 0 10px 30px rgb(34 64 82 / .14), 0 2px 5px rgb(34 64 82 / .08);
+}
+
+body { font-family: var(--avira-font); }
+:is(h1, h2, h3, h4) { font-family: var(--avira-font); font-weight: 400; }
+:is(button, a, input, select, textarea, summary):focus-visible {
+  outline: 2px solid var(--avira-blue);
+  outline-offset: 3px;
+  box-shadow: 0 0 0 3px white;
+}
+
 .gallery-header {
   position: relative;
   z-index: 2;
@@ -9,8 +29,8 @@
 
 .gallery-header .logo { display: grid; gap: 0; line-height: 1; justify-items: center; }
 .gallery-header .logo small { font: 11px/1.35 Georgia, serif; letter-spacing: .025em; color: #66513e; }
-.gallery-header .seller { background: #a4482d; color: #fff7e8; border-color: #a4482d; }
-.gallery-header .seller:hover { background: #833820; }
+.gallery-header .seller { background: var(--avira-blue); color: white; border-color: var(--avira-blue); }
+.gallery-header .seller:hover { background: var(--avira-blue-hover); }
 .gallery-hud { height: 74px; }
 .gallery-hud .logo { color: inherit; text-decoration: none; }
 .gallery-hud .actions { flex-wrap: nowrap; gap: clamp(7px, 1.6vw, 24px); }
@@ -26,7 +46,7 @@
   border-bottom: 1px solid transparent;
   font-size: 12px;
 }
-.gallery-language button[aria-pressed="true"] { color: #8c3925; border-color: currentColor; }
+.gallery-language button[aria-pressed="true"] { color: var(--avira-blue); border-bottom-width: 2px; border-color: currentColor; }
 .gallery-catalog-links {
   display: flex;
   gap: 10px 22px;
@@ -34,12 +54,12 @@
   margin: 16px 0 20px;
   font-size: 14px;
 }
-.gallery-catalog-links button { min-height: 36px; color: #5b4230; }
-.gallery-catalog-links button:hover { color: #833820; }
+.gallery-catalog-links button { min-height: 36px; color: var(--avira-ink); }
+.gallery-catalog-links button:hover { color: var(--avira-blue); text-decoration: underline; }
 
 .gallery-main {
   background: linear-gradient(#fff7eaee, #fcf6ece8), url('/gallery-plaster.webp') 0 0 / 420px;
-  color: #36291f;
+  color: var(--avira-ink);
 }
 
 .gallery-main #catalog { padding-block-start: clamp(34px, 5vw, 76px); }
@@ -51,15 +71,26 @@
   box-shadow: 0 7px 14px #57372224, inset 0 0 0 1px #f5d2ad;
 }
 .gallery-main #catalog .tile:hover img { filter: brightness(1.04); }
+.gallery-main #catalog :is(.tools button, .sort, .tabs button):not(.active) { border-color: var(--avira-control); }
+.gallery-main #catalog .tabs .active {
+  background: var(--avira-blue);
+  border-color: var(--avira-blue);
+  color: white;
+  text-decoration: underline;
+  text-underline-offset: .2em;
+}
 
 .gallery-dialog {
   background: linear-gradient(135deg, #fff8eddc, #f7ebdbed), url('/gallery-plaster.webp') 0 0 / 440px;
-  color: #34271f;
+  color: var(--avira-ink);
   border: 1px solid #e7d4bb;
 }
 .gallery-dialog::backdrop { background: #39291bb0; backdrop-filter: blur(5px); }
-.gallery-dialog .top { background: #fff5e7f2; border-bottom: 1px solid #ddd0bf; backdrop-filter: blur(10px); }
+.gallery-dialog .top { background: var(--avira-glass); border-bottom: 1px solid var(--avira-rim); backdrop-filter: blur(16px); }
 .gallery-dialog :is(input, select, textarea) { background-color: #fffaf3; }
+.gallery-dialog .primary { background: var(--avira-blue); border-color: var(--avira-blue); color: white; }
+.gallery-dialog .primary:hover { background: var(--avira-blue-hover); }
+.gallery-dialog .secondary { background: var(--avira-surface); border-color: var(--avira-control); color: var(--avira-ink); }
 
 .gallery-dialog.gallery-room-dialog {
   width: min(1220px, calc(100% - 32px));
@@ -112,12 +143,13 @@
   display: flex;
   flex-direction: column;
   gap: 13px;
-  background: #fff6e9ed;
-  backdrop-filter: blur(13px);
+  background: var(--avira-glass);
+  backdrop-filter: blur(17px) saturate(112%);
 }
-.artwork-card { justify-content: center; padding: clamp(16px, 3vw, 42px); border-inline-start: 1px solid #e0cab2; }
-.artwork-card h2 { font-size: clamp(32px, 4vw, 56px); }
+.artwork-card { justify-content: center; padding: clamp(16px, 3vw, 42px); border-inline-start: 1px solid var(--avira-rim); }
+.artwork-card h2 { font-size: clamp(29px, 3.6vw, 48px); }
 .artwork-card .link { align-self: flex-start; }
+.artwork-card .link { color: var(--avira-blue); text-decoration: underline; text-underline-offset: .16em; }
 .artwork-card .row { flex-wrap: wrap; }
 .artwork-card .row label { min-width: 125px; }
 
@@ -138,9 +170,9 @@
   width: min(1050px, calc(100% - 36px));
   margin: 8px auto 20px;
   padding: 18px clamp(12px, 2.3vw, 28px);
-  border: 1px solid #fff8e8;
+  border: 1px solid var(--avira-rim);
   border-radius: 18px;
-  box-shadow: 0 8px 32px #4f341e21;
+  box-shadow: var(--avira-shadow);
 }
 .preview-source { flex-wrap: wrap; }
 .preview-source select { flex: 1 1 200px; }
@@ -152,7 +184,7 @@
   cursor: pointer;
   overflow: hidden;
 }
-.room-upload:focus-within { outline: 2px solid #af5839; outline-offset: 2px; }
+.room-upload:focus-within { outline: 2px solid var(--avira-blue); outline-offset: 3px; }
 .room-upload input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 
 @media (max-width: 760px) {
@@ -170,4 +202,13 @@
   .preview-room .preview-wall.preview-demo { height: clamp(260px, 43svh, 500px); }
   .preview-furniture img { left: 50%; right: auto; transform: translateX(-50%); }
   .preview-dock { width: calc(100% - 20px); }
+}
+
+@media (prefers-contrast: more), (forced-colors: active) {
+  :root {
+    --avira-glass: #eaf5fc;
+    --avira-rim: #4d697d;
+    --avira-control: #405d73;
+    --avira-shadow: none;
+  }
 }

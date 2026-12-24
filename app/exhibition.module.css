@@ -172,33 +172,23 @@
 .wallLabel small { font-size: 11px; }
 .painting:is(:hover, :focus-visible) + .wallLabel { opacity: 1; }
 
-.sign, .catalogLink, .hint, .arrows { position: absolute; }
-
-.sign {
-  inset-block-start: clamp(20px, 3.2cqw, 48px);
-  inset-inline-start: 7%;
-  max-width: 65%;
-  pointer-events: none;
-}
-
-.sign h1 { margin: 0 0 6px; font-size: clamp(32px, 4.8cqw, 76px); line-height: .98; letter-spacing: -.045em; text-wrap: balance; }
-.sign span { font-size: clamp(12px, 1.3cqw, 17px); }
+.catalogLink, .hint, .arrows { position: absolute; }
 
 .catalogLink, .hint {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  color: #3d2a20;
-  background: #fff7e9ed;
-  border: 1px solid #a5836557;
+  color: var(--avira-ink);
+  background: var(--avira-glass);
+  border: 1px solid var(--avira-rim);
   border-radius: 99px;
   padding: 8px 13px;
   font-size: 13px;
   text-decoration: none;
 }
 
-.catalogLink { inset-inline-end: 7%; inset-block-start: clamp(18px, 3.2cqw, 48px); color: #fffaf0; background: #5d664b; }
-.catalogLink:hover { background: #48523b; }
+.catalogLink { inset-inline-end: 7%; inset-block-start: clamp(18px, 3.2cqw, 48px); color: white; background: var(--avira-blue); }
+.catalogLink:hover { background: var(--avira-blue-hover); }
 .hint { inset-inline-start: 7%; inset-block-end: 174px; pointer-events: none; }
 
 .arrows {
@@ -213,8 +203,8 @@
   height: 45px;
   border: 1px solid #a583657e;
   border-radius: 50%;
-  background: #fff7e9f7;
-  color: var(--ink);
+  background: var(--avira-glass);
+  color: var(--avira-ink);
   pointer-events: auto;
   box-shadow: 0 2px 9px #422d2826;
 }
@@ -232,20 +222,21 @@
   gap: 14px 24px;
   min-height: 80px;
   padding: 13px clamp(14px, 2cqw, 30px);
-  border: 1px solid #fff6e1bd;
+  border: 1px solid var(--avira-rim);
   border-radius: 18px;
-  background: #fff6e5eb;
+  color: var(--avira-ink);
+  background: var(--avira-glass);
   backdrop-filter: blur(12px);
-  box-shadow: 0 10px 35px #57372224;
+  box-shadow: var(--avira-shadow);
 }
 
 .work h2 { font-size: clamp(24px, 3vw, 37px); line-height: 1.1; }
-.work p { color: #624e42; font-size: 14px; margin-top: 6px; }
+.work p { color: var(--avira-ink); font-size: 14px; margin-top: 6px; }
 .actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-.actions button { min-height: 42px; padding: 8px 15px; border-radius: 99px; border: 1px solid #8a6d57; font-size: 14px; }
-.actions .details:hover { background: #f0e2d0; color: var(--ink); }
-.actions .preview { background: #a4482d; color: #fff; border-color: #a4482d; }
-.actions .preview:hover { background: #833820; color: #fff; }
+.actions button { min-height: 42px; padding: 8px 15px; border-radius: 99px; border: 1px solid var(--avira-control); font-size: 14px; }
+.actions .details:hover { background: var(--avira-surface); color: var(--avira-ink); }
+.actions .preview { background: var(--avira-blue); color: white; border-color: var(--avira-blue); }
+.actions .preview:hover { background: var(--avira-blue-hover); color: white; }
 
 .filmstrip {
   position: absolute;
@@ -260,21 +251,19 @@
   margin-inline: auto;
   padding: 7px 13px 9px;
   border-radius: 12px;
-  background: #fff6e7b8;
+  background: var(--avira-glass);
   backdrop-filter: blur(9px);
 }
 
 .filmstrip button { flex: none; border: 1px solid #ae947b; padding: 3px; border-radius: 4px; }
-.filmstrip button:hover { border-color: #6e301b; }
-.filmstrip button[aria-pressed='true'] { outline: 2px solid #a4482d; outline-offset: 1px; }
+.filmstrip button:hover { border-color: var(--avira-blue); }
+.filmstrip button[aria-pressed='true'] { outline: 2px solid var(--avira-blue); outline-offset: 1px; transform: translateY(-2px); }
 .filmstrip button:focus-visible { outline: 3px solid #31241d; outline-offset: 3px; }
 .filmstrip img { display: block; object-fit: cover; border-radius: 1px; }
 
 @media (max-width: 700px) {
   .stage { height: clamp(540px, calc(100svh - 68px), 780px); }
   .viewport { --step: 68cqw; }
-  .sign { max-width: 58%; }
-  .sign h1 { font-size: clamp(30px, 7.4cqw, 46px); }
   .catalogLink, .hint { font-size: 11px; padding: 6px 9px; }
   .hint { inset-block-end: 212px; }
   .arrows button { width: 40px; height: 40px; }

@@ -67,7 +67,7 @@ export function Exhibition({ artworks, translate: t, onOpen, onPreview }: Props)
   }
 
   return (
-    <section id="exhibition" className={styles.exhibition} aria-labelledby="exhibition-title">
+    <section id="exhibition" className={styles.exhibition} aria-label={t(exhibitionLabel)}>
       <div className={styles.stage} style={{ '--position': index, '--drag': `${drag}px` } as CSSProperties}>
         <div
           className={styles.viewport}
@@ -121,10 +121,6 @@ export function Exhibition({ artworks, translate: t, onOpen, onPreview }: Props)
           </div>
           <div className={styles.archLeft} aria-hidden="true" />
           <div className={styles.archRight} aria-hidden="true" />
-        </div>
-        <div className={styles.sign}>
-          <h1 id="exhibition-title">{t('Искусство для дома|אמנות לבית|فنّ لمنزلك|Art that feels like home')}</h1>
-          <span>{t('Картины израильских художников|יצירות של אמנים ישראלים|لوحات لفنانين إسرائيليين|Art by Israeli artists')}</span>
         </div>
         <a className={styles.catalogLink} href="#catalog">
           {t('Весь каталог|לכל היצירות|كل الأعمال|View collection')}

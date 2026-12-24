@@ -93,8 +93,6 @@ const ukrainian: Readonly<Record<string, string>> = {
   Unframed: 'Без рами',
   'Weight, kg': 'Вага, кг',
   'Width, cm': 'Ширина, см',
-  'Art by Israeli artists': 'Картини ізраїльських художників',
-  'Art that feels like home': 'Мистецтво для дому',
   'Choose an artwork': 'Вибрати картину',
   'Drag the gallery or use the arrows': 'Перетягніть зал або скористайтеся стрілками',
   'Gallery walk': 'Прогулянка галереєю',
