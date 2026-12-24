@@ -11,6 +11,31 @@
 .gallery-header .logo small { font: 11px/1.35 Georgia, serif; letter-spacing: .025em; color: #66513e; }
 .gallery-header .seller { background: #a4482d; color: #fff7e8; border-color: #a4482d; }
 .gallery-header .seller:hover { background: #833820; }
+.gallery-hud { height: 74px; }
+.gallery-hud .logo { color: inherit; text-decoration: none; }
+.gallery-hud .actions { flex-wrap: nowrap; gap: clamp(7px, 1.6vw, 24px); }
+.gallery-hud .seller { display: inline-flex; }
+.gallery-language {
+  display: flex;
+  align-items: center;
+  gap: clamp(4px, .7vw, 12px);
+  direction: ltr;
+}
+.gallery-language button {
+  padding: 4px 2px;
+  border-bottom: 1px solid transparent;
+  font-size: 12px;
+}
+.gallery-language button[aria-pressed="true"] { color: #8c3925; border-color: currentColor; }
+.gallery-catalog-links {
+  display: flex;
+  gap: 10px 22px;
+  flex-wrap: wrap;
+  margin: 16px 0 20px;
+  font-size: 14px;
+}
+.gallery-catalog-links button { min-height: 36px; color: #5b4230; }
+.gallery-catalog-links button:hover { color: #833820; }
 
 .gallery-main {
   background: linear-gradient(#fff7eaee, #fcf6ece8), url('/gallery-plaster.webp') 0 0 / 420px;
@@ -111,7 +136,7 @@
 .preview-dock {
   position: relative;
   width: min(1050px, calc(100% - 36px));
-  margin: -20px auto 20px;
+  margin: 8px auto 20px;
   padding: 18px clamp(12px, 2.3vw, 28px);
   border: 1px solid #fff8e8;
   border-radius: 18px;
@@ -132,6 +157,10 @@
 
 @media (max-width: 760px) {
   .gallery-header { height: 66px; }
+  .gallery-header.gallery-hud { height: 60px; gap: 8px; }
+  .gallery-hud .logo { font-size: clamp(20px, 6.2vw, 30px); }
+  .gallery-hud .seller { font-size: clamp(10px, 2.8vw, 14px); padding: 6px 9px; }
+  .gallery-language button { font-size: 10px; }
   .gallery-header .logo small { font-size: 9px; }
   .gallery-dialog.gallery-room-dialog { width: calc(100% - 16px); max-height: calc(100dvh - 16px); }
   .artwork-room { grid-template-columns: minmax(0, 1fr); }

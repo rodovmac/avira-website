@@ -3,6 +3,7 @@
 import { ArrowDown, ArrowLeft, ArrowRight, Frame, MoveHorizontal } from 'lucide-react'
 import { useRef, useState, type CSSProperties, type PointerEvent } from 'react'
 import styles from './exhibition.module.css'
+import { interiorLabel } from './translations'
 
 type Artwork = {
   id: number
@@ -25,7 +26,6 @@ export const exhibitionLabel = 'Прогулка по галерее|סיור ב
 const previous = 'Предыдущая картина|היצירה הקודמת|اللوحة السابقة|Previous artwork'
 const next = 'Следующая картина|היצירה הבאה|اللوحة التالية|Next artwork'
 const details = 'О картине|על היצירה|عن اللوحة|View artwork'
-const preview = 'Увидеть в интерьере|תצוגה על הקיר|جرّبها على الجدار|View in your interior'
 const controls = 'Перетащите зал или используйте стрелки|גררו את הגלריה או השתמשו בחיצים|اسحب المعرض أو استخدم الأسهم|Drag the gallery or use the arrows'
 
 export function Exhibition({ artworks, translate: t, onOpen, onPreview }: Props) {
@@ -150,7 +150,7 @@ export function Exhibition({ artworks, translate: t, onOpen, onPreview }: Props)
           <button type="button" className={styles.details} onClick={() => onOpen(work.id)}>{t(details)}</button>
           {work.dimensions && (
             <button type="button" className={styles.preview} onClick={() => onPreview(work.id)}>
-              <Frame size={17} aria-hidden="true" />{t(preview)}
+              <Frame size={17} aria-hidden="true" />{t(interiorLabel)}
             </button>
           )}
         </div>

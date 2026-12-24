@@ -1,12 +1,13 @@
 'use client'
-import {useEffect,useRef,useState,type PointerEvent} from 'react'
-import {Heart,UserRound,Globe,ChevronDown,SlidersHorizontal,Search,X,Menu,Image as Pic,Frame,Check,Plus,ShoppingBag,Expand,Upload} from 'lucide-react'
+import {useEffect,useRef,useState} from 'react'
+import {Heart,UserRound,Globe,ChevronDown,SlidersHorizontal,Search,X,Image as Pic,Frame,Plus,ShoppingBag,Expand} from 'lucide-react'
 import { AddressEditor, addressLabels, cities, cityKey, ParcelDimensions, type Addresses } from './delivery-controls'
 import { ChatConsole, ChatInviteCreator, messagesLabel } from './chat-controls'
-import { Exhibition, exhibitionLabel } from './exhibition'
+import { Gallery3D } from './gallery-3d'
+import { WallPreview } from './wall-preview'
+import { getInitialLanguage, interiorLabel, languages, languageNames, selectTranslation } from './translations'
 import { estimatePilotDelivery, sampleParcel } from '../lib/delivery'
 
-const languages=['ru','he','ar','en'],names=['Русский','עברית','العربية','English']
 const titles=['Морская пена|קצף ים|زبد البحر|Sea foam','Равновесие|איזון|توازن|Balance','Улицы Яффо|רחובות יפו|شوارع يافا|Jaffa streets','Ромашки|חרציות|الأقحوان|Daisies','Берег солнца|חוף השמש|ساحل الشمس|Sunlit shore','Силуэт|צללית|ظل|Silhouette','Тихие холмы|גבעות שקטות|تلال هادئة|Quiet hills','Движение|תנועה|حركة|Motion','Вечер в порту|ערב בנמל|المساء في الميناء|Evening harbour']
 const artists=['Maya Levi','Alma Ben-Ari','Daniel Ron','Noa Katz']
 const styles=['Импрессионизм|אימפרסיוניזם|انطباعية|Impressionism','Абстракция|מופשט|تجريد|Abstract','Пейзаж|נוף|منظر طبيعي|Landscape','Натюрморт|טבע דומם|طبيعة صامتة|Still life','Портрет|דיוקן|بورتريه|Portrait']
@@ -23,7 +24,7 @@ const frames=['Без рамы|ללא מסגרת|بلا إطار|Unframed','Ду
 const exhibitionOrder = [2, 4, 3, 0, 6, 7, 1, 8, 5]
 function read(key:string,def:any){try{return JSON.parse(localStorage[key]||'null')??def}catch{return def}}
 export default function Gallery(){
- const [l,L]=useState(0),[panel,P]=useState(''),[tab,T]=useState(0),[q,Q]=useState(''),[max,M]=useState(''),[wide,W]=useState(''),[tags,G]=useState<string[]>([]),[sort,B]=useState(0),[likes,H]=useState<number[]>([]),[basket,K]=useState<any[]>([]),[id,I]=useState(4),[v,V]=useState(0),[f,F]=useState(0),[artist,A]=useState(''),[data,D]=useState<any>({}),[records,R]=useState<any[]>([]),[error,E]=useState(false),[busy,U]=useState(false),[wall,Z]=useState(''),[pos,O]=useState([50,42]),[points,J]=useState<number[][]>([]),[measure,Y]=useState(''),[seed,N]=useState(0)
+ const [l,L]=useState(0),[panel,P]=useState(''),[tab,T]=useState(0),[q,Q]=useState(''),[max,M]=useState(''),[wide,W]=useState(''),[tags,G]=useState<string[]>([]),[sort,B]=useState(0),[likes,H]=useState<number[]>([]),[basket,K]=useState<any[]>([]),[id,I]=useState(4),[v,V]=useState(0),[f,F]=useState(0),[artist,A]=useState(''),[data,D]=useState<any>({}),[records,R]=useState<any[]>([]),[error,E]=useState(false),[busy,U]=useState(false),[seed,N]=useState(0)
  const [addresses,setAddresses]=useState<Addresses>({})
  const [demoCity,setDemoCity]=useState('')
  const [chatInvite,setChatInvite]=useState('')
@@ -41,10 +42,10 @@ export default function Gallery(){
   addressReturn.current=returnTo
   P(role==='buyer'?'buyerAddress':'artistAddress')
  }
- const dialog=useRef<HTMLDialogElement>(null),file=useRef<HTMLInputElement>(null),stage=useRef<HTMLDivElement>(null)
- const t=(s:string)=>s.split('|')[l]||s.split('|')[0],rtl=l===1||l===2
- const lang=<label className="lang"><Globe size={18}/>{languages[l].toUpperCase()}<ChevronDown size={14}/><select aria-label="Language" value={l} onChange={e=>{L(+e.target.value);localStorage.lang=e.target.value}}>{names.map((x,i)=><option key={x} value={i}>{x}</option>)}</select></label>
- useEffect(()=>{const i=languages.indexOf(navigator.language.slice(0,2));L(+(localStorage.lang??(i<0?1:i)));H(read('likes',[]));K(read('basket',[]));D(read('forms',{}));N(+(sessionStorage.seed ||= String(Math.random())));const query=new URLSearchParams(location.search);const invite=query.get('chatInvite');if(invite||query.has('messages')){setChatInvite(invite||'');P('messages');history.replaceState(history.state,'',location.pathname);return}const state=read('view',{});if(state.panel){P(state.panel);I(state.id);V(state.v);F(state.f);A(state.artist||'')}} ,[])
+ const dialog=useRef<HTMLDialogElement>(null),file=useRef<HTMLInputElement>(null)
+ const t=(s:string)=>selectTranslation(s,l),rtl=l===1||l===2
+ const lang=<label className="lang"><Globe size={18}/>{languages[l].toUpperCase()}<ChevronDown size={14}/><select aria-label={t('Язык|שפה|اللغة|Language|Мова')} value={l} onChange={e=>{L(+e.target.value);localStorage.lang=languages[+e.target.value]}}>{languageNames.map((x,i)=><option key={x} value={i}>{x}</option>)}</select></label>
+ useEffect(()=>{L(getInitialLanguage(localStorage.lang,navigator.language));H(read('likes',[]));K(read('basket',[]));D(read('forms',{}));N(+(sessionStorage.seed ||= String(Math.random())));const query=new URLSearchParams(location.search);const invite=query.get('chatInvite');if(invite||query.has('messages')){setChatInvite(invite||'');P('messages');history.replaceState(history.state,'',location.pathname);return}const state=read('view',{});if(state.panel){P(state.panel);I(state.id);V(state.v);F(state.f);A(state.artist||'')}} ,[])
  useEffect(()=>{document.documentElement.lang=languages[l];document.documentElement.dir=rtl?'rtl':'ltr'},[l])
  useEffect(()=>{if(seed)localStorage.view=JSON.stringify({panel:panel==='fit'?'detail':panel,id,v,f,artist})},[panel,id,v,f,artist,seed])
  useEffect(()=>{if(panel){dialog.current?.showModal();dialog.current?.scrollTo(0,0)}else dialog.current?.close();document.body.style.overflow=panel?'hidden':'';E(false);if(panel==='account')fetch('/api').then(r=>r.ok?r.json():Promise.reject()).then(rows=>{if(Array.isArray(rows))R(rows);else E(true)}).catch(()=>E(true))},[panel])
@@ -64,8 +65,7 @@ export default function Gallery(){
  function openPreview(workId: number) {
   I(workId);V(0);F(0);P('fit')
  }
- const nav=<><button onClick={()=>{P('');document.getElementById('exhibition')?.scrollIntoView()}}>{t(exhibitionLabel)}</button><button onClick={()=>{reset();catalog()}}>{t(cat)}</button><button onClick={()=>{A('');P('artists')}}>{t(authors)}</button><button onClick={()=>openPreview(physical?id:4)}>{t('Примерка дома|הדמיה בבית|جرّبها في منزلك|Try at home')}</button><button onClick={()=>{A('');P('order')}}>{t(order)}</button><button onClick={()=>P('idea')}>{t(idea)}</button></>
- const headings:Record<string,string>={listing:sell,order,idea,offer,cart,artists:authors,likes:fav,account,filter,fit,menu:'Меню|תפריט|القائمة|Menu',detail:types[work.type],zoom:work.title,buyerAddress:addressLabels.buyer,artistAddress:addressLabels.artist,messages:messagesLabel}
+ const headings:Record<string,string>={listing:sell,order,idea,offer,cart,artists:authors,likes:fav,account,filter,fit:interiorLabel,detail:types[work.type],zoom:work.title,buyerAddress:addressLabels.buyer,artistAddress:addressLabels.artist,messages:messagesLabel}
  const form=data[panel]||{}
  function update(key:string,value:string){let a={...data,[panel]:{...form,[key]:value}};D(a);localStorage.forms=JSON.stringify(a)}
  const field=(key:string,label:string,type='text',options?:string[])=><label>{t(label)}{options?<select value={form[key]||0} onChange={e=>update(key,e.target.value)}>{options.map((x,i)=><option key={x} value={i}>{t(x)}</option>)}</select>:type==='area'?<textarea required maxLength={2000} value={form[key]||''} onChange={e=>update(key,e.target.value)}/>:<input required maxLength={200} type={type} min={type==='number'?(key==='packageWeight'?0.01:1):undefined} step={type==='number'?0.01:undefined} value={form[key]||''} onChange={e=>update(key,e.target.value)}/>}</label>
@@ -97,25 +97,30 @@ export default function Gallery(){
    id: entry.id, title: t(entry.title), artist: entry.artist, medium: t(entry.tech),
    dimensions: width ? `${width} × ${height} ${t(cm)}` : null,
    aspect: width ? width / height : 1,
+   price: price(entry.variants[0].net),
   }
  })
- const ratio=points.length===2&&+measure>0?Math.hypot((points[1][0]-points[0][0]),(points[1][1]-points[0][1])*(stage.current?.clientHeight||1)/(stage.current?.clientWidth||1))/+measure:0
- const coords=(e:PointerEvent)=>{const r=stage.current!.getBoundingClientRect();return [(e.clientX-r.left)*100/r.width,(e.clientY-r.top)*100/r.height].map(n=>Math.min(100,Math.max(0,n)))}
- useEffect(()=>()=>{if(wall)URL.revokeObjectURL(wall)},[wall])
  const artStyle={border:f?'8px solid '+(f===1?'#ae855d':'#222'):'none'}
  const chooser=<>{physical&&<div className="row"><label>{t(size)}<select value={v} onChange={e=>V(+e.target.value)}>{work.variants.map((a,j)=><option key={j} value={j}>{a.width} × {a.height}</option>)}</select></label><label>{t('Рама|מסגרת|إطار|Frame')}<select value={f} onChange={e=>F(+e.target.value)}>{frames.map((a,j)=><option key={a} value={j}>{t(a)}</option>)}</select></label></div>}<div className="between"><strong>{cash(total)}</strong>{physical?<bdi>{width} × {height} {t(cm)}</bdi>:'JPEG · 6000 × 6000 px · sRGB'}</div></>
  return <>
- <header className="gallery-header"><button className="mobile" aria-label={t(headings.menu)} onClick={()=>P('menu')}><Menu/></button><button className="logo" onClick={()=>{reset();window.scrollTo(0,0)}}><span>AVIRA</span><small>Art Gallery Israel</small></button><nav>{nav}</nav>
- <div className="actions"><button className="seller" onClick={()=>P('listing')}>{t(sell)}</button>{lang}<button aria-label={t(fav)} onClick={()=>P('likes')}><Heart/>{likes.length||null}</button><button aria-label={t(cart)} onClick={()=>P('cart')}><ShoppingBag/>{basket.length||null}</button><button aria-label={t(account)} onClick={()=>P('account')}><UserRound/></button></div></header>
- <main className="gallery-main"><Exhibition artworks={exhibitionWorks} translate={t} onOpen={workId=>show(workId)} onPreview={openPreview}/>
+ <header className="gallery-header gallery-hud"><a className="logo" href="#exhibition"><span>AVIRA</span><small>Art Gallery Israel</small></a>
+ <div className="actions"><div className="gallery-language" role="group" aria-label={t('Язык|שפה|اللغة|Language|Мова')}>
+ {languages.map((code,i)=><button type="button" key={code} lang={code} aria-label={languageNames[i]} aria-pressed={l===i} onClick={()=>{L(i);localStorage.lang=code}}>{code.toUpperCase()}</button>)}</div>
+ <button className="seller" onClick={()=>P('listing')}>{t('Для художников|לאמנים|للفنانين|For artists|Для художників')}</button></div></header>
+ <main className="gallery-main"><Gallery3D artworks={exhibitionWorks} translate={t} onOpen={show} onPreview={openPreview} likes={likes} onLike={like}/>
  <section id="catalog"><div className="between"><h2>{t('Каталог работ|קטלוג יצירות|كتالوج الأعمال|Art collection')}</h2><label className="search"><Search size={19}/><input placeholder={t('Поиск по каталогу|חיפוש בקטלוג|ابحث في الكتالوج|Search collection')} value={q} onChange={e=>Q(e.target.value)}/></label></div>
+ <div className="gallery-catalog-links">
+ <button onClick={()=>{A('');P('artists')}}>{t(authors)}</button>
+ <button onClick={()=>openPreview(physical?id:4)}>{t(interiorLabel)}</button>
+ <button onClick={()=>P('likes')}><Heart size={16}/>{t(fav)} {likes.length||null}</button>
+ <button onClick={()=>P('cart')}><ShoppingBag size={16}/>{t(cart)} {basket.length||null}</button>
+ </div>
  <div className="bar"><div className="tabs">{types.map((x,i)=><button key={x} className={tab===i?'active':''} onClick={()=>T(i)}>{t(x)}</button>)}</div><div className="tools"><button onClick={()=>P('filter')}><SlidersHorizontal size={17}/>{t(filter)}{(tags.length+Number(!!max)+Number(!!wide))||null}</button><label className="sort"><select aria-label={t('Сортировка|מיון|ترتيب|Sort')} value={sort} onChange={e=>B(+e.target.value)}>{['По умолчанию|ברירת מחדל|افتراضي|Default','Сначала дешевле|מחיר עולה|الأرخص|Lowest price','Сначала дороже|מחיר יורד|الأغلى|Highest price','Новинки|הכי חדש|الأحدث|Newest'].map((x,i)=><option key={x} value={i}>{t(x)}</option>)}</select><ChevronDown size={16}/></label></div></div>
  {(tags.length>0||max||wide||q)&&<p>{results.length} · {tags.map(t).join(', ')} {max&&'≤ ₪'+max} {wide&&'≤ '+wide+' '+t(cm)} <button onClick={reset}><X size={16}/>{t('Сбросить|איפוס|إعادة ضبط|Reset')}</button></p>}
  {grid(results)}</section></main>
- <footer><span className="logo">AVIRA</span><small>{t(demo)}</small><button onClick={()=>P('listing')}>{t(sell)}</button><button onClick={()=>P('account')}>{t(account)}</button></footer>
+ <footer><span className="logo">AVIRA</span><small>{t(demo)}</small><button onClick={()=>P('listing')}>{t(sell)}</button><button onClick={()=>P('account')}><UserRound size={16}/>{t(account)}</button><button onClick={()=>{A('');P('order')}}>{t(order)}</button><button onClick={()=>P('idea')}>{t(idea)}</button></footer>
  <dialog ref={dialog} onCancel={()=>P('')} onClick={e=>{if(e.target===dialog.current)P('')}} className={`gallery-dialog ${['zoom','fit','artists','likes'].includes(panel)?'big':''} ${panel==='detail'||panel==='fit'?'gallery-room-dialog':''}`} data-room={panel==='detail'||panel==='fit'?panel:undefined} aria-labelledby="gallery-dialog-heading">
  <section className="inside"><div className="top"><h3 id="gallery-dialog-heading">{t(headings[panel]||'')}</h3>{lang}<button aria-label={t('Закрыть|סגירה|إغلاق|Close')} onClick={()=>P('')}><X/></button></div>
- {panel==='menu'&&<div className="stack">{nav}<button onClick={()=>P('listing')}>{t(sell)}</button></div>}
  {panel==='filter'&&<><div className="row"><label>{t('Цена до, ₪|מחיר עד ₪|أقصى سعر ₪|Max price ₪')}<input type="number" min="0" value={max} onChange={e=>M(e.target.value)}/></label><label>{t('Ширина до, см|רוחב עד ס״מ|أقصى عرض سم|Max width cm')}<input type="number" min="0" value={wide} onChange={e=>W(e.target.value)}/></label></div>{[styles,media].map((arr,i)=><div key={i}><h4>{t(i?tech:style)}</h4><div className="chips">{arr.map(x=><button key={x} className={tags.includes(x)?'active':''} onClick={()=>G(tags.includes(x)?tags.filter(y=>y!==x):[...tags,x])}>{t(x)}</button>)}</div></div>)}<button className="primary" onClick={catalog}>{t(cat)} · {results.length}</button><button onClick={reset}>{t('Сбросить|איפוס|إعادة ضبط|Reset')}</button></>}
  {panel==='likes'&&grid(items.filter(x=>likes.includes(x.id)))}
  {panel==='artists'&&<><div className="chips">{artists.map(x=><button key={x} className={artist===x?'active':''} onClick={()=>A(x===artist?'':x)}>{x}</button>)}</div>{grid(items.filter(x=>!artist||x.artist===artist))}{artist&&<button className="primary" onClick={()=>P('order')}>{t(order)} · {artist}</button>}<small>{t(demo)}</small></>}
@@ -123,13 +128,11 @@ export default function Gallery(){
  {panel==='detail'&&<div className="artwork-room"><article className="artwork-wall">{heart(id)}<button className="display" onClick={()=>P('zoom')}><img style={f?artStyle:undefined} src={'/'+id+'.webp'} alt={t(work.title)}/><Expand size={20}/></button></article><div className="artwork-card"><h2>{t(work.title)}</h2><button className="link" onClick={()=>{A(work.artist);P('artists')}}>{work.artist}</button><span>{t(work.style)} · {t(work.tech)} · {t('Эскиз ИИ|סקיצת AI|رسم بالذكاء الاصطناعي|AI concept')}</span>{chooser}
  {physical&&<ParcelDimensions parcel={sampleParcel(variant.width,variant.height,Boolean(f))} t={t}/>}
  <button className="primary" onClick={()=>{saveBasket([...basket.filter(x=>x.id!==id),{id,v,f}]);P('cart')}}><ShoppingBag size={18}/>{t('В корзину|הוספה לסל|أضف إلى السلة|Add to basket')}</button>
- {physical&&<button className="secondary" onClick={()=>P('fit')}><Frame size={18}/>{t('Увидеть в интерьере|תצוגה על הקיר|جرب على الحائط|View in your interior')}</button>}<button onClick={()=>P('offer')}>{t(offer)}</button><small>{t(demo)}</small></div></div>}
+ {physical&&<button className="secondary" onClick={()=>P('fit')}><Frame size={18}/>{t(interiorLabel)}</button>}<button onClick={()=>P('offer')}>{t(offer)}</button><small>{t(demo)}</small></div></div>}
  {panel==='fit'&&<div className="preview-room">
- <div dir="ltr" className={`stage preview-wall${wall?'':' preview-demo'}`} ref={stage} onPointerDown={e=>{if(points.length===1||points.length===0&&measure)J([...points,coords(e)]);else O(coords(e))}}>{wall?<img className="wall" alt="" src={wall}/>:<div className="preview-furniture" aria-hidden="true"><img src="/room.webp" alt="" draggable={false}/></div>}<img draggable={false} alt={t(work.title)} src={'/'+id+'.webp'} style={{...artStyle,width:width*(ratio||100/380)+'%',aspectRatio:width+'/'+height,left:pos[0]+'%',top:pos[1]+'%'}} onPointerDown={e=>{if(!measure||points.length===2){e.stopPropagation();e.currentTarget.setPointerCapture(e.pointerId)}}} onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))O(coords(e))}}/>{points.map(([x,y],j)=><i key={j} style={{left:x+'%',top:y+'%'}}/>)}</div>
- <div className="preview-dock"><div className="row preview-source"><select aria-label={t(cat)} value={id} onChange={e=>{I(+e.target.value);V(0);F(0)}}>{items.filter(x=>x.type!==3).map(x=><option key={x.id} value={x.id}>{t(x.title)}</option>)}</select><label className="room-upload secondary"><Upload size={16}/>{t('Загрузить фото|העלאת תמונה|رفع صورة|Upload room photo')}<input aria-label={t(fit)} type="file" accept="image/*" onChange={e=>{const photo=e.target.files?.[0];if(photo){Z(URL.createObjectURL(photo));J([]);Y('');O([50,42])}e.target.value=''}}/></label>{wall&&<button onClick={()=>{Z('');J([]);Y('');O([50,42])}}>{t('Демо-комната|חדר לדוגמה|غرفة نموذجية|Demo room')}</button>}</div>
- <small>{t('Загрузите фото стены. Введите длину известного отрезка в см и отметьте две точки на фото. Перетаскивайте картину.|העלו תמונת קיר. הזינו אורך בס״מ וסמנו שתי נקודות בתמונה. גררו את הציור.|ارفع صورة الجدار وأدخل الطول بالسنتيمتر وحدد نقطتين ثم اسحب اللوحة.|Upload a wall photo. Enter a known length in cm and tap its two endpoints. Drag the artwork.')}</small>
- <div className="row"><input type="number" min="1" value={measure} placeholder={t(cm)} onChange={e=>{Y(e.target.value);J([])}}/><button onClick={()=>{J([]);Y('');O([50,42])}}>{t('Сбросить|איפוס|إعادة ضبط|Reset')}</button></div>
- {!ratio?<small>{t('Масштаб приблизительный|קנה מידה משוער|مقياس تقريبي|Approximate scale')}</small>:width*ratio>100||height*ratio*stage.current!.clientWidth>100*stage.current!.clientHeight?<strong>{t('Не помещается|גדול מדי|لا يتسع|Does not fit')}</strong>:<Check/>}{chooser}<button className="primary" onClick={()=>P('detail')}>{t(work.title)}</button></div></div>}
+ <WallPreview title={t(work.title)} image={`/${id}.webp`} width={width} height={height} frame={f} translate={t}/>
+ <div className="preview-dock"><div className="row preview-source"><select aria-label={t(cat)} value={id} onChange={e=>{I(+e.target.value);V(0);F(0)}}>{items.filter(x=>x.type!==3).map(x=><option key={x.id} value={x.id}>{t(x.title)}</option>)}</select></div>
+ {chooser}<button className="primary" onClick={()=>P('detail')}>{t(work.title)}</button></div></div>}
  {panel==='cart'&&<>
  {basket.map((x,i)=><div className="between" key={x.id}>
   <button className="line" onClick={()=>show(x.id,x.v,x.f)}><img src={'/'+x.id+'.webp'} alt=""/>{config(x.id,x.v,x.f)} {cash(price(items[x.id].variants[x.v].net+x.f*20000))}</button>
