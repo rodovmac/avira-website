@@ -264,6 +264,8 @@ try {
         lang: 'ru',
         volume: 0.3,
         voiceVolume: 1,
+        captions:
+          'Солнечный берег. Свет на воде и цвет скал меняются в течение дня.',
       }),
     )
     form.set('music', new Blob([new Uint8Array(22050)]))

@@ -1,28 +1,24 @@
 'use client'
 import { useState, useEffect, useRef } from 'react'
 
-// Downmix locally so two one-minute tracks fit the 6 MiB upload limit.
+import { Timeline } from './studio-timeline'
+import {
+  rate,
+  channels,
+  names,
+  defaults,
+  mixSamples,
+} from '../lib/audio-mix.mjs'
+
+// Send only the auditioned mix. Original recordings and private scripts stay local.
 export async function renderWithAudio(options, files) {
   const data = new FormData()
-  data.append('options', JSON.stringify({ ...options, op: 'render' }))
-  for (const name of ['music', 'voice']) {
-    const file = files[name]
-    if (!file) continue
-    const ctx = new OfflineAudioContext(
-      1,
-      22050 * Number(options.seconds),
-      22050,
-    )
-    const source = ctx.createBufferSource()
-    source.buffer = await ctx.decodeAudioData(await file.arrayBuffer())
-    source.connect(ctx.destination)
-    source.start()
-    const mono = (await ctx.startRendering()).getChannelData(0)
-    const pcm = new Int16Array(Math.min(source.buffer.length, mono.length))
-    for (let i = 0; i < pcm.length; i++)
-      pcm[i] = Math.round(32767 * Math.max(-1, Math.min(1, mono[i])))
-    data.append(name, new Blob([pcm]), name + '.pcm')
-  }
+  const pcm = mixSamples(files, Number(options.seconds))
+  data.append(
+    'options',
+    JSON.stringify({ ...options, voiceVolume: 1, op: 'render' }),
+  )
+  data.append('voice', new Blob([pcm]), 'mix.pcm')
   const response = await fetch('/api/launch', {
     method: 'POST',
     headers: { 'x-avira': '1' },
@@ -58,7 +54,14 @@ export function SoundPanel({
   busy,
   recording,
   record,
+  loading,
+  prepare,
 }) {
+  const [script, write] = useState(x.captions || '')
+  function updateScript(value) {
+    write(value)
+    if (x.captions != null) set({ captions: value })
+  }
   const rec = useRef(null),
     [error, fail] = useState(''),
     [elapsed, time] = useState(0)
@@ -71,7 +74,11 @@ export function SoundPanel({
     },
     [],
   )
-  function choose(name, file) {
+  async function choose(name, file) {
+    if (!file) {
+      change((prev) => ({ ...prev, [name]: null }))
+      return
+    }
     if (file?.size > 32 * 1024 * 1024) {
       fail(
         t(
@@ -81,7 +88,30 @@ export function SoundPanel({
       return
     }
     fail('')
-    change((prev) => ({ ...prev, [name]: file }))
+    prepare(true)
+    try {
+      const ctx = new OfflineAudioContext(1, 60 * rate, rate)
+      const source = ctx.createBufferSource()
+      source.buffer = await ctx.decodeAudioData(await file.arrayBuffer())
+      source.connect(ctx.destination)
+      source.start()
+      const samples = (await ctx.startRendering())
+        .getChannelData(0)
+        .slice(0, source.buffer.length)
+      if (!samples.length) throw Error()
+      change((prev) => ({
+        ...prev,
+        [name]: { file, samples, ...defaults(name) },
+      }))
+    } catch {
+      fail(
+        t(
+          'Ошибка чтения. Попробуйте MP3 или WAV.|נסו MP3 או WAV|جرب MP3 أو WAV|Cannot decode. Try MP3 or WAV.',
+        ),
+      )
+    } finally {
+      prepare(false)
+    }
   }
   async function start() {
     fail('')
@@ -118,8 +148,7 @@ export function SoundPanel({
         if (!active) return
         record(false)
         rec.current = null
-        if (chunks.length)
-          choose('voice', new Blob(chunks, { type: m.mimeType }))
+        if (chunks.length) choose('mic', new Blob(chunks, { type: m.mimeType }))
         else fail(unsupported)
       }
       m.onerror = () => {
@@ -151,39 +180,63 @@ export function SoundPanel({
           'Музыка повторяется, голос звучит один раз. Всё после выбранной длительности обрезается. До 32 МБ на файл.|המוזיקה חוזרת והקול מושמע פעם אחת. השמע נחתך בסיום הסרטון. עד 32 MB לקובץ.|تتكرر الموسيقى ويُشغل الصوت مرة واحدة حتى نهاية الفيديو. حتى 32 MB لكل ملف.|Music loops, voice plays once. Both stop at the end. Up to 32 MB per file.',
         )}
       </p>
-      {['music', 'voice'].map((name, i) => {
-        const title = i
-            ? t('Моя речь|הקול שלי|صوتي|My voice')
-            : t('Музыка|מוזיקה|الموسيقى|Music'),
-          key = i ? 'voiceVolume' : 'volume',
-          level = x[key] ?? (i ? 1 : 0.3)
+
+      <label>
+        {t(
+          'Текст для озвучки · TXT|טקסט לקריינות · TXT|نص التعليق · TXT|Narration script · TXT',
+        )}
+        <input
+          type="file"
+          accept=".txt,text/plain"
+          disabled={busy || recording || loading}
+          onChange={async (e) => {
+            const f = e.target.files[0]
+            e.target.value = ''
+            if (!f) return
+            if (f.size > 40000) {
+              fail(t('До 40 КБ|עד 40 KB|حتى 40 KB|Up to 40 KB'))
+              return
+            }
+            updateScript((await f.text()).slice(0, 8000))
+          }}
+        />
+        <textarea
+          rows={5}
+          dir="auto"
+          style={{ width: '100%' }}
+          maxLength={8000}
+          value={script}
+          onChange={(e) => updateScript(e.target.value)}
+        />
+      </label>
+      <label>
+        <input
+          type="checkbox"
+          checked={x.captions != null}
+          disabled={busy || recording}
+          onChange={(e) => set({ captions: e.target.checked ? script : null })}
+        />
+        {t(
+          'Показать текст на видео по фразам · до 1200 знаков|הצגת כתוביות עד 1200 תווים|عرض النص حتى 1200 حرف|Show captions · up to 1200 characters',
+        )}
+      </label>
+      {x.captions != null && <p>{script.length} / 1200</p>}
+      <small>
+        {t(
+          'Читайте текст при записи или загрузите его озвучку. Сам текст не слышен.|קראו בהקלטה או העלו קריינות. הטקסט אינו שמע.|اقرأ النص أو حمّل التعليق الصوتي.|Read while recording or upload narration. Text alone is silent.',
+        )}
+      </small>
+      {['mic', 'narration', 'music', 'voice'].map((name) => {
+        const track = files[name],
+          title = t(names[name])
         return (
-          <fieldset
-            key={name}
-            style={{
-              minWidth: 0,
-              border: '1px solid #ccc',
-              borderRadius: 12,
-              padding: 12,
-              marginBottom: 12,
-            }}
-          >
+          <fieldset className="av-mix" key={name}>
             <legend>{title}</legend>
-            <input
-              aria-label={title}
-              disabled={busy || recording}
-              type="file"
-              accept="audio/*"
-              style={{ maxWidth: '100%' }}
-              onChange={(e) => {
-                if (e.target.files[0]) choose(name, e.target.files[0])
-                e.target.value = ''
-              }}
-            />
-            {i === 1 && (
+            {name === 'mic' ? (
               <button
+                className="primary"
                 type="button"
-                disabled={busy}
+                disabled={busy || loading}
                 onClick={() => (recording ? rec.current?.stop?.() : start())}
               >
                 {recording
@@ -194,37 +247,48 @@ export function SoundPanel({
                     x.seconds
                   : t('Записать голос|הקלטת קול|تسجيل الصوت|Record voice')}
               </button>
+            ) : (
+              <input
+                aria-label={title}
+                type="file"
+                accept="audio/*"
+                disabled={busy || recording || loading}
+                onChange={(e) => {
+                  if (e.target.files[0]) choose(name, e.target.files[0])
+                  e.target.value = ''
+                }}
+              />
             )}
-            {files[name] && (
+            {track && (
               <>
-                <p style={{ overflowWrap: 'anywhere' }}>
-                  {files[name].name || title}
+                <p>
+                  {track.file.name || title} ·{' '}
+                  {(track.samples.length / rate).toFixed(1)} s
                 </p>
-                <Listen file={files[name]} level={level} />
+                <Listen file={track.file} level={1} />
                 <button
                   type="button"
-                  disabled={busy || recording}
+                  disabled={busy || recording || loading}
                   onClick={() => choose(name, null)}
                 >
                   {t('Убрать дорожку|הסרת רצועה|إزالة المسار|Remove track')}
                 </button>
               </>
             )}
-            <label>
-              {title} · {Math.round(level * 100)}%
-              <input
-                type="range"
-                min="0"
-                max="1"
-                step=".05"
-                disabled={busy}
-                value={level}
-                onChange={(e) => set({ [key]: +e.target.value })}
-              />
-            </label>
           </fieldset>
         )
       })}
+      {loading && <p role="status">…</p>}
+      {channels.some((k) => files[k]) && (
+        <Timeline
+          key={x.seconds}
+          files={files}
+          change={change}
+          t={t}
+          seconds={Number(x.seconds)}
+          disabled={busy || recording || loading}
+        />
+      )}
       {error && <p role="alert">{error}</p>}
     </div>
   )

@@ -1,10 +1,15 @@
 'use client'
+import { channels, names } from '../lib/audio-mix.mjs'
 import { SoundPanel, renderWithAudio } from './studio-audio'
 import { useState, useEffect } from 'react'
 import { post, Contact, Notice, Mobile } from './launch'
 export function Studio({ s, t, r, a, l, records }) {
   const [files, change] = useState({}),
     [recording, record] = useState(false)
+  const [editorKey, resetEditor] = useState(0)
+  const [loading, prepare] = useState(false),
+    [latest, show] = useState('')
+  const active = channels.filter((k) => files[k])
   const [busy, B] = useState(false),
     [err, E] = useState(''),
     [rights, R] = useState(false)
@@ -23,16 +28,35 @@ export function Studio({ s, t, r, a, l, records }) {
     extra: [],
     ...JSON.parse(clips[0]?.settings || '{}'),
   }))
-  const set = (v) => X({ ...x, ...v })
+  const set = (v) => {
+    if (v.seconds)
+      change((prev) =>
+        Object.fromEntries(
+          Object.entries(prev).map(([k, f]) => [
+            k,
+            f && {
+              ...f,
+              start: Math.min(f.start, +v.seconds - 0.1),
+              regions: f.regions
+                .filter((r) => r.from < +v.seconds)
+                .map((r) => ({ ...r, to: Math.min(r.to, +v.seconds) })),
+            },
+          ]),
+        ),
+      )
+    X({ ...x, ...v })
+  }
   async function act(op, id = r.id, data = x) {
     if (busy) return
     B(true)
     E('')
     try {
-      if (op === 'render' && (files.music || files.voice))
-        await renderWithAudio({ ...data, id }, files)
-      else await post(op, { ...data, id, rights })
+      const result =
+        op === 'render' && active.length
+          ? await renderWithAudio({ ...data, id }, files)
+          : await post(op, { ...data, id, rights })
       await s.reload()
+      if (op === 'render') show(result.id)
     } catch {
       E(
         t(
@@ -109,7 +133,7 @@ export function Studio({ s, t, r, a, l, records }) {
                   ][i],
                 )}
                 <select
-                  disabled={recording || busy}
+                  disabled={recording || busy || loading}
                   value={x[k]}
                   onChange={(e) => set({ [k]: e.target.value })}
                 >
@@ -123,7 +147,19 @@ export function Studio({ s, t, r, a, l, records }) {
               </label>
             ))}
             <SoundPanel
-              {...{ files, change, x, set, t, busy, recording, record }}
+              key={editorKey}
+              {...{
+                files,
+                change,
+                x,
+                set,
+                t,
+                busy,
+                recording,
+                record,
+                loading,
+                prepare,
+              }}
             />
             <label>
               <input
@@ -154,14 +190,17 @@ export function Studio({ s, t, r, a, l, records }) {
           </details>
           <p>
             {x.seconds} {t('сек.|שניות|ثوان|sec')} ·{' '}
-            {[
-              files.music && t('Музыка|מוזיקה|الموسيقى|Music'),
-              files.voice && t('Голос|קול|صوت|Voice'),
-            ]
-              .filter(Boolean)
-              .join(' + ') || t('Без звука|ללא שמע|بدون صوت|Silent')}
+            {active.map((k) => t(names[k])).join(' + ') ||
+              t('Без звука|ללא שמע|بدون صوت|Silent')}
           </p>
-          {Object.keys(x.tracks || {}).some((k) => !files[k]) && (
+          {active.length > 0 && (
+            <p>
+              {t(
+                'Нажмите «Создать», чтобы сохранить новую версию со звуком. Прошлые ролики останутся без изменений.|צרו גרסה חדשה עם שמע. סרטונים קודמים לא ישתנו.|أنشئ نسخة جديدة بالصوت. لن تتغير النسخ السابقة.|Create a new version to save the mix. Previous videos stay unchanged.',
+              )}
+            </p>
+          )}
+          {!!Object.keys(x.tracks || {}).length && !active.length && (
             <p>
               {t(
                 'Для нового ролика прикрепите исходные аудиофайлы заново.|לסרטון חדש יש לצרף את הקבצים שוב|أعد إرفاق الصوت للفيديو الجديد|Reattach audio files for a new video.',
@@ -170,7 +209,13 @@ export function Studio({ s, t, r, a, l, records }) {
           )}
           <button
             className="primary"
-            disabled={busy || recording}
+            disabled={
+              busy ||
+              recording ||
+              loading ||
+              (x.captions != null &&
+                (!x.captions.trim() || x.captions.length > 1200))
+            }
             onClick={() => act('render')}
           >
             {busy
@@ -179,66 +224,75 @@ export function Studio({ s, t, r, a, l, records }) {
                   'Создать рекламный ролик бесплатно|יצירת סרטון בחינם|إنشاء فيديو مجانا|Create promotional video for free',
                 )}
           </button>
-          {clips.map((c) => (
-            <div key={c.id}>
-              <p>
-                {c.state} {c.reason}
-              </p>
-              {!['error', 'rendering'].includes(c.state) && (
-                <>
-                  <video
-                    controls
-                    playsInline
-                    preload="metadata"
-                    src={'/api/launch?id=' + c.id}
-                  />
-                  <a download="AVIRA.mp4" href={'/api/launch?id=' + c.id}>
-                    ↓ MP4
-                  </a>
-                  <textarea
-                    aria-label="AVIRA"
-                    defaultValue={
-                      x.title + ' · https://avira-art.com/?work=' + r.id
-                    }
-                  />
-                  {['draft', 'rejected'].includes(c.state) && (
-                    <>
-                      <label>
-                        <input
-                          type="checkbox"
-                          checked={rights}
-                          onChange={(e) => R(e.target.checked)}
-                        />
-                        {t(
-                          'Разрешаю рекламу и публикацию в соцсетях AVIRA|אישור לפרסום ברשתות AVIRA|أسمح بالإعلان عبر AVIRA|Allow AVIRA advertising and social use',
-                        )}
-                      </label>
-                      <button onClick={() => act('submit', c.id, {})}>
-                        {t('На модерацию|לאישור|للمراجعة|Submit')}
-                      </button>
-                    </>
+          {[...clips]
+            .sort((a, b) => Number(b.id === latest) - Number(a.id === latest))
+            .map((c) => (
+              <div key={c.id}>
+                <p>
+                  {c.id === latest && (
+                    <strong>
+                      {t('Новая версия|גרסה חדשה|نسخة جديدة|New version')}{' '}
+                      ·{' '}
+                    </strong>
                   )}
-                  <button
-                    disabled={busy || recording}
-                    onClick={() => {
-                      change({})
-                      X(JSON.parse(c.settings))
-                    }}
-                  >
-                    {t('Изменить|עריכה|تعديل|Edit')}
-                  </button>
-                </>
-              )}
-              <button
-                onClick={() => {
-                  if (confirm(t('Удалить ролик?|למחוק?|حذف؟|Delete clip?')))
-                    act('delete', c.id, {})
-                }}
-              >
-                {t('Удалить|מחיקה|حذف|Delete')}
-              </button>
-            </div>
-          ))}
+                  {c.state} {c.reason}
+                </p>
+                {!['error', 'rendering'].includes(c.state) && (
+                  <>
+                    <video
+                      controls
+                      playsInline
+                      preload="metadata"
+                      src={'/api/launch?id=' + c.id}
+                    />
+                    <a download="AVIRA.mp4" href={'/api/launch?id=' + c.id}>
+                      ↓ MP4
+                    </a>
+                    <textarea
+                      aria-label="AVIRA"
+                      defaultValue={
+                        x.title + ' · https://avira-art.com/?work=' + r.id
+                      }
+                    />
+                    {['draft', 'rejected'].includes(c.state) && (
+                      <>
+                        <label>
+                          <input
+                            type="checkbox"
+                            checked={rights}
+                            onChange={(e) => R(e.target.checked)}
+                          />
+                          {t(
+                            'Разрешаю рекламу и публикацию в соцсетях AVIRA|אישור לפרסום ברשתות AVIRA|أسمح بالإعلان عبر AVIRA|Allow AVIRA advertising and social use',
+                          )}
+                        </label>
+                        <button onClick={() => act('submit', c.id, {})}>
+                          {t('На модерацию|לאישור|للمراجعة|Submit')}
+                        </button>
+                      </>
+                    )}
+                    <button
+                      disabled={busy || recording || loading}
+                      onClick={() => {
+                        change({})
+                        resetEditor((k) => k + 1)
+                        X(JSON.parse(c.settings))
+                      }}
+                    >
+                      {t('Изменить|עריכה|تعديل|Edit')}
+                    </button>
+                  </>
+                )}
+                <button
+                  onClick={() => {
+                    if (confirm(t('Удалить ролик?|למחוק?|حذف؟|Delete clip?')))
+                      act('delete', c.id, {})
+                  }}
+                >
+                  {t('Удалить|מחיקה|حذف|Delete')}
+                </button>
+              </div>
+            ))}
         </>
       )}
       <output>{err}</output>

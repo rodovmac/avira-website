@@ -595,6 +595,7 @@ export async function POST(req) {
       price: !!x.price,
       volume,
       voiceVolume,
+      ...(x.captions ? { captions: screened(x.captions, 1200) } : {}),
       tracks: hashes,
       extra: x.extra || [],
     })
