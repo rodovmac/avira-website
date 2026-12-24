@@ -3,13 +3,14 @@ import {useEffect,useRef,useState} from 'react'
 import {Heart,UserRound,Globe,ChevronDown,SlidersHorizontal,Search,X,Image as Pic,Frame,Plus,ShoppingBag,Expand} from 'lucide-react'
 import { AddressEditor, addressLabels, cities, cityKey, ParcelDimensions, type Addresses } from './delivery-controls'
 import { ChatConsole, ChatInviteCreator, messagesLabel } from './chat-controls'
+import { artistNames } from './artist-names'
 import { NightTour } from './night-tour'
 import { WallPreview } from './wall-preview'
 import { getInitialLanguage, interiorLabel, languages, languageNames, selectTranslation } from './translations'
 import { estimatePilotDelivery, sampleParcel } from '../lib/delivery'
 
 const titles=['Морская пена|קצף ים|زبد البحر|Sea foam','Равновесие|איזון|توازن|Balance','Улицы Яффо|רחובות יפו|شوارع يافا|Jaffa streets','Ромашки|חרציות|الأقحوان|Daisies','Берег солнца|חוף השמש|ساحل الشمس|Sunlit shore','Силуэт|צללית|ظل|Silhouette','Тихие холмы|גבעות שקטות|تلال هادئة|Quiet hills','Движение|תנועה|حركة|Motion','Вечер в порту|ערב בנמל|المساء في الميناء|Evening harbour']
-const artists=['Maya Levi','Alma Ben-Ari','Daniel Ron','Noa Katz']
+const artists=Object.keys(artistNames)
 const styles=['Импрессионизм|אימפרסיוניזם|انطباعية|Impressionism','Абстракция|מופשט|تجريد|Abstract','Пейзаж|נוף|منظر طبيعي|Landscape','Натюрморт|טבע דומם|طبيعة صامتة|Still life','Портрет|דיוקן|بورتريه|Portrait']
 const types=['Все работы|כל היצירות|كل الأعمال|All works','Готовые картины|ציורים מוכנים|لوحات جاهزة|Paintings','Эскизы|סקיצות|رسومات أولية|Sketches','Цифровые работы|אמנות דיגיטלית|فن رقمي|Digital art']
 const cat='Каталог|קטלוג|الكتالوج|Catalogue',authors='Художники|אמנים|الفنانون|Artists',order='Заказать картину|הזמנת ציור|اطلب لوحة|Commission art',sell='Я художник|אני אמן|أنا فنان|Sell art',idea='Создать эскиз|יצירת סקיצה|صمم رسماً|Design a sketch',fav='Избранное|מועדפים|المفضلة|Favourites',account='Личный кабинет|אזור אישי|حسابي|My account',fit='Примерить на стене|תצוגה על הקיר|جرب على الحائط|View on wall',filter='Фильтры|מסננים|الفلاتر|Filters',cart='Корзина|סל הקניות|السلة|Basket',offer='Предложить цену|הצעת מחיר|اقترح سعراً|Make an offer',money='Цена, ₪|מחיר, ₪|السعر ₪|Price, ₪',desc='Описание|תיאור|الوصف|Description',size='Размер, см|מידות בס״מ|المقاس، سم|Size, cm',tech='Техника|טכניקה|تقنية|Medium',style='Стиль|סגנון|النمط|Style',cm='см|ס״מ|سم|cm',demo='Пилот · Демонстрационные работы и авторы|פיילוט · יצירות ואמנים לדוגמה|تجريبي · أعمال وفنانون للعرض|Pilot · Sample works and artists',draft='Сохранить черновик|שמירת טיוטה|حفظ المسودة|Save draft',privateNote='Черновик виден только вам. Отправка и оплата отключены.|טיוטה פרטית. השליחה והתשלום אינם פעילים.|مسودة خاصة. الإرسال والدفع معطلان.|Private draft. Sending and payments are disabled.'
@@ -60,8 +61,8 @@ export default function Gallery(){
  const rank=items.map(x=>x.id)
  let state=Math.floor(seed*4294967296)
  for(let n=rank.length-1;n>0;n--){state=(Math.imul(state,1664525)+1013904223)>>>0;let k=Math.floor(state/4294967296*(n+1));[rank[n],rank[k]]=[rank[k],rank[n]]}
- const results=items.flatMap(x=>{let j=x.variants.findIndex(a=>(!max||price(a.net)<=+max)&&(!wide||a.width&&a.width<=+wide));return j<0||tab&&x.type!==tab||!check(x.style,styles)||!check(x.tech,media)||![x.title,x.artist,x.tech,x.style].join(' ').toLowerCase().includes(q.trim().toLowerCase())?[]:[{...x,j,cost:price(x.variants[j].net)}]}).sort((a,b)=>sort===1?a.cost-b.cost:sort===2?b.cost-a.cost:sort===3?b.id-a.id:rank[a.id]-rank[b.id])
- function grid(list:(typeof items[number]&{j?:number})[]){return list.length?<div className="grid">{list.map(x=>{let j=x.j||0,a=x.variants[j];return <article key={x.id}>{heart(x.id)}<button className="tile" onClick={()=>show(x.id,j)}><img src={'/'+x.id+'.webp'} alt={t(x.title)}/><strong>{t(x.title)}</strong><span>{x.artist} · {t(x.tech)} {a.width?<bdi>{a.width} × {a.height} {t(cm)}</bdi>:null}</span><div>{cash(price(a.net))} <small>{t(types[x.type])}</small></div></button></article>})}</div>:<p>{t('Пока нет работ|אין יצירות|لا توجد أعمال|No works here yet')}</p>}
+ const results=items.flatMap(x=>{let j=x.variants.findIndex(a=>(!max||price(a.net)<=+max)&&(!wide||a.width&&a.width<=+wide));return j<0||tab&&x.type!==tab||!check(x.style,styles)||!check(x.tech,media)||![x.title,artistNames[x.artist],x.tech,x.style].join(' ').toLowerCase().includes(q.trim().toLowerCase())?[]:[{...x,j,cost:price(x.variants[j].net)}]}).sort((a,b)=>sort===1?a.cost-b.cost:sort===2?b.cost-a.cost:sort===3?b.id-a.id:rank[a.id]-rank[b.id])
+ function grid(list:(typeof items[number]&{j?:number})[]){return list.length?<div className="grid">{list.map(x=>{let j=x.j||0,a=x.variants[j];return <article key={x.id}>{heart(x.id)}<button className="tile" onClick={()=>show(x.id,j)}><img src={'/'+x.id+'.webp'} alt={t(x.title)}/><strong>{t(x.title)}</strong><span><bdi>{artistLabel(x.artist)}</bdi> · {t(x.tech)} {a.width?<bdi>{a.width} × {a.height} {t(cm)}</bdi>:null}</span><div>{cash(price(a.net))} <small>{t(types[x.type])}</small></div></button></article>})}</div>:<p>{t('Пока нет работ|אין יצירות|لا توجد أعمال|No works here yet')}</p>}
  function openPreview(workId: number) {
   I(workId);V(0);F(0);P('fit')
  }
@@ -90,11 +91,12 @@ export default function Gallery(){
  const a={...data,[panel]:{}};D(a);localStorage.forms=JSON.stringify(a);if(panel==='cart')saveBasket([]);P('account')
  }catch{E(true)}finally{U(false)}}
  const saveButton=<><small>{t(privateNote)}</small><button className="primary" disabled={busy}>{busy?'…':t(draft)}</button></>
+ const artistLabel=(name:string)=>Object.hasOwn(artistNames,name)?t(artistNames[name]):name
  const exhibitionWorks = exhibitionOrder.map(workId => {
   const entry = items[workId]
   const { width, height } = entry.variants[0]
   return {
-   id: entry.id, title: t(entry.title), artist: entry.artist, medium: t(entry.tech),
+   id: entry.id, title: t(entry.title), artist: artistLabel(entry.artist), medium: t(entry.tech),
    dimensions: width ? `${width} × ${height} ${t(cm)}` : null,
    aspect: width ? width / height : 1,
    price: price(entry.variants[0].net),
@@ -123,9 +125,9 @@ export default function Gallery(){
  <section className="inside"><div className="top"><h3 id="gallery-dialog-heading">{t(headings[panel]||'')}</h3>{lang}<button aria-label={t('Закрыть|סגירה|إغلاق|Close')} onClick={()=>P('')}><X/></button></div>
  {panel==='filter'&&<><div className="row"><label>{t('Цена до, ₪|מחיר עד ₪|أقصى سعر ₪|Max price ₪')}<input type="number" min="0" value={max} onChange={e=>M(e.target.value)}/></label><label>{t('Ширина до, см|רוחב עד ס״מ|أقصى عرض سم|Max width cm')}<input type="number" min="0" value={wide} onChange={e=>W(e.target.value)}/></label></div>{[styles,media].map((arr,i)=><div key={i}><h4>{t(i?tech:style)}</h4><div className="chips">{arr.map(x=><button key={x} className={tags.includes(x)?'active':''} onClick={()=>G(tags.includes(x)?tags.filter(y=>y!==x):[...tags,x])}>{t(x)}</button>)}</div></div>)}<button className="primary" onClick={catalog}>{t(cat)} · {results.length}</button><button onClick={reset}>{t('Сбросить|איפוס|إعادة ضبط|Reset')}</button></>}
  {panel==='likes'&&grid(items.filter(x=>likes.includes(x.id)))}
- {panel==='artists'&&<><div className="chips">{artists.map(x=><button key={x} className={artist===x?'active':''} onClick={()=>A(x===artist?'':x)}>{x}</button>)}</div>{grid(items.filter(x=>!artist||x.artist===artist))}{artist&&<button className="primary" onClick={()=>P('order')}>{t(order)} · {artist}</button>}<small>{t(demo)}</small></>}
+ {panel==='artists'&&<><div className="chips">{artists.map(x=><button key={x} className={artist===x?'active':''} onClick={()=>A(x===artist?'':x)}>{artistLabel(x)}</button>)}</div>{grid(items.filter(x=>!artist||x.artist===artist))}{artist&&<button className="primary" onClick={()=>P('order')}>{t(order)} · {artistLabel(artist)}</button>}<small>{t(demo)}</small></>}
  {panel==='zoom'&&<button onClick={()=>P('detail')}><img style={{width:'100%'}} src={'/'+id+'.webp'} alt={t(work.title)}/></button>}
- {panel==='detail'&&<div className="artwork-room"><article className="artwork-wall">{heart(id)}<button className="display" onClick={()=>P('zoom')}><img style={f?artStyle:undefined} src={'/'+id+'.webp'} alt={t(work.title)}/><Expand size={20}/></button></article><div className="artwork-card"><h2>{t(work.title)}</h2><button className="link" onClick={()=>{A(work.artist);P('artists')}}>{work.artist}</button><span>{t(work.style)} · {t(work.tech)} · {t('Эскиз ИИ|סקיצת AI|رسم بالذكاء الاصطناعي|AI concept')}</span>{chooser}
+ {panel==='detail'&&<div className="artwork-room"><article className="artwork-wall">{heart(id)}<button className="display" onClick={()=>P('zoom')}><img style={f?artStyle:undefined} src={'/'+id+'.webp'} alt={t(work.title)}/><Expand size={20}/></button></article><div className="artwork-card"><h2>{t(work.title)}</h2><button className="link" onClick={()=>{A(work.artist);P('artists')}}>{artistLabel(work.artist)}</button><span>{t(work.style)} · {t(work.tech)} · {t('Эскиз ИИ|סקיצת AI|رسم بالذكاء الاصطناعي|AI concept')}</span>{chooser}
  {physical&&<ParcelDimensions parcel={sampleParcel(variant.width,variant.height,Boolean(f))} t={t}/>}
  <button className="primary" onClick={()=>{saveBasket([...basket.filter(x=>x.id!==id),{id,v,f}]);P('cart')}}><ShoppingBag size={18}/>{t('В корзину|הוספה לסל|أضف إلى السلة|Add to basket')}</button>
  {physical&&<button className="secondary" onClick={()=>P('fit')}><Frame size={18}/>{t(interiorLabel)}</button>}<button onClick={()=>P('offer')}>{t(offer)}</button><small>{t(demo)}</small></div></div>}
@@ -165,7 +167,7 @@ export default function Gallery(){
  {panel==='offer'?<><span>{config(id,v,f)} · {cash(total)}</span>{field('price',money,'number')}</>:<>
  {panel==='listing'&&<>{field('type',cat,'',types.slice(1))}{field('author','Имя или псевдоним|שם או כינוי|اسم أو لقب|Name or alias')}{field('title','Название|שם היצירה|العنوان|Title')}<small>{t('Псевдоним — бесплатно. Имя — 20 ₪ за 90 дней после льгот.|כינוי חינם. שם אמיתי 20 ₪ ל-90 יום אחרי ההטבות.|الاسم المستعار مجاناً. الاسم الحقيقي 20 ₪ لكل 90 يوماً بعد المزايا.|Alias free. Real name ₪20 per 90 days after incentives.')}</small></>}
  {panel==='idea'&&<small>{t('Локальный генератор ИИ не подключён. Можно сохранить идею.|מחולל AI לא מחובר. ניתן לשמור רעיון.|المولد غير متصل. يمكنك حفظ الفكرة.|Local AI offline. Save your idea for later.')}</small>}
- {panel==='order'&&artist&&<b>{artist}</b>}
+ {panel==='order'&&artist&&<b>{artistLabel(artist)}</b>}
  {field('description',desc,'area')}
  <div className="row">{field('style',style,'',styles)}{field('medium',tech,'',media)}</div>
  {field('size',panel==='listing'&&form.type==='2'?'Pixels · JPEG / PNG':size)}
