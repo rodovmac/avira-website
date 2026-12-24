@@ -3,7 +3,7 @@ import {useEffect,useRef,useState} from 'react'
 import {Heart,UserRound,Globe,ChevronDown,SlidersHorizontal,Search,X,Image as Pic,Frame,Plus,ShoppingBag,Expand} from 'lucide-react'
 import { AddressEditor, addressLabels, cities, cityKey, ParcelDimensions, type Addresses } from './delivery-controls'
 import { ChatConsole, ChatInviteCreator, messagesLabel } from './chat-controls'
-import { Gallery3D } from './gallery-3d'
+import { NightTour } from './night-tour'
 import { WallPreview } from './wall-preview'
 import { getInitialLanguage, interiorLabel, languages, languageNames, selectTranslation } from './translations'
 import { estimatePilotDelivery, sampleParcel } from '../lib/delivery'
@@ -107,7 +107,7 @@ export default function Gallery(){
  <div className="actions"><div className="gallery-language" role="group" aria-label={t('Язык|שפה|اللغة|Language|Мова')}>
  {languages.map((code,i)=><button type="button" key={code} lang={code} aria-label={languageNames[i]} aria-pressed={l===i} onClick={()=>{L(i);localStorage.lang=code}}>{code.toUpperCase()}</button>)}</div>
  <button className="seller" onClick={()=>P('listing')}>{t('Для художников|לאמנים|للفنانين|For artists|Для художників')}</button></div></header>
- <main className="gallery-main"><Gallery3D artworks={exhibitionWorks} translate={t} onOpen={show} onPreview={openPreview} likes={likes} onLike={like}/>
+ <main className="gallery-main"><NightTour artworks={exhibitionWorks} translate={t} onOpen={show} onPreview={openPreview} likes={likes} onLike={like}/>
  <section id="catalog"><div className="between"><h2>{t('Каталог работ|קטלוג יצירות|كتالوج الأعمال|Art collection')}</h2><label className="search"><Search size={19}/><input placeholder={t('Поиск по каталогу|חיפוש בקטלוג|ابحث في الكتالوج|Search collection')} value={q} onChange={e=>Q(e.target.value)}/></label></div>
  <div className="gallery-catalog-links">
  <button onClick={()=>{A('');P('artists')}}>{t(authors)}</button>
