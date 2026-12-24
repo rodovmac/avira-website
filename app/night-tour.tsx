@@ -168,11 +168,13 @@ export function NightTour(props: Props) {
             key={art ? 'a' + art.id : page}
             aria-live="polite"
           >
-            <small>
-              {art
-                ? art.artist
-                : 'AVIRA   /   ' + String(page + 1).padStart(2, '0') + ' — 05'}
-            </small>
+            {art ? (
+              <div className={styles.artist} dir="auto">
+                {t('Автор|יצירה מאת|الفنان|Artist')} — <bdi>{art.artist}</bdi>
+              </div>
+            ) : (
+              <small>AVIRA / {String(page + 1).padStart(2, '0')} — 05</small>
+            )}
             <h1 dir="auto">{art ? art.title : t(captions[page])}</h1>
             {art && (
               <span dir="auto">

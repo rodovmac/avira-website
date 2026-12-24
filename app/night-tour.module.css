@@ -94,6 +94,12 @@
   animation: enter 0.65s ease both;
   text-shadow: 0 2px 18px #000;
 }
+.artist {
+  color: #f2d29f;
+  font: 500 clamp(16px, 2vw, 20px) / 1.35 Arial, sans-serif;
+  letter-spacing: normal;
+  text-transform: none;
+}
 .text small {
   color: #f2d29f;
   letter-spacing: 0.28em;
