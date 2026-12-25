@@ -8,7 +8,7 @@ import {
   RepeatWrapping, Shape, SRGBColorSpace, Vector2, Vector3, type Texture,
 } from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import { arch, bench, planters, pouf, room } from './gallery-space'
+import { arch, bench, planters, pouf, room, windowCenters } from './gallery-space'
 
 type Triple = [number, number, number]
 
@@ -86,7 +86,7 @@ const planter = [
   [0.315, 0.34], [0.265, 0.425], [0.29, 0.463], [0.302, 0.486], [0.266, 0.503],
 ].map(([radius, height]) => new Vector2(radius, height))
 
-function Olive({ x, z }: { x: number; z: number }) {
+export function Olive({ x, z, scale = 1 }: { x: number; z: number; scale?: number }) {
   const leaves = useRef<InstancedMesh>(null)
   useLayoutEffect(() => {
     if (!leaves.current) return
@@ -107,7 +107,7 @@ function Olive({ x, z }: { x: number; z: number }) {
     leaves.current.instanceMatrix.needsUpdate = true
     if (leaves.current.instanceColor) leaves.current.instanceColor.needsUpdate = true
   }, [])
-  return <group position={[x, 0, z]}>
+  return <group position={[x, 0, z]} scale={scale}>
     <mesh castShadow receiveShadow>
       <latheGeometry args={[planter, 56]} />
       <meshStandardMaterial side={DoubleSide} color="#bf9773" roughness={0.78} />
@@ -131,15 +131,27 @@ function Olive({ x, z }: { x: number; z: number }) {
   </group>
 }
 
+export function CoastalView({ position, rotation, size }: { position: Triple; rotation: Triple; size: [number, number] }) {
+  const landscape = useTexture('/avira-coastal-view.webp')
+  landscape.colorSpace = SRGBColorSpace
+  landscape.anisotropy = 8
+  return <mesh position={position} rotation={rotation}>
+    <planeGeometry args={size} />
+    <meshBasicMaterial map={landscape} color="#f5f7f6" toneMapped={false} />
+  </mesh>
+}
+
 function Windows() {
   return <group>
-    {[-8.05, -5.05, -2.05, 2.05, 5.05, 8.05].map(x => <group key={x} position={[x, 0, room.front]}>
+    <CoastalView position={[0, -0.8, 11.8]} rotation={[0, Math.PI, 0]} size={[48, 21]} />
+    {windowCenters.map(x => <group key={x} position={[x, 0, room.front]}>
       <Solid position={[-1.34, 2.22, 0]} size={[0.34, 4.45, 0.26]} color="#e9d8bd" />
+      <Solid position={[1.34, 2.22, 0]} size={[0.28, 4.45, 0.26]} color="#e9d8bd" />
       <Solid position={[0, 0.35, 0]} size={[2.4, 0.7, 0.34]} color="#e9d8bd" />
       <Solid position={[0, 0.73, -0.04]} size={[2.48, 0.095, 0.44]} color="#dbc0a1" />
       <Solid position={[0, 4.08, 0]} size={[2.4, 0.74, 0.32]} color="#ecdbbf" />
-      <Solid position={[0, 2.2, 0.02]} size={[0.058, 3.04, 0.08]} color="#987a56" />
-      <Solid position={[0, 2.7, 0.02]} size={[2.39, 0.056, 0.08]} color="#987a56" />
+      {[-1.18, 0, 1.18].map(center => <Solid key={center} position={[center, 2.2, 0.02]} size={[0.065, 3.04, 0.11]} color="#b5966e" />)}
+      {[1.73, 2.73].map(height => <Solid key={height} position={[0, height, 0.02]} size={[2.39, 0.064, 0.11]} color="#b5966e" />)}
     </group>)}
   </group>
 }

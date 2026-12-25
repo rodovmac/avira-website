@@ -2,10 +2,10 @@
 
 import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
 import { useTexture } from '@react-three/drei'
-import { Suspense, useEffect, useRef, type RefObject } from 'react'
+import { Suspense, useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { Euler, MathUtils, PerspectiveCamera, Raycaster, SRGBColorSpace, Vector2, type Texture } from 'three'
 import { Architecture } from './gallery-architecture'
-import { canWalk, paintingPosition, route, type FloorPoint, type GalleryArtwork } from './gallery-space'
+import { canWalk, galleryLook, paintingPosition, paintingSize, route, turnBetween, type FloorPoint, type GalleryArtwork } from './gallery-space'
 import { StudioArchitecture, studioCanWalk } from './artist-studio-space'
 
 type SceneProps = {
@@ -26,30 +26,40 @@ const studioEntrance: [number, number, number] = [0, 1.64, 3.57]
 const pointerCenter = new Vector2()
 const walkKeys = new Set(['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'])
 const physicalKeys: Record<string, string> = { KeyW: 'w', KeyA: 'a', KeyS: 's', KeyD: 'd' }
-const shortestTurn = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from))
-
-function Painting({ art, texture, index, selected, onClick }: {
-  art: GalleryArtwork; texture: Texture; index: number; selected: boolean; onClick: (event: ThreeEvent<MouseEvent>) => void
+function Painting({ art, texture, index, selected, nearby, onClick }: {
+  art: GalleryArtwork; texture: Texture; index: number; selected: boolean; nearby: boolean;
+  onClick: (event: ThreeEvent<MouseEvent>) => void
 }) {
   texture.colorSpace = SRGBColorSpace
   texture.anisotropy = 8
   const position = paintingPosition(index)
-  const w = Math.min(2.02, Math.max(1.43, 1.73 * Math.sqrt(art.aspect)))
-  const h = w / art.aspect
+  const { width: w, height: h } = paintingSize(art.aspect)
   const frame = '#a27644'
-  return <group position={[position.x, position.y, position.z]} rotation={[0, position.rotation, 0]} userData={{ inspect: index }}>
+  const [hovered, setHovered] = useState(false)
+  return <group position={[position.x, position.y, position.z]} rotation={[0, position.rotation, 0]} userData={{ inspect: index }}
+    onClick={onClick} onPointerOver={() => setHovered(true)} onPointerOut={() => setHovered(false)}>
     <mesh position={[0, 0, -0.02]}>
       <planeGeometry args={[w + 0.23, h + 0.23]} />
-      <meshBasicMaterial color="#ba8b5b" transparent opacity={selected ? 0.29 : 0.12} depthWrite={false} />
+      <meshBasicMaterial color="#ba8b5b" transparent opacity={selected || nearby || hovered ? 0.29 : 0.12} depthWrite={false} />
     </mesh>
     <mesh castShadow receiveShadow>
       <boxGeometry args={[w + 0.105, h + 0.105, 0.083]} />
       <meshStandardMaterial color={frame} metalness={0.3} roughness={0.43} />
     </mesh>
-    <mesh position={[0, 0, 0.047]} onClick={onClick}>
+    <mesh position={[0, 0, 0.047]}>
       <planeGeometry args={[w, h]} />
       <meshBasicMaterial map={texture} toneMapped={false} />
     </mesh>
+    {!selected && (nearby || hovered) && <group position={[0, -h / 2 - .135, .061]}>
+      <mesh>
+        <circleGeometry args={[.045, 24]} />
+        <meshBasicMaterial color="#7b5e3d" transparent opacity={.81} />
+      </mesh>
+      <mesh position={[0, 0, .003]}>
+        <ringGeometry args={[.028, .037, 24]} />
+        <meshBasicMaterial color="#ffefd0" toneMapped={false} />
+      </mesh>
+    </group>}
     {[-1, 1].map(sign => <group key={sign}>
       <mesh position={[sign * (w / 2 + 0.041), 0, 0.049]}>
         <boxGeometry args={[0.012, h + 0.1, 0.018]} />
@@ -63,14 +73,15 @@ function Painting({ art, texture, index, selected, onClick }: {
   </group>
 }
 
-function Paintings({ artworks, selected, onClick }: {
+function Paintings({ artworks, selected, nearby, onClick }: {
   artworks: readonly GalleryArtwork[]
   selected: number | null
+  nearby: number | null
   onClick: (index: number, event: ThreeEvent<MouseEvent>) => void
 }) {
   const paintings = useTexture(artworks.map(art => `/${art.id}.webp`))
   return artworks.map((art, index) => <Painting key={art.id} art={art} texture={paintings[index]} index={index}
-    selected={selected === index} onClick={event => onClick(index, event)} />)
+    selected={selected === index} nearby={nearby === index} onClick={event => onClick(index, event)} />)
 }
 
 function World({ artworks, selected, studio, viewport, onSelect, onExplore, onReady, lite }: SceneProps) {
@@ -82,11 +93,35 @@ function World({ artworks, selected, studio, viewport, onSelect, onExplore, onRe
     desiredYaw: initialYaw, desiredPitch: initialPitch, yaw: initialYaw, pitch: initialPitch,
     keys: new Set<string>(), path: [] as FloorPoint[],
     touch: null as { id: number; x: number; y: number; moved: boolean } | null,
-    moved: false, reduced: false,
+    moved: false, reduced: false, guided: false, guideTimer: 0,
   })
   const rendered = useRef(false)
   const orientation = useRef(new Euler(0, 0, 0, 'YXZ'))
   const ray = useRef(new Raycaster())
+  const [nearby, setNearby] = useState<number | null>(null)
+  const nearbyIndex = useRef<number | null>(null)
+
+  const cancelGuide = useCallback(() => {
+    window.clearTimeout(control.current.guideTimer)
+    control.current.guided = false
+  }, [])
+
+  const armGuide = useCallback(() => {
+    if (studio) return
+    const c = control.current
+    cancelGuide()
+    c.guideTimer = window.setTimeout(() => {
+      if (c.touch || c.keys.size || c.path.length) return
+      const { adjustment } = galleryLook(camera.position, c.desiredYaw, c.desiredPitch, artworks)
+      if (!adjustment) return
+      c.guided = true
+      c.desiredYaw = adjustment.yaw
+      c.desiredPitch = adjustment.pitch
+      invalidate()
+    }, 1450)
+  }, [artworks, camera, cancelGuide, invalidate, studio])
+
+  useEffect(() => cancelGuide, [cancelGuide])
 
   useEffect(() => {
     camera.position.set(...(studio ? studioEntrance : galleryEntrance))
@@ -109,6 +144,7 @@ function World({ artworks, selected, studio, viewport, onSelect, onExplore, onRe
     const dom = gl.domElement
     const down = (event: PointerEvent) => {
       if (event.button !== 0 || !event.isPrimary) return
+      cancelGuide()
       host.focus({ preventScroll: true })
       c.touch = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false }
       c.moved = false
@@ -133,14 +169,17 @@ function World({ artworks, selected, studio, viewport, onSelect, onExplore, onRe
     }
     const up = (event: PointerEvent) => {
       if (c.touch?.id !== event.pointerId) return
+      const lookedAround = c.touch.moved
       c.touch = null
       dom.style.cursor = ''
+      if (lookedAround) armGuide()
     }
     const keydown = (event: KeyboardEvent) => {
       const key = physicalKeys[event.code] ?? event.key.toLowerCase()
       if (event.altKey || event.ctrlKey || event.metaKey) return
       if (key === 'enter' || key === ' ') {
         event.preventDefault()
+        cancelGuide()
         ray.current.setFromCamera(pointerCenter, camera)
         for (const hit of ray.current.intersectObjects(scene.children, true)) {
           let object = hit.object
@@ -154,13 +193,16 @@ function World({ artworks, selected, studio, viewport, onSelect, onExplore, onRe
       }
       if (!walkKeys.has(key)) return
       event.preventDefault()
+      cancelGuide()
       if (!c.keys.size) onExplore()
       c.keys.add(key)
       c.path = []
       invalidate()
     }
-    const keyup = (event: KeyboardEvent) => { c.keys.delete(physicalKeys[event.code] ?? event.key.toLowerCase()) }
-    const clear = () => { c.keys.clear(); c.touch = null; dom.style.cursor = '' }
+    const keyup = (event: KeyboardEvent) => {
+      if (c.keys.delete(physicalKeys[event.code] ?? event.key.toLowerCase()) && !c.keys.size) armGuide()
+    }
+    const clear = () => { c.keys.clear(); c.touch = null; dom.style.cursor = ''; cancelGuide() }
     dom.addEventListener('pointerdown', down)
     dom.addEventListener('pointermove', move)
     dom.addEventListener('pointerleave', up)
@@ -184,7 +226,7 @@ function World({ artworks, selected, studio, viewport, onSelect, onExplore, onRe
       window.removeEventListener('blur', clear)
       clear()
     }
-  }, [camera, gl, invalidate, onExplore, onSelect, scene, viewport])
+  }, [armGuide, camera, cancelGuide, gl, invalidate, onExplore, onSelect, scene, viewport])
 
   useFrame((_, delta) => {
     const c = control.current, pos = camera.position
@@ -213,16 +255,24 @@ function World({ artworks, selected, studio, viewport, onSelect, onExplore, onRe
         pos.x = end.x
         pos.z = end.z
         c.path.shift()
+        if (!c.path.length) armGuide()
       } else {
         pos.x += dx * step / gap
         pos.z += dz * step / gap
       }
     }
-    const blend = c.reduced ? 1 : 1 - Math.exp(-dt * 9)
-    c.yaw += shortestTurn(c.yaw, c.desiredYaw) * blend
+    const blend = c.reduced ? 1 : 1 - Math.exp(-dt * (c.guided ? 2.5 : 9))
+    c.yaw += turnBetween(c.yaw, c.desiredYaw) * blend
     c.pitch = MathUtils.lerp(c.pitch, c.desiredPitch, blend)
     camera.quaternion.setFromEuler(orientation.current.set(c.pitch, c.yaw, 0, 'YXZ'))
-    if (c.keys.size || c.path.length || Math.abs(shortestTurn(c.yaw, c.desiredYaw)) > 0.001 ||
+    if (!studio) {
+      const next = galleryLook(pos, c.yaw, c.pitch, artworks).nearby
+      if (nearbyIndex.current !== next) {
+        nearbyIndex.current = next
+        setNearby(next)
+      }
+    }
+    if (c.keys.size || c.path.length || Math.abs(turnBetween(c.yaw, c.desiredYaw)) > 0.001 ||
         Math.abs(c.pitch - c.desiredPitch) > 0.001) invalidate()
   })
 
@@ -240,13 +290,14 @@ function World({ artworks, selected, studio, viewport, onSelect, onExplore, onRe
   function inspect(index: number, event: ThreeEvent<MouseEvent>) {
     if (control.current.moved || event.delta > 7) return
     event.stopPropagation()
+    cancelGuide()
     onSelect(index)
   }
 
   if (studio) return <StudioArchitecture onFloor={walk} onInspect={inspect} />
   return <>
     <Architecture onFloor={walk} reflections={!lite} />
-    <Paintings artworks={artworks} selected={selected} onClick={inspect} />
+    <Paintings artworks={artworks} selected={selected} nearby={nearby} onClick={inspect} />
   </>
 }
 

@@ -20,6 +20,7 @@ export const planters = [
 export const pouf = { x: 6.75, z: 1.75, radius: 0.66 }
 
 const wallPositions = [-8.45, -5.95, -3.55, -1.36, 1.75, 4.22, 6.64, 8.81]
+export const windowCenters = [-8.05, -5.05, -2.05, 2.05, 5.05, 8.05]
 
 export function paintingPosition(index: number) {
   const side = index >= wallPositions.length
@@ -28,6 +29,62 @@ export function paintingPosition(index: number) {
     y: 2.04,
     z: side ? -0.4 : room.back + 0.09,
     rotation: side ? -Math.PI / 2 : 0,
+  }
+}
+
+export function paintingSize(aspect: number) {
+  const width = Math.min(2.02, Math.max(1.43, 1.73 * Math.sqrt(aspect)))
+  return { width, height: width / aspect }
+}
+
+export function turnBetween(from: number, to: number) {
+  return Math.atan2(Math.sin(to - from), Math.cos(to - from))
+}
+
+export function galleryLook(position: FloorPoint & { y: number }, yaw: number, pitch: number, artworks: readonly GalleryArtwork[]) {
+  const seesWindow = Math.cos(yaw) < -.14 && (() => {
+    const depth = (room.front - position.z) / -Math.cos(yaw)
+    const x = position.x - Math.sin(yaw) * depth
+    const y = position.y + Math.tan(pitch) * depth
+    return y > .8 && y < 3.7 && windowCenters.some(center => Math.abs(x - center) < 1.18)
+  })()
+  const options = artworks.flatMap((art, index) => {
+    const painting = paintingPosition(index)
+    const dx = painting.x - position.x, dz = painting.z - position.z
+    const distance = Math.hypot(dx, dz)
+    const front = -dx * Math.sin(painting.rotation) - dz * Math.cos(painting.rotation)
+    if (front < .11) return []
+    if (position.x * painting.x < 0) {
+      const crossing = -position.x / dx
+      const doorway = position.z + crossing * dz
+      if (Math.abs(doorway - arch.center) > arch.radius - .10) return []
+    }
+    const heading = Math.atan2(-dx, -dz)
+    const elevation = Math.atan2(painting.y - position.y, distance)
+    const yawError = turnBetween(yaw, heading)
+    const pitchError = elevation - pitch
+    const { width, height } = paintingSize(art.aspect)
+    const aligned = Math.abs(yawError) < Math.atan2(width / 2, distance) + .24 &&
+      Math.abs(pitchError) < Math.atan2(height / 2, distance) + .17
+    return [{ index, distance, yawError, pitchError, aligned }]
+  })
+  if (seesWindow || !options.length) return { nearby: null, adjustment: null }
+
+  const score = (option: (typeof options)[number]) =>
+    Math.abs(option.yawError) + Math.abs(option.pitchError) * .38 + option.distance * .033
+  const closest = options.reduce((best, option) => score(option) < score(best) ? option : best)
+  const framed = options.filter(option => option.aligned)
+  const nearby = framed.filter(option => option.distance > .55 && option.distance < 3.75)
+    .sort((a, b) => score(a) - score(b))[0]?.index ?? null
+  if (framed.length && pitch < .43 && pitch > -.55) return { nearby, adjustment: null }
+
+  // Leave a little offset so turning back feels like guidance rather than selecting a work.
+  return {
+    nearby: null,
+    adjustment: {
+      yaw: yaw + closest.yawError * .89,
+      pitch: pitch + closest.pitchError * .90,
+    },
   }
 }
 

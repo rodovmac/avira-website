@@ -2,23 +2,27 @@
 
 import type { ThreeEvent } from '@react-three/fiber'
 import { useTexture } from '@react-three/drei'
-import { SRGBColorSpace, type Texture } from 'three'
+import { useEffect, useMemo } from 'react'
+import { RepeatWrapping, SRGBColorSpace, Vector2, type Texture } from 'three'
+import { CoastalView, Olive } from './gallery-architecture'
 import type { FloorPoint } from './gallery-space'
 
 type Point = [number, number, number]
 type Hit = ThreeEvent<MouseEvent>
 
-const studio = { left: -5, right: 5, front: 4.19, back: -3.59, height: 3.7 }
+const studio = { left: -5, right: 5, front: 4.19, back: -3.59, height: 4.68 }
 const easel: Point = [-2.12, 0, -1.52]
 const desk: Point = [2.38, 0, -1.75]
 const cabinet: Point = [3.35, 0, -3.15]
+const plantPositions = [{ x: -3.98, z: .8, scale: .86 }, { x: -.93, z: -2.85, scale: .65 }, { x: 4.14, z: -.62, scale: .85 }]
 
 const footprints = [
   { x: easel[0], z: easel[2], width: 1.78, depth: .94 },
   { x: desk[0], z: desk[2], width: 2.2, depth: .94 },
   { x: cabinet[0], z: cabinet[2], width: 2.2, depth: .55 },
   { x: -3.18, z: -2.95, width: 1.65, depth: .7 },
-  { x: -3.98, z: .8, width: .82, depth: .82 },
+  ...plantPositions.map(({ x, z }) => ({ x, z, width: .65, depth: .65 })),
+  { x: .97, z: -1.62, width: .54, depth: .54 },
 ]
 
 export function studioCanWalk({ x, z }: FloorPoint) {
@@ -32,13 +36,15 @@ export function studioCanWalk({ x, z }: FloorPoint) {
 const oak = '#9b6540'
 const wood = '#654028'
 const linen = '#e5d4b9'
+const vaseProfile = [[.05, 0], [.075, .025], [.095, .085], [.08, .155], [.045, .20], [.049, .234]]
+  .map(([radius, height]) => new Vector2(radius, height))
 
-function Box({ at, size, color, texture, tilt = [0, 0, 0] }: {
-  at: Point; size: Point; color: string; texture?: Texture; tilt?: Point
+function Box({ at, size, color, texture, normal, tilt = [0, 0, 0] }: {
+  at: Point; size: Point; color: string; texture?: Texture; normal?: Texture; tilt?: Point
 }) {
   return <mesh position={at} rotation={tilt} castShadow receiveShadow>
     <boxGeometry args={size} />
-    <meshStandardMaterial color={color} map={texture} roughness={.8} />
+    <meshStandardMaterial color={color} map={texture} normalMap={normal} normalScale={[.18, .18]} roughness={.81} />
   </mesh>
 }
 
@@ -51,51 +57,95 @@ function Vessel({ at, top, bottom, height, color }: {
   </mesh>
 }
 
+function Bouquet({ at }: { at: Point }) {
+  return <group position={at}>
+    <mesh castShadow receiveShadow>
+      <latheGeometry args={[vaseProfile, 24]} />
+      <meshStandardMaterial color="#ead9bb" roughness={.74} />
+    </mesh>
+    {['#eace94', '#fff2d4', '#c78a55', '#eabf77', '#fff3dc', '#e8c799', '#f2d29e'].map((color, i) => {
+      const height = .31 + (i % 3) * .055
+      return <group key={color} rotation={[.04, i * 2.399, .16 + (i % 3) * .15]}>
+        <Vessel at={[0, .25, 0]} top={.004} bottom={.005} height={height} color="#64704a" />
+        <mesh position={[0, .25 + height / 2, 0]} scale={[1, .52, 1]} castShadow>
+          <sphereGeometry args={[.040, 10, 7]} />
+          <meshStandardMaterial color={color} roughness={.81} />
+        </mesh>
+        <mesh position={[.023, .31, 0]} rotation={[0, .1, -.65]} scale={[.02, .053, .008]} castShadow>
+          <sphereGeometry args={[1, 6, 4]} /><meshStandardMaterial color="#737d51" />
+        </mesh>
+      </group>
+    })}
+  </group>
+}
+
 export function StudioArchitecture({ onFloor, onInspect }: {
   onFloor: (event: Hit) => void; onInspect: (index: number, event: Hit) => void
 }) {
-  const [mainArt, rearArt, spareArt, plaster] = useTexture(['/4.webp', '/7.webp', '/2.webp', '/gallery-plaster-diffuse.webp'])
-  mainArt.colorSpace = rearArt.colorSpace = spareArt.colorSpace = plaster.colorSpace = SRGBColorSpace
+  const [mainArt, rearArt, spareArt, plasterImage, normalImage, parquet] = useTexture([
+    '/4.webp', '/7.webp', '/2.webp', '/gallery-plaster-diffuse.webp', '/gallery-plaster-normal.webp', '/avira-studio-parquet.webp',
+  ])
+  const [plaster, normal] = useMemo(() => [plasterImage, normalImage].map(image => {
+    const surface = image.clone()
+    surface.wrapS = surface.wrapT = RepeatWrapping
+    surface.repeat.set(1.4, 1.1)
+    surface.anisotropy = 8
+    surface.needsUpdate = true
+    return surface
+  }), [plasterImage, normalImage])
+  useEffect(() => () => { plaster.dispose(); normal.dispose() }, [plaster, normal])
+  mainArt.colorSpace = rearArt.colorSpace = spareArt.colorSpace = plaster.colorSpace = parquet.colorSpace = SRGBColorSpace
+  parquet.wrapS = parquet.wrapT = RepeatWrapping
+  parquet.repeat.set(2.85, 2.22)
+  parquet.anisotropy = 12
+
+  const renderWall = (at: Point, size: Point) =>
+    <Box at={at} size={size} color="#fff4e2" texture={plaster} normal={normal} />
 
   return <>
-    <ambientLight intensity={.48} color="#fff0da" />
-    <hemisphereLight args={['#fff6e6', '#928172', 1.85]} />
-    <directionalLight position={[-8, 4, 2.4]} color="#ffe7c3" intensity={3.2} castShadow
-      shadow-mapSize-width={1024} shadow-mapSize-height={1024}
+    <ambientLight intensity={.63} color="#fff3e5" />
+    <hemisphereLight args={['#f3f7ff', '#b9a38a', 1.8]} />
+    <directionalLight position={[-7.3, 6.3, -4.95]} color="#fff0d7" intensity={3.05} castShadow
+      shadow-mapSize={[2048, 2048]} shadow-radius={3}
       shadow-camera-left={-7} shadow-camera-right={7} shadow-camera-top={6} shadow-camera-bottom={-6}
-      shadow-bias={-.00025} shadow-normalBias={.025} />
-    <pointLight position={[1.1, 3.1, 2.6]} color="#ffdfb8" intensity={14} distance={9} />
+      shadow-bias={-.00017} shadow-normalBias={.018} />
+    <pointLight position={[1.2, 3.1, 2.6]} color="#fff0d8" intensity={16} distance={10} />
 
     <mesh position={[0, -.015, .3]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow onClick={onFloor}>
       <planeGeometry args={[10, 7.8]} />
-      <meshStandardMaterial color="#bc9470" roughness={.58} />
+      <meshStandardMaterial map={parquet} color="#fff2e0" roughness={.58} />
     </mesh>
-    {Array.from({ length: 28 }, (_, i) => <mesh key={i} position={[-4.8 + i * .355, -.009, .3]}
-      rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-      <planeGeometry args={[.346, 7.77]} />
-      <meshStandardMaterial color={['#bb9472', '#b78e68', '#c39d76', '#bd9874'][i % 4]} roughness={.68} />
-    </mesh>)}
     <mesh position={[.08, -.004, .86]} rotation={[-Math.PI / 2, 0, .03]} receiveShadow onClick={onFloor}>
       <planeGeometry args={[4.14, 2.8]} />
-      <meshStandardMaterial color="#b9a58c" roughness={1} />
+      <meshStandardMaterial color="#cabb9e" roughness={1} />
     </mesh>
     {[-1.98, 1.98].map(x => <Box key={x} at={[x, -.001, .86]} size={[.042, .002, 2.77]} color="#805a40" />)}
 
-    <Box at={[0, 1.86, studio.back - .08]} size={[10, 3.72, .17]} color="#fff3de" texture={plaster} />
-    <Box at={[5.08, 1.85, .3]} size={[.17, 3.7, 7.8]} color="#fff3e0" texture={plaster} />
-    <Box at={[0, 1.85, 4.25]} size={[10, 3.7, .12]} color="#f5e6ce" texture={plaster} />
-    <Box at={[0, 3.72, .3]} size={[10, .08, 7.8]} color="#d8c7ae" />
+    {renderWall([-3.56, 2.34, -3.68], [2.88, 4.68, .17])}
+    {renderWall([2.96, 2.34, -3.68], [4.08, 4.68, .17])}
+    {renderWall([-.60, .35, -3.68], [3.04, .7, .17])}
+    {renderWall([-.60, 4.49, -3.68], [3.04, .38, .17])}
+    {renderWall([5.08, 2.34, .3], [.17, 4.68, 7.8])}
+    {renderWall([0, 2.34, 4.25], [10, 4.68, .12])}
+    <mesh position={[0, studio.height, .3]} rotation={[Math.PI / 2, 0, 0]} receiveShadow>
+      <planeGeometry args={[10, 7.8]} />
+      <meshStandardMaterial color="#f4e5cd" emissive="#efd5ac" emissiveIntensity={.16} roughness={.92} />
+    </mesh>
+    {[-4.79, 4.79].map(x => <Box key={x} at={[x, 4.54, .3]} size={[.40, .22, 7.8]} color="#ebdcc4" />)}
     <Box at={[0, .075, -3.48]} size={[10, .15, .05]} color="#b49572" />
 
-    <mesh position={[-5.22, 1.85, -.4]} rotation={[0, Math.PI / 2, 0]}>
-      <planeGeometry args={[7.8, 3.7]} />
-      <meshBasicMaterial color="#e6d8b8" />
-    </mesh>
-    <Box at={[-5.01, .42, .3]} size={[.19, .84, 7.8]} color="#dbc3a5" />
-    <Box at={[-5.01, 3.48, .3]} size={[.19, .45, 7.8]} color="#e4cdb2" />
-    {[ -3.48, -1.2, 1.15, 3.9 ].map(z => <Box key={z} at={[-4.99, 2.05, z]} size={[.22, 2.45, .115]} color={oak} />)}
-    <Box at={[-4.99, 1.93, .3]} size={[.21, .082, 7.7]} color={oak} />
-    <Box at={[-4.94, .87, .3]} size={[.29, .085, 7.7]} color={linen} />
+    <CoastalView position={[0, 1.7, -10.2]} rotation={[0, 0, 0]} size={[29.9, 13]} />
+    <CoastalView position={[-11, 1.45, .35]} rotation={[0, Math.PI / 2, 0]} size={[30.8, 13.4]} />
+    <Box at={[-.60, .716, -3.56]} size={[3.19, .10, .29]} color={linen} />
+    {[-2.105, -1.353, -.60, .153, .905].map(x => <Box key={x} at={[x, 2.51, -3.56]} size={[.072, 3.58, .19]} color="#b08e65" />)}
+    {[.76, 2.39, 3.66, 4.29].map(y => <Box key={y} at={[-.60, y, -3.56]} size={[3.06, .083, .19]} color="#b28f66" />)}
+
+    {renderWall([-5.04, .36, .3], [.19, .72, 7.8])}
+    {renderWall([-5.04, 4.49, .3], [.19, .38, 7.8])}
+    {[-3.48, -1.71, .25, 2.18, 4.06].map((z, i) =>
+      <Box key={z} at={[-4.99, 2.51, z]} size={[.22, 3.59, i % 2 === 0 ? .15 : .062]} color="#b09068" />)}
+    {[.78, 2.39, 3.66, 4.27].map(y => <Box key={y} at={[-4.99, y, .3]} size={[.21, .083, 7.7]} color="#ab8a63" />)}
+    <Box at={[-4.94, .735, .3]} size={[.34, .09, 7.7]} color={linen} />
 
     <group position={easel} rotation={[0, .14, 0]} userData={{ inspect: 0 }} onClick={event => onInspect(0, event)}>
       <Box at={[-.57, .96, .06]} size={[.085, 1.97, .09]} color={oak} tilt={[.12, 0, -.1]} />
@@ -117,6 +167,7 @@ export function StudioArchitecture({ onFloor, onInspect }: {
       <Box at={[0, .75, .43]} size={[.17, .035, .045]} color="#ceab72" />
       <Box at={[-.13, 1.01, .06]} size={[.53, .054, .41]} tilt={[0, -.16, 0]} color="#877455" />
       <Box at={[-.13, 1.041, .06]} size={[.504, .013, .37]} tilt={[0, -.16, 0]} color="#f6e5c8" />
+      <Box at={[-.13, 1.05, .06]} size={[.012, .007, .343]} tilt={[0, -.16, 0]} color="#c4a67e" />
       <Vessel at={[.65, 1.09, -.13]} top={.125} bottom={.105} height={.22} color="#a8835e" />
       {[-.09, -.045, 0, .045, .09].map((x, i) => <group key={x} position={[.65 + x, 1.21, -.12]} rotation={[.13, 0, (2 - i) * .13]}>
         <Vessel at={[0, .096, 0]} top={.011} bottom={.009} height={.32} color={oak} />
@@ -124,9 +175,12 @@ export function StudioArchitecture({ onFloor, onInspect }: {
       </group>)}
       <Vessel at={[-.69, 1.015, .06]} top={.19} bottom={.19} height={.033} color="#caad7d" />
       {['#c45b38', '#465788', '#ada949', '#e3c9a2'].map((color, i) => <Vessel key={color} at={[-.8 + i * .07, 1.04, .08 + (i % 2) * .055]} top={.029} bottom={.034} height={.018} color={color} />)}
+      <Bouquet at={[-.83, .986, -.25]} />
+      <Box at={[.52, .997, .25]} size={[.25, .028, .075]} tilt={[0, -.55, 0]} color="#c1a17b" />
+      <Box at={[.77, 1.004, .245]} size={[.20, .032, .06]} tilt={[0, .25, 0]} color="#876b52" />
     </group>
 
-    <group position={[.38, 1.93, -3.47]} userData={{ inspect: 2 }} onClick={event => onInspect(2, event)}>
+    <group position={[1.75, 2.08, -3.47]} userData={{ inspect: 2 }} onClick={event => onInspect(2, event)}>
       <Box at={[0, 0, 0]} size={[1.24, 1.05, .08]} color={oak} />
       <mesh position={[0, 0, .048]}><planeGeometry args={[1.13, .94]} /><meshBasicMaterial map={rearArt} toneMapped={false} /></mesh>
     </group>
@@ -135,28 +189,20 @@ export function StudioArchitecture({ onFloor, onInspect }: {
       <Box at={[0, .36, 0]} size={[2.18, .72, .54]} color={wood} />
       <Box at={[0, .75, 0]} size={[2.23, .085, .61]} color={oak} />
       {[-.74, 0, .74].map(x => <Box key={x} at={[x, .38, .281]} size={[.67, .62, .038]} color="#a46e46" />)}
-      <Vessel at={[.63, 1.01, 0]} top={.15} bottom={.12} height={.43} color="#b79877" />
-      <Box at={[-.42, .81, .07]} size={[.5, .07, .39]} color="#706448" />
+      <Bouquet at={[.61, .8, .03]} />
+      {['#706448', '#ad8054', '#d5c5a2', '#84725e'].map((color, i) =>
+        <Box key={color} at={[-.42, .825 + .046 * i, .07]} size={[.52 - i * .023, .046, .38]} tilt={[0, (.12 - i * .10), 0]} color={color} />)}
     </group>
 
     <group position={[-3.18, .72, -2.95]} rotation={[-.17, -.12, -.07]}>
       <Box at={[0, 0, 0]} size={[1.49, 1.26, .11]} color={oak} />
       <mesh position={[0, 0, .063]}><planeGeometry args={[1.39, 1.15]} /><meshBasicMaterial map={spareArt} toneMapped={false} /></mesh>
     </group>
-    <Vessel at={[-3.98, .26, .8]} top={.36} bottom={.28} height={.52} color="#997956" />
-    <mesh position={[-3.98, .52, .8]} rotation={[-Math.PI / 2, 0, 0]}>
-      <circleGeometry args={[.329, 24]} />
-      <meshStandardMaterial color="#644c32" />
-    </mesh>
-    {[0, 1, 2, 3, 4, 5].map(i => {
-      const angle = i * Math.PI / 3
-      return <group key={i} position={[-3.98, .52, .8]} rotation={[0, angle, 0]}>
-        <Box at={[.16, .48, 0]} size={[.019, 1.06, .019]} tilt={[0, 0, -.3]} color="#726344" />
-        <mesh position={[.34, .83 + (i % 2) * .13, 0]} rotation={[.45, 0, -.4]} scale={[.14, .28, .07]} castShadow>
-          <sphereGeometry args={[1, 8, 5]} />
-          <meshStandardMaterial color={i % 2 ? '#878956' : '#595d38'} />
-        </mesh>
-      </group>
-    })}
+    <group position={[.97, 0, -1.62]}>
+      <Vessel at={[0, .46, 0]} top={.27} bottom={.27} height={.068} color="#a7724b" />
+      {[-.16, .16].flatMap(x => [-.16, .16].map(z => <Box key={`${x}:${z}`} at={[x, .21, z]} size={[.058, .43, .058]}
+        tilt={[-z * .6, 0, x * .6]} color={oak} />))}
+    </group>
+    {plantPositions.map(plant => <Olive key={plant.x} {...plant} />)}
   </>
 }
