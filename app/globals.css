@@ -17,3 +17,10 @@ dialog{width:540px;max-width:96vw;max-height:94dvh;border:0;padding:0;border-rad
 .chat-log{display:flex;flex-direction:column;gap:10px;max-height:min(42vh,440px);overflow:auto;padding:5px 3px;overscroll-behavior:contain}
 .chat-bubble{max-width:86%;margin-inline-end:auto;background:#f5f0e8;padding:8px 12px;border-radius:10px;white-space:pre-wrap}
 .chat-bubble.chat-own{margin-inline-start:auto;margin-inline-end:0;background:#efe5d9}
+
+.wallSizer{display:grid;gap:5px}
+.wallSizer output{font-weight:600;font-variant-numeric:tabular-nums}
+.wallControls{display:flex;align-items:center;gap:8px}
+.wallControls button{min-width:40px;min-height:40px;padding:4px 9px;border:1px solid #b5a98f;border-radius:10px}
+.wallControls button:not(:last-child){font-size:22px}
+.wallControls input[type=range]{flex:1;width:0;min-width:0;accent-color:#775126;cursor:pointer;padding:0;margin:0;height:36px;border:none}

@@ -91,6 +91,9 @@ export default function Gallery(){
  const saveButton=<><small>{t(privateNote)}</small><button className="primary" disabled={busy}>{busy?'…':t(draft)}</button></>
  const slideId=[4,0,2][slide],slideItem=items[slideId]
  const ratio=points.length===2&&+measure>0?Math.hypot((points[1][0]-points[0][0]),(points[1][1]-points[0][1])*(stage.current?.clientHeight||1)/(stage.current?.clientWidth||1))/+measure:0
+ const [wallScale,setWallScale]=useState(100)
+ const dragOffset=useRef([0,0])
+ const scaleTitle=t('Размер картины на фото|גודל הציור בתמונה|حجم اللوحة في الصورة|Artwork size in photo')
  const coords=(e:any)=>{let r=stage.current!.getBoundingClientRect();return [(e.clientX-r.left)*100/r.width,(e.clientY-r.top)*100/r.height].map(n=>Math.min(100,Math.max(0,n)))}
  const artStyle={border:f?'8px solid '+(f===1?'#ae855d':'#222'):'none'}
  const chooser=<>{physical&&<div className="row"><label>{t(size)}<select value={v} onChange={e=>V(+e.target.value)}>{work.variants.map((a,j)=><option key={j} value={j}>{a.width} × {a.height}</option>)}</select></label><label>{t('Рама|מסגרת|إطار|Frame')}<select value={f} onChange={e=>F(+e.target.value)}>{frames.map((a,j)=><option key={a} value={j}>{t(a)}</option>)}</select></label></div>}<div className="between"><strong>{cash(total)}</strong>{physical?<bdi>{width} × {height} {t(cm)}</bdi>:'JPEG · 6000 × 6000 px · sRGB'}</div></>
@@ -120,12 +123,22 @@ export default function Gallery(){
  {physical&&<ParcelDimensions parcel={sampleParcel(variant.width,variant.height,Boolean(f))} t={t}/>}
  <button className="primary" onClick={()=>{saveBasket([...basket.filter(x=>x.id!==id),{id,v,f}]);P('cart')}}><ShoppingBag size={18}/>{t('В корзину|הוספה לסל|أضف إلى السلة|Add to basket')}</button>
  {physical&&<button className="secondary" onClick={()=>P('fit')}><Frame size={18}/>{t(fit)}</button>}<button onClick={()=>P('offer')}>{t(offer)}</button><small>{t(demo)}</small></>}
- {panel==='fit'&&<><div className="row"><select aria-label={t(cat)} value={id} onChange={e=>{I(+e.target.value);V(0);F(0)}}>{items.filter(x=>x.type!==3).map(x=><option key={x.id} value={x.id}>{t(x.title)}</option>)}</select><input aria-label={t(fit)} type="file" accept="image/*" onChange={e=>{let a=e.target.files?.[0];if(a){Z(URL.createObjectURL(a));J([]);O([50,42])}}}/></div>
- <ReceiveWall t={t} onPhoto={(url:string)=>{Z(url);J([]);Y('');O([50,42])}}/>
- <div dir="ltr" className="stage" ref={stage} onPointerDown={e=>{if(points.length===1||points.length===0&&measure)J([...points,coords(e)]);else O(coords(e))}}>{wall&&<img className="wall" alt="" src={wall}/>}<img draggable={false} alt={t(work.title)} src={'/'+id+'.webp'} style={{...artStyle,width:width*(ratio||1/300*100)+'%',aspectRatio:width+'/'+height,left:pos[0]+'%',top:pos[1]+'%'}} onPointerDown={e=>{if(!measure||points.length===2){e.stopPropagation();e.currentTarget.setPointerCapture(e.pointerId)}}} onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))O(coords(e))}}/>{points.map(([x,y],j)=><i key={j} style={{left:x+'%',top:y+'%'}}/>)}</div>
+ {panel==='fit'&&<><div className="row"><select aria-label={t(cat)} value={id} onChange={e=>{I(+e.target.value);V(0);F(0)}}>{items.filter(x=>x.type!==3).map(x=><option key={x.id} value={x.id}>{t(x.title)}</option>)}</select><input aria-label={t(fit)} type="file" accept="image/*" onChange={e=>{let a=e.target.files?.[0];if(a){Z(URL.createObjectURL(a));setWallScale(100);Y("");J([]);O([50,42])}}}/></div>
+ <ReceiveWall t={t} onPhoto={(url:string)=>{Z(url);setWallScale(100);J([]);Y('');O([50,42])}}/>
+ <div className="wallSizer">
+  <div className="between"><label htmlFor="wallScale">{scaleTitle}</label><output dir="ltr" htmlFor="wallScale">{wallScale}%</output></div>
+  <div dir="ltr" className="wallControls">
+   <button type="button" aria-label={t('Уменьшить|הקטנה|تصغير|Shrink')} disabled={wallScale<=10} onClick={()=>setWallScale(v=>Math.max(10,v-5))}>−</button>
+   <input type="range" id="wallScale" min="10" max="200" step="1" value={wallScale} onChange={e=>setWallScale(e.target.valueAsNumber)}/>
+   <button type="button" aria-label={t('Увеличить|הגדלה|تكبير|Enlarge')} disabled={wallScale>=200} onClick={()=>setWallScale(v=>Math.min(200,v+5))}>+</button>
+   <button type="button" aria-label={t('Вернуть исходный масштаб|חזרה לגודל המקורי|استعادة الحجم الأصلي|Restore original scale')} onClick={()=>setWallScale(100)}>100%</button>
+  </div>
+  <small>{t('Меняется только вид на фото. Размер и цена картины прежние.|רק התצוגה משתנה. מידות הציור ומחירו נשארים זהים.|يتغير العرض فقط. أبعاد اللوحة وسعرها ثابتان.|Preview only. Artwork dimensions and price stay the same.')}</small>
+ </div>
+ <div dir="ltr" className="stage" ref={stage} onPointerDown={e=>{if(points.length===1||points.length===0&&measure){setWallScale(100);J([...points,coords(e)])}else O(coords(e))}}>{wall&&<img className="wall" alt="" src={wall}/>}<img draggable={false} alt={t(work.title)} src={'/'+id+'.webp'} style={{...artStyle,width:width*(ratio||1/3)*wallScale/100+'%',aspectRatio:width+'/'+height,left:pos[0]+'%',top:pos[1]+'%'}} onPointerDown={e=>{if(!measure||points.length===2){e.stopPropagation();dragOffset.current=coords(e).map((n,i)=>n-pos[i]);e.currentTarget.setPointerCapture(e.pointerId)}}} onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))O(coords(e).map((n,i)=>Math.min(100,Math.max(0,n-dragOffset.current[i]))))}}/>{points.map(([x,y],j)=><i key={j} style={{left:x+'%',top:y+'%'}}/>)}</div>
  <small>{t('Загрузите фото стены. Введите длину известного отрезка в см и отметьте две точки на фото. Перетаскивайте картину.|העלו תמונת קיר. הזינו אורך בס״מ וסמנו שתי נקודות בתמונה. גררו את הציור.|ارفع صورة الجدار وأدخل الطول بالسنتيمتر وحدد نقطتين ثم اسحب اللوحة.|Upload a wall photo. Enter a known length in cm and tap its two endpoints. Drag the artwork.')}</small>
- <div className="row"><input type="number" min="1" value={measure} placeholder={t(cm)} onChange={e=>{Y(e.target.value);J([])}}/><button onClick={()=>{J([]);Y('');O([50,42])}}>{t('Сбросить|איפוס|إعادة ضبط|Reset')}</button></div>
- {!ratio?<small>{t('Масштаб приблизительный|קנה מידה משוער|مقياس تقريبي|Approximate scale')}</small>:width*ratio>100||height*ratio*stage.current!.clientWidth>100*stage.current!.clientHeight?<strong>{t('Не помещается|גדול מדי|لا يتسع|Does not fit')}</strong>:<Check/>}{chooser}<button className="primary" onClick={()=>P('detail')}>{t(work.title)}</button></>}
+ <div className="row"><input type="number" min="1" value={measure} placeholder={t(cm)} onChange={e=>{Y(e.target.value);setWallScale(100);J([])}}/><button onClick={()=>{setWallScale(100);J([]);Y('');O([50,42])}}>{t('Сбросить|איפוס|إعادة ضبط|Reset')}</button></div>
+ {wallScale!==100||!ratio?<small>{t('Масштаб приблизительный|קנה מידה משוער|مقياس تقريبي|Approximate scale')}</small>:width*ratio>100||height*ratio*stage.current!.clientWidth>100*stage.current!.clientHeight?<strong>{t('Не помещается|גדול מדי|لا يتسع|Does not fit')}</strong>:<Check/>}{chooser}<button className="primary" onClick={()=>P('detail')}>{t(work.title)}</button></>}
  {panel==='cart'&&<>
  {basket.map((x,i)=><div className="between" key={x.id}>
   <button className="line" onClick={()=>show(x.id,x.v,x.f)}><img src={'/'+x.id+'.webp'} alt=""/>{config(x.id,x.v,x.f)} {cash(price(items[x.id].variants[x.v].net+x.f*20000))}</button>
