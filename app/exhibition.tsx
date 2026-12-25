@@ -1,9 +1,8 @@
 'use client'
 
-import { ArrowLeft, ArrowRight, Frame, MoveHorizontal } from 'lucide-react'
+import { ArrowLeft, ArrowRight } from 'lucide-react'
 import { useRef, useState, type CSSProperties, type PointerEvent } from 'react'
 import styles from './exhibition.module.css'
-import { interiorLabel } from './translations'
 
 type Artwork = {
   id: number
@@ -17,25 +16,23 @@ type Artwork = {
 type Props = {
   artworks: Artwork[]
   translate: (label: string) => string
-  onOpen: (id: number) => void
-  onPreview: (id: number) => void
+  onInspect: (index: number) => void
+  onBrowse: () => void
 }
 
 export const exhibitionLabel = 'Прогулка по галерее|סיור בגלריה|جولة في المعرض|Gallery walk'
 
 const previous = 'Предыдущая картина|היצירה הקודמת|اللوحة السابقة|Previous artwork'
 const next = 'Следующая картина|היצירה הבאה|اللوحة التالية|Next artwork'
-const details = 'О картине|על היצירה|عن اللوحة|View artwork'
-const controls = 'Перетащите зал или используйте стрелки|גררו את הגלריה או השתמשו בחיצים|اسحب المعرض أو استخدم الأسهم|Drag the gallery or use the arrows'
 
-export function Exhibition({ artworks, translate: t, onOpen, onPreview }: Props) {
+export function Exhibition({ artworks, translate: t, onInspect, onBrowse }: Props) {
   const [index, setIndex] = useState(1)
   const [drag, setDrag] = useState(0)
   const gesture = useRef<{ pointer: number; x: number; moved: boolean } | null>(null)
   const skipFrameClick = useRef(false)
-  const work = artworks[index]
 
   function move(step: number) {
+    onBrowse()
     setIndex(current => Math.max(0, Math.min(artworks.length - 1, current + step)))
   }
 
@@ -67,14 +64,14 @@ export function Exhibition({ artworks, translate: t, onOpen, onPreview }: Props)
   }
 
   return (
-    <section id="exhibition" className={styles.exhibition} aria-label={t(exhibitionLabel)}>
+    <div className={styles.exhibition}>
       <div className={styles.stage} style={{ '--position': index, '--drag': `${drag}px` } as CSSProperties}>
         <div
           className={styles.viewport}
           dir="ltr"
           role="region"
           aria-label={t('Управление прогулкой|ניווט בסיור|التحكم في الجولة|Walk controls')}
-          aria-describedby="exhibition-controls"
+          aria-describedby="gallery-help"
           tabIndex={0}
           onPointerDown={startDrag}
           onPointerMove={dragAcross}
@@ -107,15 +104,11 @@ export function Exhibition({ artworks, translate: t, onOpen, onPreview }: Props)
                   onClick={event => {
                     if (event.detail !== 0 && skipFrameClick.current) return
                     setIndex(position)
-                    onOpen(art.id)
+                    onInspect(position)
                   }}
                 >
                   <img src={`/${art.id}.webp`} alt="" draggable={false} />
                 </button>
-                <div className={styles.wallLabel} aria-hidden="true">
-                  <span dir="auto">{art.title}</span>
-                  <small dir="auto">{art.medium}{art.dimensions && <> · <bdi>{art.dimensions}</bdi></>}</small>
-                </div>
               </div>
             ))}
           </div>
@@ -130,31 +123,7 @@ export function Exhibition({ artworks, translate: t, onOpen, onPreview }: Props)
             <ArrowRight size={20} aria-hidden="true" />
           </button>
         </div>
-        <span id="exhibition-controls" className={styles.hint}>
-          <MoveHorizontal size={16} aria-hidden="true" />{t(controls)}
-        </span>
-      <div className={styles.plinth}>
-        <div className={styles.work} aria-live="polite" aria-atomic="true">
-          <h2>{work.title}</h2>
-          <p><bdi>{work.artist}</bdi> · {work.medium}{work.dimensions && <> · <bdi>{work.dimensions}</bdi></>}</p>
-        </div>
-        <div className={styles.actions}>
-          <button type="button" className={styles.details} onClick={() => onOpen(work.id)}>{t(details)}</button>
-          {work.dimensions && (
-            <button type="button" className={styles.preview} onClick={() => onPreview(work.id)}>
-              <Frame size={17} aria-hidden="true" />{t(interiorLabel)}
-            </button>
-          )}
-        </div>
       </div>
-      <div className={styles.filmstrip} role="group" aria-label={t('Выбрать картину|בחירת יצירה|اختر لوحة|Choose an artwork')} dir="ltr">
-        {artworks.map((art, position) => (
-          <button type="button" key={art.id} aria-label={art.title} aria-pressed={position === index} onClick={() => setIndex(position)}>
-            <img src={`/${art.id}.webp`} alt="" width={40} height={40} draggable={false} />
-          </button>
-        ))}
-      </div>
-      </div>
-    </section>
+    </div>
   )
 }

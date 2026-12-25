@@ -62,8 +62,9 @@ export default function Gallery(){
    history.replaceState(history.state,'',location.pathname+location.hash)
    return
   }
-  if(query.get('artist')==='apply'){
-   P('listing')
+  const artistAction=query.get('artist')
+  if(artistAction==='apply'||artistAction==='account'){
+   P(artistAction==='apply'?'listing':'account')
    history.replaceState(history.state,'',location.pathname+location.hash)
    return
   }

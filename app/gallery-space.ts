@@ -43,7 +43,7 @@ export function canWalk({ x, z }: FloorPoint) {
   return !planters.some(pot => Math.hypot(x - pot.x, z - pot.z) < 0.61)
 }
 
-export function route(start: FloorPoint, end: FloorPoint): FloorPoint[] {
+export function route(start: FloorPoint, end: FloorPoint, isWalkable = canWalk): FloorPoint[] {
   // The navigable floor is small. A grid route keeps click-to-walk and artwork focus
   // on the same collision map, including the doorway and the gallery furniture.
   const cell = 0.25
@@ -62,12 +62,12 @@ export function route(start: FloorPoint, end: FloorPoint): FloorPoint[] {
         const key = (row + dz) * columns + col + dx
         const candidate = at(key)
         const gap = Math.hypot(candidate.x - point.x, candidate.z - point.z)
-        if (gap < distance && canWalk(candidate)) { best = key; distance = gap }
+        if (gap < distance && isWalkable(candidate)) { best = key; distance = gap }
       }
     }
     return best
   }
-  if (!canWalk(end)) return []
+  if (!isWalkable(end)) return []
   const origin = keyFor(start), target = keyFor(end)
   if (origin < 0 || target < 0) return []
   const parents = new Int32Array(columns * rows).fill(-1)
@@ -79,7 +79,7 @@ export function route(start: FloorPoint, end: FloorPoint): FloorPoint[] {
     if (key % columns > 0) adjacent.push(key - 1)
     if (key % columns < columns - 1) adjacent.push(key + 1)
     for (const near of adjacent) {
-      if (near < 0 || near >= parents.length || parents[near] >= 0 || !canWalk(at(near))) continue
+      if (near < 0 || near >= parents.length || parents[near] >= 0 || !isWalkable(at(near))) continue
       parents[near] = key
       frontier.push(near)
     }
@@ -91,7 +91,7 @@ export function route(start: FloorPoint, end: FloorPoint): FloorPoint[] {
   const clear = (a: FloorPoint, b: FloorPoint) => {
     const steps = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.08)
     for (let i = 1; i <= steps; i++) {
-      if (!canWalk({ x: a.x + (b.x - a.x) * i / steps, z: a.z + (b.z - a.z) * i / steps })) return false
+      if (!isWalkable({ x: a.x + (b.x - a.x) * i / steps, z: a.z + (b.z - a.z) * i / steps })) return false
     }
     return true
   }

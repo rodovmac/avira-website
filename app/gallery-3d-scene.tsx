@@ -3,25 +3,27 @@
 import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
 import { useTexture } from '@react-three/drei'
 import { Suspense, useEffect, useRef, type RefObject } from 'react'
-import { Euler, MathUtils, SRGBColorSpace, Vector3, type Texture } from 'three'
+import { Euler, MathUtils, PerspectiveCamera, Raycaster, SRGBColorSpace, Vector2, type Texture } from 'three'
 import { Architecture } from './gallery-architecture'
 import { canWalk, paintingPosition, route, type FloorPoint, type GalleryArtwork } from './gallery-space'
-
-export type FocusRequest = { index: number; turn: number }
+import { StudioArchitecture, studioCanWalk } from './artist-studio-space'
 
 type SceneProps = {
-  artworks: GalleryArtwork[]
-  selected: number
-  request: FocusRequest | null
+  artworks: readonly GalleryArtwork[]
+  selected: number | null
+  studio?: boolean
   viewport: RefObject<HTMLDivElement | null>
   onSelect: (index: number) => void
+  onExplore: () => void
   onReady: () => void
   onUnavailable: () => void
   visible: boolean
   lite: boolean
 }
 
-const entrance = [-7.33, 1.66, 2.9] as const
+const galleryEntrance: [number, number, number] = [-7.33, 1.66, 3.58]
+const studioEntrance: [number, number, number] = [0, 1.64, 3.57]
+const pointerCenter = new Vector2()
 const walkKeys = new Set(['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'])
 const physicalKeys: Record<string, string> = { KeyW: 'w', KeyA: 'a', KeyS: 's', KeyD: 'd' }
 const shortestTurn = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from))
@@ -32,10 +34,10 @@ function Painting({ art, texture, index, selected, onClick }: {
   texture.colorSpace = SRGBColorSpace
   texture.anisotropy = 8
   const position = paintingPosition(index)
-  const w = Math.min(1.76, Math.max(1.24, 1.52 * Math.sqrt(art.aspect)))
+  const w = Math.min(2.02, Math.max(1.43, 1.73 * Math.sqrt(art.aspect)))
   const h = w / art.aspect
   const frame = '#a27644'
-  return <group position={[position.x, position.y, position.z]} rotation={[0, position.rotation, 0]}>
+  return <group position={[position.x, position.y, position.z]} rotation={[0, position.rotation, 0]} userData={{ inspect: index }}>
     <mesh position={[0, 0, -0.02]}>
       <planeGeometry args={[w + 0.23, h + 0.23]} />
       <meshBasicMaterial color="#ba8b5b" transparent opacity={selected ? 0.29 : 0.12} depthWrite={false} />
@@ -61,24 +63,44 @@ function Painting({ art, texture, index, selected, onClick }: {
   </group>
 }
 
-function World({ artworks, selected, request, viewport, onSelect, onReady, lite }: SceneProps) {
-  const { camera, gl, invalidate } = useThree()
+function Paintings({ artworks, selected, onClick }: {
+  artworks: readonly GalleryArtwork[]
+  selected: number | null
+  onClick: (index: number, event: ThreeEvent<MouseEvent>) => void
+}) {
   const paintings = useTexture(artworks.map(art => `/${art.id}.webp`))
+  return artworks.map((art, index) => <Painting key={art.id} art={art} texture={paintings[index]} index={index}
+    selected={selected === index} onClick={event => onClick(index, event)} />)
+}
+
+function World({ artworks, selected, studio, viewport, onSelect, onExplore, onReady, lite }: SceneProps) {
+  const { camera, gl, invalidate, scene, size } = useThree()
+  const portrait = size.height > size.width
+  const [initialYaw, initialPitch] = useRef(studio ? [portrait ? 0.19 : 0.02, portrait ? -0.11 : -0.035] : [-0.45, -0.035]).current
+  const isWalkable = studio ? studioCanWalk : canWalk
   const control = useRef({
-    desiredYaw: -0.49, desiredPitch: -0.015, yaw: -0.49, pitch: -0.015,
-    keys: new Set<string>(), path: [] as FloorPoint[], gaze: null as Vector3 | null,
+    desiredYaw: initialYaw, desiredPitch: initialPitch, yaw: initialYaw, pitch: initialPitch,
+    keys: new Set<string>(), path: [] as FloorPoint[],
     touch: null as { id: number; x: number; y: number; moved: boolean } | null,
     moved: false, reduced: false,
   })
   const rendered = useRef(false)
   const orientation = useRef(new Euler(0, 0, 0, 'YXZ'))
-  const direction = useRef(new Vector3())
+  const ray = useRef(new Raycaster())
 
   useEffect(() => {
-    camera.position.set(...entrance)
-    camera.rotation.set(-0.015, -0.49, 0, 'YXZ')
+    camera.position.set(...(studio ? studioEntrance : galleryEntrance))
+    camera.rotation.set(initialPitch, initialYaw, 0, 'YXZ')
     control.current.reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  }, [camera])
+  }, [camera, initialPitch, initialYaw, studio])
+
+  useEffect(() => {
+    if (camera instanceof PerspectiveCamera) {
+      camera.fov = portrait ? 83 : 56
+      camera.updateProjectionMatrix()
+      invalidate()
+    }
+  }, [camera, invalidate, portrait])
 
   useEffect(() => {
     const host = viewport.current
@@ -99,12 +121,12 @@ function World({ artworks, selected, request, viewport, onSelect, onReady, lite 
       if (!p.moved) {
         dom.setPointerCapture(event.pointerId)
         dom.style.cursor = 'grabbing'
+        onExplore()
       }
       p.moved = c.moved = true
       p.x = event.clientX
       p.y = event.clientY
       c.path = []
-      c.gaze = null
       c.desiredYaw -= dx * 0.0038
       c.desiredPitch = MathUtils.clamp(c.desiredPitch - dy * 0.0038, -1.07, 1.07)
       invalidate()
@@ -116,11 +138,25 @@ function World({ artworks, selected, request, viewport, onSelect, onReady, lite 
     }
     const keydown = (event: KeyboardEvent) => {
       const key = physicalKeys[event.code] ?? event.key.toLowerCase()
-      if (!walkKeys.has(key) || event.altKey || event.ctrlKey || event.metaKey) return
+      if (event.altKey || event.ctrlKey || event.metaKey) return
+      if (key === 'enter' || key === ' ') {
+        event.preventDefault()
+        ray.current.setFromCamera(pointerCenter, camera)
+        for (const hit of ray.current.intersectObjects(scene.children, true)) {
+          let object = hit.object
+          while (object.parent && typeof object.userData.inspect !== 'number') object = object.parent
+          if (typeof object.userData.inspect === 'number') {
+            onSelect(object.userData.inspect)
+            break
+          }
+        }
+        return
+      }
+      if (!walkKeys.has(key)) return
       event.preventDefault()
+      if (!c.keys.size) onExplore()
       c.keys.add(key)
       c.path = []
-      c.gaze = null
       invalidate()
     }
     const keyup = (event: KeyboardEvent) => { c.keys.delete(physicalKeys[event.code] ?? event.key.toLowerCase()) }
@@ -148,19 +184,7 @@ function World({ artworks, selected, request, viewport, onSelect, onReady, lite 
       window.removeEventListener('blur', clear)
       clear()
     }
-  }, [gl, invalidate, viewport])
-
-  useEffect(() => {
-    if (!request) return
-    const work = paintingPosition(request.index)
-    const distance = viewport.current && viewport.current.clientWidth < 720 ? 3.4 : 2.9
-    const end = { x: work.x + Math.sin(work.rotation) * distance, z: work.z + Math.cos(work.rotation) * distance }
-    const c = control.current
-    c.keys.clear()
-    c.path = route(camera.position, end)
-    c.gaze = new Vector3(work.x, work.y, work.z)
-    invalidate()
-  }, [request, camera, invalidate, viewport])
+  }, [camera, gl, invalidate, onExplore, onSelect, scene, viewport])
 
   useFrame((_, delta) => {
     const c = control.current, pos = camera.position
@@ -177,8 +201,8 @@ function World({ artworks, selected, request, viewport, onSelect, onReady, lite 
       const speed = (2.55 * dt) / (Math.hypot(forward, side) || 1)
       const x = pos.x + (-Math.sin(c.yaw) * forward + Math.cos(c.yaw) * side) * speed
       const z = pos.z + (-Math.cos(c.yaw) * forward - Math.sin(c.yaw) * side) * speed
-      if (canWalk({ x, z: pos.z })) pos.x = x
-      if (canWalk({ x: pos.x, z })) pos.z = z
+      if (isWalkable({ x, z: pos.z })) pos.x = x
+      if (isWalkable({ x: pos.x, z })) pos.z = z
     }
     if (c.path.length) {
       const end = c.path[0]
@@ -194,14 +218,6 @@ function World({ artworks, selected, request, viewport, onSelect, onReady, lite 
         pos.z += dz * step / gap
       }
     }
-    const target = c.path.length && c.gaze && c.path.length > 1
-      ? direction.current.set(c.path[0].x, pos.y, c.path[0].z)
-      : c.gaze
-    if (target) {
-      const dx = target.x - pos.x, dz = target.z - pos.z
-      c.desiredYaw = Math.atan2(-dx, -dz)
-      c.desiredPitch = Math.atan2(target.y - pos.y, Math.hypot(dx, dz))
-    }
     const blend = c.reduced ? 1 : 1 - Math.exp(-dt * 9)
     c.yaw += shortestTurn(c.yaw, c.desiredYaw) * blend
     c.pitch = MathUtils.lerp(c.pitch, c.desiredPitch, blend)
@@ -214,27 +230,30 @@ function World({ artworks, selected, request, viewport, onSelect, onReady, lite 
     if (control.current.moved || event.delta > 7) return
     event.stopPropagation()
     const point = { x: event.point.x, z: event.point.z }
-    const path = route(camera.position, point)
+    const path = route(camera.position, point, isWalkable)
     if (!path.length) return
+    onExplore()
     control.current.path = path
-    control.current.gaze = null
     invalidate()
   }
 
+  function inspect(index: number, event: ThreeEvent<MouseEvent>) {
+    if (control.current.moved || event.delta > 7) return
+    event.stopPropagation()
+    onSelect(index)
+  }
+
+  if (studio) return <StudioArchitecture onFloor={walk} onInspect={inspect} />
   return <>
     <Architecture onFloor={walk} reflections={!lite} />
-    {artworks.map((art, index) => <Painting key={art.id} art={art} texture={paintings[index]} index={index} selected={selected === index} onClick={event => {
-      if (control.current.moved || event.delta > 7) return
-      event.stopPropagation()
-      onSelect(index)
-    }} />)}
+    <Paintings artworks={artworks} selected={selected} onClick={inspect} />
   </>
 }
 
 export default function Gallery3DScene(props: SceneProps) {
   return <Canvas
     aria-hidden="true"
-    camera={{ fov: 57, near: 0.1, far: 55, position: [...entrance] }}
+    camera={{ fov: 56, near: 0.1, far: 55, position: [...(props.studio ? studioEntrance : galleryEntrance)] }}
     dpr={props.lite ? [1, 1.25] : [1, 1.6]}
     shadows="percentage"
     frameloop={props.visible ? 'demand' : 'never'}

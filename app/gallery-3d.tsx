@@ -1,29 +1,28 @@
 'use client'
 
 import dynamic from 'next/dynamic'
-import { ArrowLeft, ArrowRight, Frame, Heart, Move, ScanLine } from 'lucide-react'
+import { CircleHelp, Frame, Heart, ScanLine, X } from 'lucide-react'
 import { Component, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Exhibition } from './exhibition'
-import type { FocusRequest } from './gallery-3d-scene'
 import type { GalleryArtwork } from './gallery-space'
 import { interiorLabel } from './translations'
 import styles from './gallery-3d.module.css'
 
-const Scene = dynamic(() => import('./gallery-3d-scene'), { ssr: false })
+export const WalkableScene = dynamic(() => import('./gallery-3d-scene'), { ssr: false })
 
 const labels = {
   gallery: 'Галерея AVIRA|גלריית AVIRA|معرض AVIRA|AVIRA Gallery|Галерея AVIRA',
   room: 'Виртуальный выставочный зал|חלל גלריה וירטואלי|قاعة عرض افتراضية|Virtual exhibition room|Віртуальна виставкова зала',
-  help: 'Клавиши WASD или стрелки · перетащите для обзора · нажмите на пол, чтобы подойти|מקשי WASD או חצים · גררו כדי להביט · לחצו על הרצפה כדי להתקרב|مفاتيح WASD أو الأسهم · اسحب للنظر · اضغط على الأرض للاقتراب|WASD or arrows · drag to look · click the floor to walk|Клавіші WASD або стрілки · перетягніть для огляду · натисніть на підлогу, щоб підійти',
-  touch: 'Смахните для обзора · нажмите на пол, чтобы подойти|החליקו כדי להביט · הקישו על הרצפה כדי להתקרב|اسحب للنظر · اضغط على الأرض للاقتراب|Swipe to look · tap the floor to walk|Проведіть для огляду · торкніться підлоги, щоб підійти',
-  previous: 'Предыдущая картина|היצירה הקודמת|اللوحة السابقة|Previous artwork|Попередня картина',
-  next: 'Следующая картина|היצירה הבאה|اللوحة التالية|Next artwork|Наступна картина',
+  help: 'Клавиши WASD или стрелки для ходьбы. Перетащите для обзора. Нажмите на пол, чтобы подойти, или на картину, чтобы рассмотреть. Можно навести на картину центр экрана и нажать Enter.|השתמשו במקשי WASD או בחצים כדי ללכת, וגררו כדי להביט. לחצו על הרצפה כדי להתקרב או על יצירה כדי לפתוח אותה.|استخدم مفاتيح WASD أو الأسهم للمشي، واسحب للنظر. اضغط على الأرض للاقتراب أو على لوحة لفتحها.|WASD or arrows to walk, drag to look. Click the floor to approach or a painting to inspect it. You can also center a painting and press Enter.|Клавіші WASD або стрілки для ходьби. Перетягніть для огляду. Натисніть на підлогу, щоб підійти, або на картину, щоб відкрити її.',
+  touch: 'Смахните для обзора. Нажмите на пол, чтобы подойти, или на картину, чтобы рассмотреть.|החליקו כדי להביט. הקישו על הרצפה כדי להתקרב או על יצירה כדי לפתוח אותה.|اسحب للنظر. اضغط على الأرض للمشي أو على لوحة لفتحها.|Swipe to look. Tap the floor to approach or a painting to inspect it.|Проведіть для огляду. Торкніться підлоги, щоб підійти, або картини, щоб відкрити її.',
+  fallback: 'Перетащите зал или используйте стрелки. Нажмите на картину, чтобы открыть её.|גררו את החלל או השתמשו בחצים. לחצו על יצירה כדי לפתוח אותה.|اسحب القاعة أو استخدم الأسهم، واضغط على لوحة لفتحها.|Drag the gallery or use the arrows. Select a painting to inspect it.|Перетягніть зал або скористайтеся стрілками. Натисніть на картину, щоб відкрити її.',
+  controls: 'Как двигаться|איך לנוע|طريقة التنقل|Movement controls|Як рухатися',
+  close: 'Закрыть|סגירה|إغلاق|Close|Закрити',
   details: 'О картине|על היצירה|عن اللوحة|View artwork|Про картину',
-  choose: 'Выбрать картину|בחירת יצירה|اختر لوحة|Choose an artwork|Вибрати картину',
   favourite: 'Избранное|מועדפים|المفضلة|Favourites|Обране',
 } as const
 
-class SceneBoundary extends Component<{ children: ReactNode; onError: () => void }, { failed: boolean }> {
+export class SceneBoundary extends Component<{ children: ReactNode; onError: () => void }, { failed: boolean }> {
   state = { failed: false }
   static getDerivedStateFromError() { return { failed: true } }
   componentDidCatch() { this.props.onError() }
@@ -39,75 +38,66 @@ type Props = {
   onLike: (id: number) => void
 }
 
-export function Gallery3D({ artworks, translate: t, onOpen, onPreview, likes, onLike }: Props) {
-  const [index, setIndex] = useState(1)
-  const [request, setRequest] = useState<FocusRequest | null>(null)
-  const [ready, setReady] = useState(false)
-  const [unavailable, setUnavailable] = useState(false)
-  const [visible, setVisible] = useState(true)
+export function useSceneDevice() {
   const [lite, setLite] = useState(false)
-  const viewport = useRef<HTMLDivElement>(null)
-  const work = artworks[index]
-  const onReady = useCallback(() => setReady(true), [])
-  const onUnavailable = useCallback(() => setUnavailable(true), [])
   useEffect(() => {
-    const host = viewport.current
-    if (!host) return
     const device = window.matchMedia('(pointer: coarse)')
     const update = () => setLite(device.matches)
     update()
     device.addEventListener('change', update)
-    const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting))
-    observer.observe(host)
-    return () => { observer.disconnect(); device.removeEventListener('change', update) }
+    return () => device.removeEventListener('change', update)
   }, [])
+  return lite
+}
 
-  function focus(position: number) {
-    setIndex(position)
-    setRequest(previous => ({ index: position, turn: (previous?.turn ?? 0) + 1 }))
-  }
+export function Gallery3D({ artworks, translate: t, onOpen, onPreview, likes, onLike }: Props) {
+  const [index, setIndex] = useState<number | null>(null)
+  const [help, setHelp] = useState(false)
+  const [ready, setReady] = useState(false)
+  const [unavailable, setUnavailable] = useState(false)
+  const viewport = useRef<HTMLDivElement>(null)
+  const lite = useSceneDevice()
+  const work = index === null ? undefined : artworks[index]
+  const closeArtwork = useCallback(() => setIndex(null), [])
+  const onReady = useCallback(() => setReady(true), [])
+  const onUnavailable = useCallback(() => setUnavailable(true), [])
 
-  if (unavailable) return <Exhibition artworks={artworks} translate={t} onOpen={onOpen} onPreview={onPreview} />
-
-  return <section id="exhibition" className={styles.gallery} aria-label={t(labels.gallery)}>
-    <div ref={viewport} role="region" aria-label={t(labels.room)} aria-describedby="gallery-help"
+  return <section id="exhibition" className={styles.gallery} aria-label={t(labels.gallery)} onKeyDown={event => {
+    if (event.key === 'Escape') { closeArtwork(); setHelp(false) }
+  }}>
+    {unavailable ? <Exhibition artworks={artworks} translate={t} onInspect={setIndex} onBrowse={closeArtwork} /> : <div
+      ref={viewport} role="region" aria-label={t(labels.room)} aria-describedby="gallery-help"
       className={styles.world} tabIndex={0} dir="ltr" data-ready={ready}>
       <SceneBoundary onError={onUnavailable}>
-        <Scene artworks={artworks} selected={index} request={request} viewport={viewport} onSelect={focus}
-          onReady={onReady} onUnavailable={onUnavailable} visible={visible} lite={lite} />
+        <WalkableScene artworks={artworks} selected={index} viewport={viewport} onSelect={setIndex}
+          onExplore={closeArtwork} onReady={onReady} onUnavailable={onUnavailable} visible lite={lite} />
       </SceneBoundary>
+    </div>}
+    <div className={styles.guide}>
+      <button type="button" className={styles.round} aria-label={t(labels.controls)} aria-expanded={help}
+        aria-controls="gallery-help" onClick={() => setHelp(current => !current)}><CircleHelp size={20} aria-hidden="true" /></button>
+      <p id="gallery-help" className={help ? styles.help : styles.assistive}>
+        {t(unavailable ? labels.fallback : lite ? labels.touch : labels.help)}
+      </p>
     </div>
-    <div className={styles.arrows} dir="ltr">
-      <button type="button" aria-label={t(labels.previous)} onClick={() => focus(index - 1)} disabled={index === 0}>
-        <ArrowLeft size={20} aria-hidden="true" />
-      </button>
-      <button type="button" aria-label={t(labels.next)} onClick={() => focus(index + 1)} disabled={index === artworks.length - 1}>
-        <ArrowRight size={20} aria-hidden="true" />
-      </button>
-    </div>
-    <div className={styles.lower}>
-      <div className={styles.card}>
-        <div className={styles.work} aria-live="polite" aria-atomic="true">
-          <h2>{work.title}</h2>
-          <p><bdi>{work.artist}</bdi> · {work.medium}{work.dimensions && <> · <bdi>{work.dimensions}</bdi></>}</p>
-          <bdi className={styles.price}>₪{work.price.toLocaleString('en-US')}</bdi>
-        </div>
-        <button type="button" className={styles.heart} aria-label={t(labels.favourite)} aria-pressed={likes.includes(work.id)}
-          onClick={() => onLike(work.id)}><Heart size={19} fill={likes.includes(work.id) ? 'currentColor' : 'none'} /></button>
-        <div className={styles.actions}>
-          <button type="button" onClick={() => onOpen(work.id)}><ScanLine size={17} aria-hidden="true" />{t(labels.details)}</button>
-          {work.dimensions && <button type="button" className={styles.preview} onClick={() => onPreview(work.id)}>
-            <Frame size={17} aria-hidden="true" />{t(interiorLabel)}
-          </button>}
-        </div>
+    {work && <aside className={styles.card} aria-label={work.title}>
+      <div className={styles.work} aria-live="polite" aria-atomic="true">
+        <h2>{work.title}</h2>
+        <p><bdi>{work.artist}</bdi> · {work.medium}{work.dimensions && <> · <bdi>{work.dimensions}</bdi></>}</p>
+        <bdi className={styles.price}>{new Intl.NumberFormat(t('ru|he|ar|en|uk'), {
+          style: 'currency', currency: 'ILS', maximumFractionDigits: 2, minimumFractionDigits: 0,
+        }).format(work.price)}</bdi>
       </div>
-      <div className={styles.thumbs} role="group" aria-label={t(labels.choose)} dir="ltr">
-        {artworks.map((art, position) => <button type="button" key={art.id} aria-label={art.title}
-          aria-pressed={position === index} onClick={() => focus(position)}>
-          <img src={`/${art.id}.webp`} width={38} height={38} alt="" draggable={false} />
-        </button>)}
+      <button type="button" className={`${styles.round} ${styles.dismiss}`} aria-label={t(labels.close)}
+        onClick={closeArtwork}><X size={19} aria-hidden="true" /></button>
+      <div className={styles.actions}>
+        <button type="button" className={styles.round} aria-label={t(labels.favourite)} aria-pressed={likes.includes(work.id)}
+          onClick={() => onLike(work.id)}><Heart size={17} fill={likes.includes(work.id) ? 'currentColor' : 'none'} /></button>
+        <button type="button" onClick={() => onOpen(work.id)}><ScanLine size={17} aria-hidden="true" />{t(labels.details)}</button>
+        {work.dimensions && <button type="button" className={styles.preview} onClick={() => onPreview(work.id)}>
+          <Frame size={17} aria-hidden="true" />{t(interiorLabel)}
+        </button>}
       </div>
-      <span id="gallery-help" className={styles.help}><Move size={16} aria-hidden="true" />{t(lite ? labels.touch : labels.help)}</span>
-    </div>
+    </aside>}
   </section>
 }
