@@ -83,8 +83,32 @@ export function issueSession(issuer: string, subject: string) {
   return token
 }
 
+// Photo-only visitors never get a pilot session or access to pilot APIs.
+export function issueInteriorSession(issuer: string, subject: string) {
+  if (!issuer || issuer !== process.env.AVIRA_OIDC_ISSUER || !subject) return null
+  const db = getDb()
+  db.prepare('DELETE FROM interior_session WHERE expires<=?').run(Date.now())
+  const token = opaqueToken()
+  db.prepare('INSERT INTO interior_session VALUES (?,?,?)')
+    .run(hash(token), hash(JSON.stringify([issuer, subject])), Date.now() + sessionSeconds * 1000)
+  return token
+}
+
+export async function interiorOwner() {
+  const user = await getAviraUser()
+  if (user) return user.userId
+  const token = (await cookies()).get(sessionCookie)?.value
+  if (!token || !tokenPattern.test(token)) return null
+  const row = getDb().prepare('SELECT owner FROM interior_session WHERE token_hash=? AND expires>?')
+    .get(hash(token), Date.now()) as { owner: string } | undefined
+  return row?.owner ?? null
+}
+
 export function revokeSession(token: string | undefined) {
-  if (token && tokenPattern.test(token)) getDb().prepare('DELETE FROM avira_session WHERE token_hash=?').run(hash(token))
+  if (token && tokenPattern.test(token)) {
+    getDb().prepare('DELETE FROM avira_session WHERE token_hash=?').run(hash(token))
+    getDb().prepare('DELETE FROM interior_session WHERE token_hash=?').run(hash(token))
+  }
 }
 
 export type LoginAttempt = { state: string; nonce: string; verifier: string; return_to: string }

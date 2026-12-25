@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import * as oidc from 'openid-client'
-import { consumeLogin, cookieOptions, getOrigin, getProvider, issueSession, loginCookie, revokeSession, sessionCookie, sessionSeconds } from '../../auth'
+import { consumeLogin, cookieOptions, getOrigin, getProvider, issueInteriorSession, issueSession, loginCookie, revokeSession, sessionCookie, sessionSeconds } from '../../auth'
 
 export const dynamic = 'force-dynamic'
 const headers = { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' }
@@ -17,7 +17,9 @@ export async function GET(req: NextRequest) {
       expectedState: attempt.state, expectedNonce: attempt.nonce, pkceCodeVerifier: attempt.verifier,
     })
     const claims = tokens.claims()
-    const token = claims && issueSession(claims.iss, claims.sub)
+    const photos = attempt.return_to === '/?interiors=account' || attempt.return_to === '/?interiors=return'
+    const token = claims && (issueSession(claims.iss, claims.sub) ??
+      (photos ? issueInteriorSession(claims.iss, claims.sub) : null))
     if (!token) return new Response('This account is not on the Avira pilot allowlist.', { status: 403, headers })
     revokeSession(req.cookies.get(sessionCookie)?.value)
     const response = NextResponse.redirect(new URL(attempt.return_to, getOrigin()), { headers })

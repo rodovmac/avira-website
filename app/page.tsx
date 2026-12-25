@@ -1,4 +1,5 @@
 'use client'
+import {Interiors} from './interiors'
 import {ReceiveWall,SendWall} from './wall'
 import {SiteChat} from './site-chat'
 import {useEffect,useRef,useState} from 'react'
@@ -46,10 +47,10 @@ export default function Gallery(){
  const dialog=useRef<HTMLDialogElement>(null),file=useRef<HTMLInputElement>(null),stage=useRef<HTMLDivElement>(null)
  const t=(s:string)=>s.split('|')[l]||s.split('|')[0],rtl=l===1||l===2
  const lang=<label className="lang"><Globe size={18}/>{languages[l].toUpperCase()}<ChevronDown size={14}/><select aria-label="Language" value={l} onChange={e=>{L(+e.target.value);localStorage.lang=e.target.value}}>{names.map((x,i)=><option key={x} value={i}>{x}</option>)}</select></label>
- useEffect(()=>{const i=languages.indexOf(navigator.language.slice(0,2));L(+(localStorage.lang??(i<0?1:i)));if(/^#wall=[a-f0-9]{64}$/.test(location.hash)){setPhoneCode(location.hash.slice(6));return}H(read('likes',[]));K(read('basket',[]));D(read('forms',{}));N(+(sessionStorage.seed ||= String(Math.random())));const query=new URLSearchParams(location.search);const invite=query.get('chatInvite');if(invite||query.has('messages')){setChatInvite(invite||'');P('messages');history.replaceState(history.state,'',location.pathname);return}const state=read('view',{});if(state.panel){P(state.panel);I(state.id);V(state.v);F(state.f);A(state.artist||'')}} ,[])
+ useEffect(()=>{const i=languages.indexOf(navigator.language.slice(0,2));L(+(localStorage.lang??(i<0?1:i)));if(/^#wall=[a-f0-9]{64}$/.test(location.hash)){setPhoneCode(location.hash.slice(6));return}H(read('likes',[]));K(read('basket',[]));D(read('forms',{}));N(+(sessionStorage.seed ||= String(Math.random())));const query=new URLSearchParams(location.search);if(query.has('interiors')){P('account');setReturnNote(query.get('interiors')==='return');history.replaceState(history.state,'',location.pathname);return}const invite=query.get('chatInvite');if(invite||query.has('messages')){setChatInvite(invite||'');P('messages');history.replaceState(history.state,'',location.pathname);return}const state=read('view',{});if(state.panel){P(state.panel);I(state.id);V(state.v);F(state.f);A(state.artist||'')}} ,[])
  useEffect(()=>{document.documentElement.lang=languages[l];document.documentElement.dir=rtl?'rtl':'ltr'},[l])
  useEffect(()=>{if(seed)localStorage.view=JSON.stringify({panel:panel==='fit'?'detail':panel,id,v,f,artist})},[panel,id,v,f,artist,seed])
- useEffect(()=>{if(panel){dialog.current?.showModal();dialog.current?.scrollTo(0,0)}else dialog.current?.close();document.body.style.overflow=panel?'hidden':'';E(false);if(panel==='account')fetch('/api').then(r=>r.ok?r.json():Promise.reject()).then(rows=>{if(Array.isArray(rows))R(rows);else E(true)}).catch(()=>E(true))},[panel])
+ useEffect(()=>{if(panel){dialog.current?.showModal();dialog.current?.scrollTo(0,0)}else dialog.current?.close();document.body.style.overflow=panel?'hidden':'';E(false);if(panel==='account')fetch('/api').then(r=>r.status===401?[]:r.ok?r.json():Promise.reject()).then(rows=>{if(Array.isArray(rows))R(rows);else E(true)}).catch(()=>E(true))},[panel])
  function like(i:number){const a=likes.includes(i)?likes.filter(x=>x!==i):[...likes,i];H(a);localStorage.likes=JSON.stringify(a)}
  const heart=(i:number)=><button aria-label={t(fav)} aria-pressed={likes.includes(i)} className="heart" onClick={()=>like(i)}><Heart size={20} fill={likes.includes(i)?'#a7472b':'none'}/></button>
  const show=(i:number,j=0,k=0)=>{I(i);V(j);F(k);P('detail')}
@@ -111,6 +112,16 @@ export default function Gallery(){
   dialog.current?.scrollTo(0,0)
  }
  useEffect(()=>{if(panel!=='fit')setPicking(false)},[panel])
+ const [savedWall,setSavedWall]=useState('')
+ const [returnNote,setReturnNote]=useState(false)
+ const wallRef=useRef(wall)
+ function loadWall(url:string,key=''){
+  wallRef.current=url;Z(url);setSavedWall(key);setWallScale(100);J([]);Y('');O([50,42])
+ }
+ const interiors=(account:boolean)=><Interiors t={t} account={account} wall={wall} current={savedWall}
+  onSaved={(key:string,url:string)=>{if(wallRef.current===url)setSavedWall(key)}}
+  onRemove={(key:string)=>{if(savedWall===key)loadWall('')}}
+  onSelect={(url:string,key:string)=>{if(!physical)tryWork({id:4,j:0});loadWall(url,key);P('fit');dialog.current?.scrollTo(0,0)}}/>
  const [wallScale,setWallScale]=useState(100)
  const dragOffset=useRef([0,0])
  const scaleTitle=t('Размер картины на фото|גודל הציור בתמונה|حجم اللوحة في الصورة|Artwork size in photo')
@@ -173,9 +184,10 @@ export default function Gallery(){
    }}>{t(picked.length?'Примерить выбранные|נסו את הבחירה|جرّب المحددة|Try selected':'Примерить все найденные|נסו את כל התוצאות|جرّب كل النتائج|Try all matches')} · {selection.length}</button>
   </div>
  </div>}
- <div className="row" style={picking?{display:'none'}:undefined}><select aria-label={t(cat)} value={id} onChange={e=>{setQueue([]);I(+e.target.value);V(0);F(0)}}>{items.filter(x=>x.type!==3).map(x=><option key={x.id} value={x.id}>{t(x.title)}</option>)}</select><input aria-label={t(fit)} type="file" accept="image/*" onChange={e=>{let a=e.target.files?.[0];if(a){Z(URL.createObjectURL(a));setWallScale(100);Y("");J([]);O([50,42])}}}/></div>
- <ReceiveWall t={t} onPhoto={(url:string)=>{Z(url);setWallScale(100);J([]);Y('');O([50,42])}}/>
+ <div className="row" style={picking?{display:'none'}:undefined}><select aria-label={t(cat)} value={id} onChange={e=>{setQueue([]);I(+e.target.value);V(0);F(0)}}>{items.filter(x=>x.type!==3).map(x=><option key={x.id} value={x.id}>{t(x.title)}</option>)}</select><input aria-label={t(fit)} type="file" accept="image/*" onChange={e=>{let a=e.target.files?.[0];if(a){loadWall(URL.createObjectURL(a));e.target.value=""}}}/></div>
+ <ReceiveWall t={t} onPhoto={loadWall}/>
  {!picking&&<>
+ {!wall&&interiors(false)}
  <div className="wallSizer">
   <div className="between"><label htmlFor="wallScale">{scaleTitle}</label><output dir="ltr" htmlFor="wallScale">{wallScale}%</output></div>
   <div dir="ltr" className="wallControls">
@@ -187,6 +199,7 @@ export default function Gallery(){
   <small>{t('Меняется только вид на фото. Размер и цена картины прежние.|רק התצוגה משתנה. מידות הציור ומחירו נשארים זהים.|يتغير العرض فقط. أبعاد اللوحة وسعرها ثابتان.|Preview only. Artwork dimensions and price stay the same.')}</small>
  </div>
  <div dir="ltr" className="stage" ref={stage} onPointerDown={e=>{if(points.length===1||points.length===0&&measure){setWallScale(100);J([...points,coords(e)])}else O(coords(e))}}>{wall&&<img className="wall" alt="" src={wall} onLoad={e=>setWallAspect(e.currentTarget.naturalHeight/e.currentTarget.naturalWidth)}/>}<img draggable={false} alt={t(work.title)} src={'/'+id+'.webp'} style={{...artStyle,width:width*(ratio||1/3)*wallScale/100+'%',aspectRatio:width+'/'+height,left:pos[0]+'%',top:pos[1]+'%'}} onPointerDown={e=>{if(!measure||points.length===2){e.stopPropagation();dragOffset.current=coords(e).map((n,i)=>n-pos[i]);e.currentTarget.setPointerCapture(e.pointerId)}}} onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))O(coords(e).map((n,i)=>Math.min(100,Math.max(0,n-dragOffset.current[i]))))}}/>{points.map(([x,y],j)=><i key={j} style={{left:x+'%',top:y+'%'}}/>)}</div>
+ {wall&&interiors(false)}
  <small>{t('Загрузите фото стены. Введите длину известного отрезка в см и отметьте две точки на фото. Перетаскивайте картину.|העלו תמונת קיר. הזינו אורך בס״מ וסמנו שתי נקודות בתמונה. גררו את הציור.|ارفع صورة الجدار وأدخل الطول بالسنتيمتر وحدد نقطتين ثم اسحب اللوحة.|Upload a wall photo. Enter a known length in cm and tap its two endpoints. Drag the artwork.')}</small>
  <div className="row"><input type="number" min="1" value={measure} placeholder={t(cm)} onChange={e=>{Y(e.target.value);setWallScale(100);J([])}}/><button onClick={()=>{setWallScale(100);J([]);Y('');O([50,42])}}>{t('Сбросить|איפוס|إعادة ضبط|Reset')}</button></div>
  {wallScale!==100||!ratio?<small>{t('Масштаб приблизительный|קנה מידה משוער|مقياس تقريبي|Approximate scale')}</small>:width*ratio>100||height*ratio>100*wallAspect?<strong>{t('Не помещается|גדול מדי|لا يتسع|Does not fit')}</strong>:<Check/>}{chooser}<button className="primary" onClick={()=>P('detail')}>{t(work.title)}</button></>}</>}
@@ -255,8 +268,10 @@ export default function Gallery(){
   }}
  />}
  {panel==='messages'&&<ChatConsole t={t} initialInvite={chatInvite}/>}
- {panel==='account'&&<><div className="chips">
- <a className="link" href="/auth/sign-in">{t('Войти|כניסה|تسجيل الدخول|Sign in')}</a>
+ {panel==='account'&&<>
+ {returnNote&&<p>{t('Вернитесь во вкладку с фото и нажмите «Сохранить в личном кабинете».|חזרו ללשונית עם התמונה ולחצו על שמירה באזור האישי.|ارجع إلى تبويب الصورة واضغط حفظ في حسابي.|Return to the tab with your photo and click Save to my account.')}</p>}
+ {interiors(true)}<div className="chips">
+
  <form method="post" action="/auth/sign-out"><button className="link">{t('Выйти|יציאה|تسجيل الخروج|Sign out')}</button></form>
  <button onClick={()=>{setChatInvite('');P('messages')}}>{t(messagesLabel)}</button>
  <button onClick={()=>openAddress('buyer')}>{t(addressLabels.buyer)}</button>

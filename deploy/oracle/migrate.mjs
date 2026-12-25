@@ -8,7 +8,7 @@ mkdirSync(dir, { mode: 0o700, recursive: true })
 const db = new DatabaseSync(join(dir, 'avira.sqlite'), { enableForeignKeyConstraints: true })
 db.exec('PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL;')
 db.exec('CREATE TABLE IF NOT EXISTS avira_migrations (name TEXT PRIMARY KEY)')
-for (const path of ['../../drizzle/0000_old_sue_storm.sql', '../../drizzle/0001_chat.sql', './oidc.sql']) {
+for (const path of ['../../drizzle/0000_old_sue_storm.sql', '../../drizzle/0001_chat.sql', './oidc.sql', '../../drizzle/0002_interiors.sql']) {
   const file = new URL(path, import.meta.url)
   db.exec('BEGIN IMMEDIATE')
   try {
