@@ -85,10 +85,22 @@ async function exchange(input){
  if(!r.ok)throw Error('Exchange failed')
  return r.json()
 }
-async function deliver(number,body){
- const destination=await client.getNumberId(number.slice(1))
- if(!ready||!destination?._serialized||!directChat.test(destination._serialized))throw Error('Unavailable')
- const sent=await client.sendMessage(destination._serialized,body,{linkPreview:false,parseVCards:false})
+async function deliver(number,body,notice=false){
+ if(!ready)throw Error('Unavailable')
+ if(notice && number!=='+'+businessNumber)throw Error('Wrong notice destination')
+ // The linked account already knows its own chat ID. Directory lookup can fail for self.
+ const destination=notice?client.info.wid:await client.getNumberId(number.slice(1))
+ const chatId=destination?._serialized
+ if(!ready||!chatId||!directChat.test(chatId))throw Error('Unavailable')
+ if(notice){
+   const chat=await client.getChatById(chatId).catch(()=>null)
+   if(chat){
+     const recent=await chat.fetchMessages({limit:40,fromMe:true}).catch(()=>[])
+     const duplicate=recent.find(m=>m.fromMe && m.body===body)
+     if(duplicate?.id?._serialized)return duplicate.id._serialized
+   }
+ }
+ const sent=await client.sendMessage(chatId,body,{linkPreview:false,parseVCards:false,sendSeen:false})
  return sent?.id?._serialized||null
 }
 if(process.env.AVIRA_WA_BRIDGE&&!pairingOnly){
@@ -98,7 +110,14 @@ if(process.env.AVIRA_WA_BRIDGE&&!pairingOnly){
  await exchange({op:'heartbeat'})
  const item=await exchange({op:'outbox'})
  if(!item.id)return
- const ok=await deliver(item.address,item.reply).catch(()=>null)
+ const notice=item.id.startsWith('notice:')
+ const ok=await deliver(item.address,item.reply,notice).catch((err)=>{
+   const reason=String(err?.message||'')
+   const category=['Unavailable','Wrong notice destination','getChat','sendMessage','markedUnread','No LID','not a function','Session closed','Cannot read','Target closed','timeout'].find(s=>reason.includes(s))||'unknown'
+   console.error('Avira: delivery failed',notice?'notice':'reply',category)
+   return null
+ })
+ if(notice)console.log('Avira: business notice',ok?'sent':'unconfirmed')
  await exchange({op:'receipt',id:item.id,ok:!!ok,external:ok})
  }).catch(()=>console.error('Avira: support unavailable')).finally(()=>{polling=false})}},8000).unref()
 }
