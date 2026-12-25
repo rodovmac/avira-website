@@ -145,7 +145,9 @@ export default function Gallery(){
  {grid(results)}</section></main>
  <footer><span className="logo">AVIRA</span><small>{t(demo)}</small><SiteChat t={t} wa="+972552988733" auto/><button onClick={()=>P('listing')}>{t(sell)}</button><button onClick={()=>P('account')}>{t(account)}</button></footer>
  <dialog ref={dialog} onCancel={()=>P('')} onClick={e=>{if(e.target===dialog.current)P('')}} className={['zoom','fit','artists','likes'].includes(panel)?'big':''}>
- <section className="inside"><div className="top"><h3>{t(headings[panel]||'')}</h3>{lang}<button aria-label={t('Закрыть|סגירה|إغلاق|Close')} onClick={()=>P('')}><X/></button></div>
+ <section className="inside"><div className="top"><h3>{t(headings[panel]||'')}</h3>{panel==='fit'&&!picking&&<button type="button" className="primary wallClear" onClick={()=>setWallCleared(!wallCleared)}>
+  {t(wallCleared?'Вернуть картину|החזרת הציור|إعادة اللوحة|Restore painting':'Очистить|ניקוי|مسح|Clear')}
+ </button>}{lang}<button aria-label={t('Закрыть|סגירה|إغلاق|Close')} onClick={()=>P('')}><X/></button></div>
  {panel==='menu'&&<div className="stack">{nav}<SiteChat t={t} wa="+972552988733"/><button onClick={()=>P('listing')}>{t(sell)}</button></div>}
  {panel==='filter'&&<>{filterFields()}<button className="primary" onClick={catalog}>{t(cat)} · {results.length}</button><button onClick={reset}>{t('Сбросить|איפוס|إعادة ضبط|Reset')}</button></>}
  {panel==='likes'&&grid(items.filter(x=>likes.includes(x.id)))}
@@ -200,9 +202,7 @@ export default function Gallery(){
   <small>{t('Меняется только вид на фото. Размер и цена картины прежние.|רק התצוגה משתנה. מידות הציור ומחירו נשארים זהים.|يتغير العرض فقط. أبعاد اللوحة وسعرها ثابتان.|Preview only. Artwork dimensions and price stay the same.')}</small>
  </div>
  <div dir="ltr" className="stage" ref={stage} style={wallCleared?{touchAction:"auto"}:undefined} onPointerDown={e=>{if(wallCleared)return;if(points.length===1||points.length===0&&measure){setWallScale(100);J([...points,coords(e)])}else O(coords(e))}}>{wall&&<img className="wall" alt="" src={wall} onLoad={e=>setWallAspect(e.currentTarget.naturalHeight/e.currentTarget.naturalWidth)}/>} {!wallCleared&&<><img draggable={false} alt={t(work.title)} src={'/'+id+'.webp'} style={{...artStyle,width:width*(ratio||1/3)*wallScale/100+'%',aspectRatio:width+'/'+height,left:pos[0]+'%',top:pos[1]+'%'}} onPointerDown={e=>{if(!measure||points.length===2){e.stopPropagation();dragOffset.current=coords(e).map((n,i)=>n-pos[i]);e.currentTarget.setPointerCapture(e.pointerId)}}} onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))O(coords(e).map((n,i)=>Math.min(100,Math.max(0,n-dragOffset.current[i]))))}}/>{points.map(([x,y],j)=><i key={j} style={{left:x+'%',top:y+'%'}}/>)}</>}</div>
- <button type="button" className="secondary wallClear" onClick={()=>setWallCleared(!wallCleared)}>
-  {t(wallCleared?'Вернуть картину|החזרת הציור|إعادة اللوحة|Restore painting':'Очистить|ניקוי|مسح|Clear')}
- </button>
+
  {wall&&interiors(false)}
  {!wallCleared&&<><small>{t('Загрузите фото стены. Введите длину известного отрезка в см и отметьте две точки на фото. Перетаскивайте картину.|העלו תמונת קיר. הזינו אורך בס״מ וסמנו שתי נקודות בתמונה. גררו את הציור.|ارفع صورة الجدار وأدخل الطول بالسنتيمتر وحدد نقطتين ثم اسحب اللوحة.|Upload a wall photo. Enter a known length in cm and tap its two endpoints. Drag the artwork.')}</small>
  <div className="row"><input type="number" min="1" value={measure} placeholder={t(cm)} onChange={e=>{Y(e.target.value);setWallScale(100);J([])}}/><button onClick={()=>{setWallScale(100);J([]);Y('');O([50,42])}}>{t('Сбросить замеры|איפוס מדידות|إعادة ضبط القياسات|Reset measurements')}</button></div>

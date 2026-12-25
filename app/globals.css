@@ -33,3 +33,11 @@ dialog{width:540px;max-width:96vw;max-height:94dvh;border:0;padding:0;border-rad
 .wallCatalog .tile{border:2px solid transparent;border-radius:10px;padding:6px}
 .wallCatalog .tile[aria-pressed=true]{border-color:#926537;background:#faf0dc}
 .wallApply{position:sticky;bottom:0;padding:8px;background:#fffefa;z-index:2;border-top:1px solid #dccfbe}
+
+.inside>.top:has(.wallClear){flex-wrap:wrap;row-gap:9px;border-bottom:1px solid #e6ded1}
+.inside>.top .wallClear{padding:10px 20px;min-height:44px;flex:none;font-weight:600}
+@media(max-width:650px){
+ .inside>.top:has(.wallClear){column-gap:10px;padding-block:9px}
+ .inside>.top:has(.wallClear) h3{flex:1;min-width:0}
+ .inside>.top .wallClear{order:1;flex-basis:100%}
+}
