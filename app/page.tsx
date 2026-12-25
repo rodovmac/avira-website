@@ -94,6 +94,7 @@ export default function Gallery(){
  const [wallAspect,setWallAspect]=useState(0.5)
  const ratio=points.length===2&&+measure>0?Math.hypot((points[1][0]-points[0][0]),(points[1][1]-points[0][1])*wallAspect)/+measure:0
  const filterFields=(wallOnly=false)=><><div className="row"><label>{t('Цена до, ₪|מחיר עד ₪|أقصى سعر ₪|Max price ₪')}<input type="number" min="0" value={max} onChange={e=>M(e.target.value)}/></label><label>{t('Ширина до, см|רוחב עד ס״מ|أقصى عرض سم|Max width cm')}<input type="number" min="0" value={wide} onChange={e=>W(e.target.value)}/></label></div>{[styles,wallOnly?media.slice(0,2):media].map((arr,i)=><div key={i}><h4>{t(i?tech:style)}</h4><div className="chips">{arr.map(x=><button key={x} className={tags.includes(x)?'active':''} onClick={()=>G(tags.includes(x)?tags.filter(y=>y!==x):[...tags,x])}>{t(x)}</button>)}</div></div>)}</>
+ const [wallCleared,setWallCleared]=useState(false)
  const [picking,setPicking]=useState(false)
  const [chosen,setChosen]=useState<number[]>([])
  const [queue,setQueue]=useState<{id:number,j:number}[]>([])
@@ -103,7 +104,7 @@ export default function Gallery(){
  const tour=queue.length&&queue.some(x=>x.id===id)?queue:items.filter(x=>x.type!==3).map(x=>({id:x.id,j:0}))
  const current=tour.findIndex(x=>x.id===id)
  function tryWork(x:{id:number,j:number}){
-  I(x.id);V(x.j);F(0)
+  setWallCleared(false);I(x.id);V(x.j);F(0)
  }
  function togglePicker(open:boolean){
   if(open&&tab===3)T(0)
@@ -111,12 +112,12 @@ export default function Gallery(){
   setPicking(open)
   dialog.current?.scrollTo(0,0)
  }
- useEffect(()=>{if(panel!=='fit')setPicking(false)},[panel])
+ useEffect(()=>{if(panel!=='fit'){setPicking(false);setWallCleared(false)}},[panel])
  const [savedWall,setSavedWall]=useState('')
  const [returnNote,setReturnNote]=useState(false)
  const wallRef=useRef(wall)
  function loadWall(url:string,key=''){
-  wallRef.current=url;Z(url);setSavedWall(key);setWallScale(100);J([]);Y('');O([50,42])
+  setWallCleared(false);wallRef.current=url;Z(url);setSavedWall(key);setWallScale(100);J([]);Y('');O([50,42])
  }
  const interiors=(account:boolean)=><Interiors t={t} account={account} wall={wall} current={savedWall}
   onSaved={(key:string,url:string)=>{if(wallRef.current===url)setSavedWall(key)}}
@@ -184,11 +185,11 @@ export default function Gallery(){
    }}>{t(picked.length?'Примерить выбранные|נסו את הבחירה|جرّب المحددة|Try selected':'Примерить все найденные|נסו את כל התוצאות|جرّب كل النتائج|Try all matches')} · {selection.length}</button>
   </div>
  </div>}
- <div className="row" style={picking?{display:'none'}:undefined}><select aria-label={t(cat)} value={id} onChange={e=>{setQueue([]);I(+e.target.value);V(0);F(0)}}>{items.filter(x=>x.type!==3).map(x=><option key={x.id} value={x.id}>{t(x.title)}</option>)}</select><input aria-label={t(fit)} type="file" accept="image/*" onChange={e=>{let a=e.target.files?.[0];if(a){loadWall(URL.createObjectURL(a));e.target.value=""}}}/></div>
+ <div className="row" style={picking?{display:'none'}:undefined}><select aria-label={t(cat)} value={wallCleared?"":id} onChange={e=>{setWallCleared(false);setQueue([]);I(+e.target.value);V(0);F(0)}}>{wallCleared&&<option disabled value="">{t('Без картины|ללא ציור|بدون لوحة|No painting')}</option>}{items.filter(x=>x.type!==3).map(x=><option key={x.id} value={x.id}>{t(x.title)}</option>)}</select><input aria-label={t(fit)} type="file" accept="image/*" onChange={e=>{let a=e.target.files?.[0];if(a){loadWall(URL.createObjectURL(a));e.target.value=""}}}/></div>
  <ReceiveWall t={t} onPhoto={loadWall}/>
  {!picking&&<>
  {!wall&&interiors(false)}
- <div className="wallSizer">
+ <div className="wallSizer" style={wallCleared?{display:"none"}:undefined}>
   <div className="between"><label htmlFor="wallScale">{scaleTitle}</label><output dir="ltr" htmlFor="wallScale">{wallScale}%</output></div>
   <div dir="ltr" className="wallControls">
    <button type="button" aria-label={t('Уменьшить|הקטנה|تصغير|Shrink')} disabled={wallScale<=10} onClick={()=>setWallScale(v=>Math.max(10,v-5))}>−</button>
@@ -198,11 +199,14 @@ export default function Gallery(){
   </div>
   <small>{t('Меняется только вид на фото. Размер и цена картины прежние.|רק התצוגה משתנה. מידות הציור ומחירו נשארים זהים.|يتغير العرض فقط. أبعاد اللوحة وسعرها ثابتان.|Preview only. Artwork dimensions and price stay the same.')}</small>
  </div>
- <div dir="ltr" className="stage" ref={stage} onPointerDown={e=>{if(points.length===1||points.length===0&&measure){setWallScale(100);J([...points,coords(e)])}else O(coords(e))}}>{wall&&<img className="wall" alt="" src={wall} onLoad={e=>setWallAspect(e.currentTarget.naturalHeight/e.currentTarget.naturalWidth)}/>}<img draggable={false} alt={t(work.title)} src={'/'+id+'.webp'} style={{...artStyle,width:width*(ratio||1/3)*wallScale/100+'%',aspectRatio:width+'/'+height,left:pos[0]+'%',top:pos[1]+'%'}} onPointerDown={e=>{if(!measure||points.length===2){e.stopPropagation();dragOffset.current=coords(e).map((n,i)=>n-pos[i]);e.currentTarget.setPointerCapture(e.pointerId)}}} onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))O(coords(e).map((n,i)=>Math.min(100,Math.max(0,n-dragOffset.current[i]))))}}/>{points.map(([x,y],j)=><i key={j} style={{left:x+'%',top:y+'%'}}/>)}</div>
+ <div dir="ltr" className="stage" ref={stage} style={wallCleared?{touchAction:"auto"}:undefined} onPointerDown={e=>{if(wallCleared)return;if(points.length===1||points.length===0&&measure){setWallScale(100);J([...points,coords(e)])}else O(coords(e))}}>{wall&&<img className="wall" alt="" src={wall} onLoad={e=>setWallAspect(e.currentTarget.naturalHeight/e.currentTarget.naturalWidth)}/>} {!wallCleared&&<><img draggable={false} alt={t(work.title)} src={'/'+id+'.webp'} style={{...artStyle,width:width*(ratio||1/3)*wallScale/100+'%',aspectRatio:width+'/'+height,left:pos[0]+'%',top:pos[1]+'%'}} onPointerDown={e=>{if(!measure||points.length===2){e.stopPropagation();dragOffset.current=coords(e).map((n,i)=>n-pos[i]);e.currentTarget.setPointerCapture(e.pointerId)}}} onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))O(coords(e).map((n,i)=>Math.min(100,Math.max(0,n-dragOffset.current[i]))))}}/>{points.map(([x,y],j)=><i key={j} style={{left:x+'%',top:y+'%'}}/>)}</>}</div>
+ <button type="button" className="secondary wallClear" onClick={()=>setWallCleared(!wallCleared)}>
+  {t(wallCleared?'Вернуть картину|החזרת הציור|إعادة اللوحة|Restore painting':'Очистить|ניקוי|مسح|Clear')}
+ </button>
  {wall&&interiors(false)}
- <small>{t('Загрузите фото стены. Введите длину известного отрезка в см и отметьте две точки на фото. Перетаскивайте картину.|העלו תמונת קיר. הזינו אורך בס״מ וסמנו שתי נקודות בתמונה. גררו את הציור.|ارفع صورة الجدار وأدخل الطول بالسنتيمتر وحدد نقطتين ثم اسحب اللوحة.|Upload a wall photo. Enter a known length in cm and tap its two endpoints. Drag the artwork.')}</small>
- <div className="row"><input type="number" min="1" value={measure} placeholder={t(cm)} onChange={e=>{Y(e.target.value);setWallScale(100);J([])}}/><button onClick={()=>{setWallScale(100);J([]);Y('');O([50,42])}}>{t('Сбросить|איפוס|إعادة ضبط|Reset')}</button></div>
- {wallScale!==100||!ratio?<small>{t('Масштаб приблизительный|קנה מידה משוער|مقياس تقريبي|Approximate scale')}</small>:width*ratio>100||height*ratio>100*wallAspect?<strong>{t('Не помещается|גדול מדי|لا يتسع|Does not fit')}</strong>:<Check/>}{chooser}<button className="primary" onClick={()=>P('detail')}>{t(work.title)}</button></>}</>}
+ {!wallCleared&&<><small>{t('Загрузите фото стены. Введите длину известного отрезка в см и отметьте две точки на фото. Перетаскивайте картину.|העלו תמונת קיר. הזינו אורך בס״מ וסמנו שתי נקודות בתמונה. גררו את הציור.|ارفع صورة الجدار وأدخل الطول بالسنتيمتر وحدد نقطتين ثم اسحب اللوحة.|Upload a wall photo. Enter a known length in cm and tap its two endpoints. Drag the artwork.')}</small>
+ <div className="row"><input type="number" min="1" value={measure} placeholder={t(cm)} onChange={e=>{Y(e.target.value);setWallScale(100);J([])}}/><button onClick={()=>{setWallScale(100);J([]);Y('');O([50,42])}}>{t('Сбросить замеры|איפוס מדידות|إعادة ضبط القياسات|Reset measurements')}</button></div>
+ {wallScale!==100||!ratio?<small>{t('Масштаб приблизительный|קנה מידה משוער|مقياس تقريبي|Approximate scale')}</small>:width*ratio>100||height*ratio>100*wallAspect?<strong>{t('Не помещается|גדול מדי|لا يتسع|Does not fit')}</strong>:<Check/>}{chooser}<button className="primary" onClick={()=>P('detail')}>{t(work.title)}</button></>}</>}</>}
  {panel==='cart'&&<>
  {basket.map((x,i)=><div className="between" key={x.id}>
   <button className="line" onClick={()=>show(x.id,x.v,x.f)}><img src={'/'+x.id+'.webp'} alt=""/>{config(x.id,x.v,x.f)} {cash(price(items[x.id].variants[x.v].net+x.f*20000))}</button>
