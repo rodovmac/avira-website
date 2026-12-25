@@ -1,0 +1,49 @@
+.box,
+.mobile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  text-align: center;
+  background: #f7f3ed;
+  border-radius: 14px;
+  padding: 14px;
+}
+.box span:empty {
+  display: none;
+}
+.mobile {
+  width: min(94%, 480px);
+  margin: 4vh auto;
+  gap: 18px;
+  padding: 24px;
+}
+.mobile > div,
+.mobile > button,
+.mobile > label {
+  width: 100%;
+}
+.mobile > label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  position: relative;
+  padding: 14px;
+  border: 1px solid #b2a291;
+  border-radius: 12px;
+  background: white;
+}
+.mobile > label input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.mobile img {
+  max-width: 100%;
+  max-height: 38vh;
+  border-radius: 10px;
+}

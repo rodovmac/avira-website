@@ -1,4 +1,5 @@
 'use client'
+import {ReceiveWall,SendWall} from './wall'
 import {SiteChat} from './site-chat'
 import {useEffect,useRef,useState} from 'react'
 import {Heart,UserRound,Globe,ChevronDown,ChevronLeft,ChevronRight,SlidersHorizontal,Search,X,Menu,Image as Pic,Frame,Check,Plus,ShoppingBag,Expand} from 'lucide-react'
@@ -40,10 +41,12 @@ export default function Gallery(){
   addressReturn.current=returnTo
   P(role==='buyer'?'buyerAddress':'artistAddress')
  }
+ const [phoneCode,setPhoneCode]=useState('')
+ useEffect(()=>()=>{if(wall.startsWith('blob:'))URL.revokeObjectURL(wall)},[wall])
  const dialog=useRef<HTMLDialogElement>(null),file=useRef<HTMLInputElement>(null),stage=useRef<HTMLDivElement>(null)
  const t=(s:string)=>s.split('|')[l]||s.split('|')[0],rtl=l===1||l===2
  const lang=<label className="lang"><Globe size={18}/>{languages[l].toUpperCase()}<ChevronDown size={14}/><select aria-label="Language" value={l} onChange={e=>{L(+e.target.value);localStorage.lang=e.target.value}}>{names.map((x,i)=><option key={x} value={i}>{x}</option>)}</select></label>
- useEffect(()=>{const i=languages.indexOf(navigator.language.slice(0,2));L(+(localStorage.lang??(i<0?1:i)));H(read('likes',[]));K(read('basket',[]));D(read('forms',{}));N(+(sessionStorage.seed ||= String(Math.random())));const query=new URLSearchParams(location.search);const invite=query.get('chatInvite');if(invite||query.has('messages')){setChatInvite(invite||'');P('messages');history.replaceState(history.state,'',location.pathname);return}const state=read('view',{});if(state.panel){P(state.panel);I(state.id);V(state.v);F(state.f);A(state.artist||'')}} ,[])
+ useEffect(()=>{const i=languages.indexOf(navigator.language.slice(0,2));L(+(localStorage.lang??(i<0?1:i)));if(/^#wall=[a-f0-9]{64}$/.test(location.hash)){setPhoneCode(location.hash.slice(6));return}H(read('likes',[]));K(read('basket',[]));D(read('forms',{}));N(+(sessionStorage.seed ||= String(Math.random())));const query=new URLSearchParams(location.search);const invite=query.get('chatInvite');if(invite||query.has('messages')){setChatInvite(invite||'');P('messages');history.replaceState(history.state,'',location.pathname);return}const state=read('view',{});if(state.panel){P(state.panel);I(state.id);V(state.v);F(state.f);A(state.artist||'')}} ,[])
  useEffect(()=>{document.documentElement.lang=languages[l];document.documentElement.dir=rtl?'rtl':'ltr'},[l])
  useEffect(()=>{if(seed)localStorage.view=JSON.stringify({panel:panel==='fit'?'detail':panel,id,v,f,artist})},[panel,id,v,f,artist,seed])
  useEffect(()=>{if(panel){dialog.current?.showModal();dialog.current?.scrollTo(0,0)}else dialog.current?.close();document.body.style.overflow=panel?'hidden':'';E(false);if(panel==='account')fetch('/api').then(r=>r.ok?r.json():Promise.reject()).then(rows=>{if(Array.isArray(rows))R(rows);else E(true)}).catch(()=>E(true))},[panel])
@@ -91,6 +94,7 @@ export default function Gallery(){
  const coords=(e:any)=>{let r=stage.current!.getBoundingClientRect();return [(e.clientX-r.left)*100/r.width,(e.clientY-r.top)*100/r.height].map(n=>Math.min(100,Math.max(0,n)))}
  const artStyle={border:f?'8px solid '+(f===1?'#ae855d':'#222'):'none'}
  const chooser=<>{physical&&<div className="row"><label>{t(size)}<select value={v} onChange={e=>V(+e.target.value)}>{work.variants.map((a,j)=><option key={j} value={j}>{a.width} × {a.height}</option>)}</select></label><label>{t('Рама|מסגרת|إطار|Frame')}<select value={f} onChange={e=>F(+e.target.value)}>{frames.map((a,j)=><option key={a} value={j}>{t(a)}</option>)}</select></label></div>}<div className="between"><strong>{cash(total)}</strong>{physical?<bdi>{width} × {height} {t(cm)}</bdi>:'JPEG · 6000 × 6000 px · sRGB'}</div></>
+ if(phoneCode)return <SendWall t={t} code={phoneCode} lang={lang}/>
  return <>
  <header><button className="mobile" aria-label={t(headings.menu)} onClick={()=>P('menu')}><Menu/></button><button className="logo" onClick={()=>{reset();window.scrollTo(0,0)}}>AVIRA</button><nav>{nav}</nav>
  <div className="actions"><button className="seller" onClick={()=>P('listing')}>{t(sell)}</button>{lang}<button aria-label={t(fav)} onClick={()=>P('likes')}><Heart/>{likes.length||null}</button><button aria-label={t(cart)} onClick={()=>P('cart')}><ShoppingBag/>{basket.length||null}</button><button aria-label={t(account)} onClick={()=>P('account')}><UserRound/></button></div></header>
@@ -117,6 +121,7 @@ export default function Gallery(){
  <button className="primary" onClick={()=>{saveBasket([...basket.filter(x=>x.id!==id),{id,v,f}]);P('cart')}}><ShoppingBag size={18}/>{t('В корзину|הוספה לסל|أضف إلى السلة|Add to basket')}</button>
  {physical&&<button className="secondary" onClick={()=>P('fit')}><Frame size={18}/>{t(fit)}</button>}<button onClick={()=>P('offer')}>{t(offer)}</button><small>{t(demo)}</small></>}
  {panel==='fit'&&<><div className="row"><select aria-label={t(cat)} value={id} onChange={e=>{I(+e.target.value);V(0);F(0)}}>{items.filter(x=>x.type!==3).map(x=><option key={x.id} value={x.id}>{t(x.title)}</option>)}</select><input aria-label={t(fit)} type="file" accept="image/*" onChange={e=>{let a=e.target.files?.[0];if(a){Z(URL.createObjectURL(a));J([]);O([50,42])}}}/></div>
+ <ReceiveWall t={t} onPhoto={(url:string)=>{Z(url);J([]);Y('');O([50,42])}}/>
  <div dir="ltr" className="stage" ref={stage} onPointerDown={e=>{if(points.length===1||points.length===0&&measure)J([...points,coords(e)]);else O(coords(e))}}>{wall&&<img className="wall" alt="" src={wall}/>}<img draggable={false} alt={t(work.title)} src={'/'+id+'.webp'} style={{...artStyle,width:width*(ratio||1/300*100)+'%',aspectRatio:width+'/'+height,left:pos[0]+'%',top:pos[1]+'%'}} onPointerDown={e=>{if(!measure||points.length===2){e.stopPropagation();e.currentTarget.setPointerCapture(e.pointerId)}}} onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))O(coords(e))}}/>{points.map(([x,y],j)=><i key={j} style={{left:x+'%',top:y+'%'}}/>)}</div>
  <small>{t('Загрузите фото стены. Введите длину известного отрезка в см и отметьте две точки на фото. Перетаскивайте картину.|העלו תמונת קיר. הזינו אורך בס״מ וסמנו שתי נקודות בתמונה. גררו את הציור.|ارفع صورة الجدار وأدخل الطول بالسنتيمتر وحدد نقطتين ثم اسحب اللوحة.|Upload a wall photo. Enter a known length in cm and tap its two endpoints. Drag the artwork.')}</small>
  <div className="row"><input type="number" min="1" value={measure} placeholder={t(cm)} onChange={e=>{Y(e.target.value);J([])}}/><button onClick={()=>{J([]);Y('');O([50,42])}}>{t('Сбросить|איפוס|إعادة ضبط|Reset')}</button></div>
