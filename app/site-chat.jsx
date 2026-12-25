@@ -52,7 +52,7 @@ export function SiteChat({ t, wa, auto = false }) {
   }, [open, busy])
   const items = rows
     .flatMap((r) => [
-      { body: r.body, created: r.created },
+      { body: r.body, created: r.created, notice: r.notice, id: r.id },
       ...r.answers.map((a) => ({
         body: a.reply,
         created: a.created,
@@ -116,6 +116,26 @@ export function SiteChat({ t, wa, auto = false }) {
                 })}
               </small>
               <p dir="auto">{r.body}</p>
+              {r.notice && (
+                <div className={styles.delivery} role="status">
+                  <strong>
+                    ✓{' '}
+                    {t(
+                      'Отправлено в AVIRA|נשלח ל-AVIRA|أُرسلت إلى AVIRA|Sent to AVIRA',
+                    )}
+                  </strong>
+                  <small>№ {r.id}</small>
+                  <small>
+                    {t(
+                      r.notice === 'sent'
+                        ? 'Копия отправлена в WhatsApp AVIRA|עותק נשלח ל-WhatsApp של AVIRA|أُرسلت نسخة إلى واتساب AVIRA|Copy sent to AVIRA WhatsApp'
+                        : r.notice === 'error'
+                          ? 'Копия в WhatsApp не подтверждена. Повторно отправлять не нужно.|שליחת העותק ב-WhatsApp לא אושרה. אין צורך לשלוח שוב.|لم يتأكد إرسال النسخة إلى واتساب. لا داعي لإعادة الإرسال.|WhatsApp copy unconfirmed. No need to resend.'
+                          : 'Отправляем копию в WhatsApp AVIRA…|שולחים עותק ל-WhatsApp של AVIRA…|جارٍ إرسال نسخة إلى واتساب AVIRA…|Sending copy to AVIRA WhatsApp…',
+                    )}
+                  </small>
+                </div>
+              )}
             </div>
           ))}
         </div>
@@ -198,7 +218,7 @@ export function SiteChat({ t, wa, auto = false }) {
           {sent && (
             <small role="status">
               {t(
-                'Сообщение принято. Ждите ответа в WhatsApp|ההודעה התקבלה. נענה ב-WhatsApp|تم استلام رسالتك. سنرد عبر WhatsApp|Message received. We’ll reply on WhatsApp',
+                'Отправлено в AVIRA. Ждите ответа в WhatsApp|ההודעה התקבלה. נענה ב-WhatsApp|تم استلام رسالتك. سنرد عبر WhatsApp|Message received. We’ll reply on WhatsApp',
               )}{' '}
               · <bdi>{sent}</bdi>
             </small>

@@ -73,3 +73,16 @@ dialog.panel {
   margin: 3px 0;
   white-space: pre-wrap;
 }
+
+.delivery {
+  border-top: 1px solid #bad5be;
+  margin-top: 8px;
+  padding-top: 6px;
+  font-size: 14px;
+  color: #135638;
+}
+.panel form [role='status'] {
+  font-size: 15px;
+  color: #135638;
+  font-weight: 600;
+}
