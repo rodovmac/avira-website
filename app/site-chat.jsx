@@ -10,6 +10,7 @@ async function post(op, data) {
   if (!response.ok) throw Error()
   return response.json()
 }
+import { whatsappNumber } from '../lib/whatsapp-number.mjs'
 import styles from './site-chat.module.css'
 
 export function SiteChat({ t, wa, auto = false }) {
@@ -19,6 +20,8 @@ export function SiteChat({ t, wa, auto = false }) {
     log = useRef(null)
   const [open, setOpen] = useState(false),
     [rows, update] = useState([]),
+    [sent, setSent] = useState(''),
+    [phone, setPhone] = useState(''),
     [text, set] = useState(''),
     [busy, sending] = useState(false),
     [error, warn] = useState(false)
@@ -26,7 +29,9 @@ export function SiteChat({ t, wa, auto = false }) {
   useEffect(() => {
     if (auto && location.hash === '#support') trigger.current?.click()
   }, [auto])
-  const label = t('Чат с AVIRA|צ׳אט עם AVIRA|محادثة مع AVIRA|Chat with AVIRA')
+  const label = t(
+    'Написать в WhatsApp|כתבו ב-WhatsApp|راسلنا عبر WhatsApp|Message us on WhatsApp',
+  )
   useEffect(() => {
     if (!open || busy) return
     let active = true
@@ -94,7 +99,7 @@ export function SiteChat({ t, wa, auto = false }) {
         </div>
         <small>
           {t(
-            'Ответ появится здесь. Сохраните вкладку открытой.|התשובה תופיע כאן. השאירו את הלשונית פתוחה.|سيظهر الرد هنا. اترك علامة التبويب مفتوحة.|Replies appear here. Keep this tab open.',
+            'Сообщение сохранится в AVIRA. Ответ придёт в WhatsApp на указанный номер.|ההודעה תישמר ב-AVIRA. התשובה תישלח ב-WhatsApp למספר שהזנתם.|تُحفظ الرسالة لدى AVIRA ويصلك الرد عبر WhatsApp على الرقم المدخل.|AVIRA saves your message. We’ll reply on WhatsApp to the number you enter.',
           )}
         </small>
         <div className={styles.log} role="log" ref={log}>
@@ -117,7 +122,7 @@ export function SiteChat({ t, wa, auto = false }) {
         <form
           onSubmit={async (e) => {
             e.preventDefault()
-            if (!text.trim() || busy) return
+            if (!text.trim() || !whatsappNumber(phone) || busy) return
             sending(true)
             warn(false)
             try {
@@ -127,8 +132,10 @@ export function SiteChat({ t, wa, auto = false }) {
                   key: key.current,
                   id: nonce.current,
                   body: text,
+                  phone: whatsappNumber(phone),
                 }),
               )
+              setSent(whatsappNumber(phone))
               set('')
               nonce.current = ''
             } catch {
@@ -138,6 +145,41 @@ export function SiteChat({ t, wa, auto = false }) {
             }
           }}
         >
+          <label>
+            {t(
+              'Ваш номер WhatsApp|מספר ה-WhatsApp שלכם|رقم WhatsApp الخاص بك|Your WhatsApp number',
+            )}
+            <input
+              type="tel"
+              dir="ltr"
+              autoComplete="tel"
+              placeholder="05X XXX XXXX / +972…"
+              required
+              maxLength={36}
+              value={phone}
+              disabled={busy}
+              onChange={(e) => {
+                setSent('')
+                setPhone(e.target.value)
+                nonce.current = ''
+              }}
+            />
+          </label>
+          {phone && !whatsappNumber(phone) && (
+            <small role="alert">
+              {t(
+                'Введите свой номер в формате 05XXXXXXXX или с кодом страны и знаком +.|הזינו מספר נייד ישראלי או מספר בינלאומי עם +.|أدخل رقمًا محليًا أو دوليًا يبدأ بـ +.|Enter your Israeli mobile or international number with +.',
+              )}
+            </small>
+          )}
+          {whatsappNumber(phone) && (
+            <small>
+              {t(
+                'Ответ в WhatsApp|תשובה ב-WhatsApp|الرد عبر WhatsApp|WhatsApp reply',
+              )}{' '}
+              · <bdi>{whatsappNumber(phone)}</bdi>
+            </small>
+          )}
           <textarea
             dir="auto"
             required
@@ -145,6 +187,7 @@ export function SiteChat({ t, wa, auto = false }) {
             maxLength={4000}
             value={text}
             onChange={(e) => {
+              setSent('')
               set(e.target.value)
               nonce.current = ''
             }}
@@ -152,6 +195,14 @@ export function SiteChat({ t, wa, auto = false }) {
               'Напишите сообщение…|כתבו הודעה…|اكتب رسالة…|Write a message…',
             )}
           />
+          {sent && (
+            <small role="status">
+              {t(
+                'Сообщение принято. Ждите ответа в WhatsApp|ההודעה התקבלה. נענה ב-WhatsApp|تم استلام رسالتك. سنرد عبر WhatsApp|Message received. We’ll reply on WhatsApp',
+              )}{' '}
+              · <bdi>{sent}</bdi>
+            </small>
+          )}
           {error && (
             <p role="alert">
               {t(
@@ -159,7 +210,10 @@ export function SiteChat({ t, wa, auto = false }) {
               )}
             </p>
           )}
-          <button className="primary" disabled={!text.trim() || busy}>
+          <button
+            className="primary"
+            disabled={!text.trim() || !whatsappNumber(phone) || busy}
+          >
             {t('Отправить|שליחה|إرسال|Send')}
           </button>
         </form>
