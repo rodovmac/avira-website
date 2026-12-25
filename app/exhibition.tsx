@@ -1,6 +1,6 @@
 'use client'
 
-import { ArrowDown, ArrowLeft, ArrowRight, Frame, MoveHorizontal } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Frame, MoveHorizontal } from 'lucide-react'
 import { useRef, useState, type CSSProperties, type PointerEvent } from 'react'
 import styles from './exhibition.module.css'
 import { interiorLabel } from './translations'
@@ -122,10 +122,6 @@ export function Exhibition({ artworks, translate: t, onOpen, onPreview }: Props)
           <div className={styles.archLeft} aria-hidden="true" />
           <div className={styles.archRight} aria-hidden="true" />
         </div>
-        <a className={styles.catalogLink} href="#catalog">
-          {t('Весь каталог|לכל היצירות|كل الأعمال|View collection')}
-          <ArrowDown size={15} aria-hidden="true" />
-        </a>
         <div className={styles.arrows} dir="ltr">
           <button type="button" aria-label={t(previous)} disabled={index === 0} onClick={() => move(-1)}>
             <ArrowLeft size={20} aria-hidden="true" />

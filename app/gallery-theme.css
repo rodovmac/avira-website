@@ -1,6 +1,5 @@
 :root {
   --avira-font: "Helvetica Neue", Helvetica, Arial, sans-serif;
-  --avira-editorial: Georgia, "Times New Roman", serif;
   --avira-ink: #142e44;
   --avira-blue: #164e77;
   --avira-blue-hover: #103b5c;
@@ -23,8 +22,7 @@
 }
 
 body { font-family: var(--avira-font); }
-:is(h1, h2, h3, h4) { font-family: var(--avira-font); font-weight: 400; }
-html:is([lang="ar"], [lang="he"]) { --avira-editorial: var(--avira-font); }
+:is(h1, h2, h3, h4, strong, .tile strong, .logo) { font-family: var(--avira-font); font-weight: 400; }
 :is(button, a, input, select, textarea, summary):focus-visible {
   outline: 2px solid var(--avira-blue);
   outline-offset: 3px;
@@ -40,15 +38,16 @@ html:is([lang="ar"], [lang="he"]) { --avira-editorial: var(--avira-font); }
 }
 
 .gallery-header .logo { display: grid; gap: 0; line-height: 1; justify-items: center; padding: 8px 14px; border-radius: 14px; }
-.gallery-header .logo small { font: 11px/1.35 Georgia, serif; letter-spacing: .025em; color: #66513e; }
+.gallery-header .logo small { font: 11px/1.35 var(--avira-font); letter-spacing: .025em; color: #66513e; }
 .gallery-header .seller { background: var(--avira-action); color: white; border-color: var(--avira-action-edge); box-shadow: var(--avira-lift); }
 .gallery-header .seller:hover { background: var(--avira-action-hover); box-shadow: var(--avira-lift-hover); }
 .gallery-hud { height: 94px; }
+.gallery-header-catalog { position: relative; }
 .gallery-hud .logo { color: inherit; text-decoration: none; }
 .gallery-hud :is(.logo, .actions) { pointer-events: auto; }
 .gallery-hud :is(.logo, .gallery-language) { background: var(--avira-surface); border: 1px solid var(--avira-edge); box-shadow: var(--avira-lift); }
 .gallery-hud .actions { flex-wrap: nowrap; gap: clamp(7px, 1.6vw, 24px); }
-.gallery-hud .seller { display: inline-flex; }
+.gallery-hud .seller { display: inline-flex; text-decoration: none; transition: box-shadow .18s, transform .18s; }
 .gallery-language {
   display: flex;
   align-items: center;
@@ -84,7 +83,6 @@ html:is([lang="ar"], [lang="he"]) { --avira-editorial: var(--avira-font); }
 
 .gallery-main #catalog { padding-block-start: clamp(34px, 5vw, 76px); }
 .gallery-main #catalog .search { border-bottom-color: #a88b6d; }
-.gallery-main #catalog h2, .artwork-card h2 { font-family: var(--avira-editorial); }
 .gallery-main #catalog .tile img {
   border: 5px solid #986c49;
   border-radius: 1px;
@@ -231,5 +229,5 @@ html:is([lang="ar"], [lang="he"]) { --avira-editorial: var(--avira-font); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  :is(.gallery-hud, .gallery-main, .gallery-dialog) button { transition: none; }
+  :is(.gallery-hud, .gallery-main, .gallery-dialog) button, .gallery-hud .seller { transition: none; }
 }

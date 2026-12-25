@@ -1,5 +1,6 @@
 'use client'
 import {useEffect,useRef,useState} from 'react'
+import Link from 'next/link'
 import {Heart,UserRound,Globe,ChevronDown,SlidersHorizontal,Search,X,Image as Pic,Frame,Plus,ShoppingBag,Expand} from 'lucide-react'
 import { AddressEditor, addressLabels, cities, cityKey, ParcelDimensions, type Addresses } from './delivery-controls'
 import { ChatConsole, ChatInviteCreator, messagesLabel } from './chat-controls'
@@ -28,6 +29,7 @@ export default function Gallery(){
  const [addresses,setAddresses]=useState<Addresses>({})
  const [demoCity,setDemoCity]=useState('')
  const [chatInvite,setChatInvite]=useState('')
+ const [showCatalog,setShowCatalog]=useState(false)
  const addressReturn=useRef('account')
  useEffect(()=>{
   if(panel!=='cart')return
@@ -45,7 +47,29 @@ export default function Gallery(){
  const dialog=useRef<HTMLDialogElement>(null),file=useRef<HTMLInputElement>(null)
  const t=(s:string)=>selectTranslation(s,l),rtl=l===1||l===2
  const lang=<label className="lang"><Globe size={18}/>{languages[l].toUpperCase()}<ChevronDown size={14}/><select aria-label={t('Язык|שפה|اللغة|Language|Мова')} value={l} onChange={e=>{L(+e.target.value);localStorage.lang=languages[+e.target.value]}}>{languageNames.map((x,i)=><option key={x} value={i}>{x}</option>)}</select></label>
- useEffect(()=>{L(getInitialLanguage(localStorage.lang,navigator.language));H(read('likes',[]));K(read('basket',[]));D(read('forms',{}));N(+(sessionStorage.seed ||= String(Math.random())));const query=new URLSearchParams(location.search);const invite=query.get('chatInvite');if(invite||query.has('messages')){setChatInvite(invite||'');P('messages');history.replaceState(history.state,'',location.pathname);return}const state=read('view',{});if(state.panel){P(state.panel);I(state.id);V(state.v);F(state.f);A(state.artist||'')}} ,[])
+ useEffect(()=>{
+  const syncView=()=>setShowCatalog(location.hash==='#catalog')
+  syncView()
+  window.addEventListener('hashchange',syncView)
+  return ()=>window.removeEventListener('hashchange',syncView)
+ },[])
+ useEffect(()=>{
+  L(getInitialLanguage(localStorage.lang,navigator.language));H(read('likes',[]));K(read('basket',[]));D(read('forms',{}));N(+(sessionStorage.seed ||= String(Math.random())))
+  const query=new URLSearchParams(location.search)
+  const invite=query.get('chatInvite')
+  if(invite||query.has('messages')){
+   setChatInvite(invite||'');P('messages')
+   history.replaceState(history.state,'',location.pathname+location.hash)
+   return
+  }
+  if(query.get('artist')==='apply'){
+   P('listing')
+   history.replaceState(history.state,'',location.pathname+location.hash)
+   return
+  }
+  const state=read('view',{})
+  if(location.hash==='#catalog'&&state.panel){P(state.panel);I(state.id);V(state.v);F(state.f);A(state.artist||'')}
+ },[])
  useEffect(()=>{document.documentElement.lang=languages[l];document.documentElement.dir=rtl?'rtl':'ltr'},[l])
  useEffect(()=>{if(seed)localStorage.view=JSON.stringify({panel:panel==='fit'?'detail':panel,id,v,f,artist})},[panel,id,v,f,artist,seed])
  useEffect(()=>{if(panel){dialog.current?.showModal();dialog.current?.scrollTo(0,0)}else dialog.current?.close();document.body.style.overflow=panel?'hidden':'';E(false);if(panel==='account')fetch('/api').then(r=>r.ok?r.json():Promise.reject()).then(rows=>{if(Array.isArray(rows))R(rows);else E(true)}).catch(()=>E(true))},[panel])
@@ -55,12 +79,12 @@ export default function Gallery(){
  const work=items[id],variant=work.variants[v],physical=work.type!==3,total=price(variant.net+f*20000),width=variant.width+(f?6:0),height=variant.height+(f?6:0)
  const config=(i:number,j:number,k:number)=>{let x=items[i],a=x.variants[j];return t(x.title)+' · '+(a.width?a.width+' × '+a.height+' '+t(cm)+' · '+t(frames[k]):'JPEG · sRGB')}
  const reset=()=>{T(0);G([]);Q('');M('');W('');B(0)}
- const catalog=()=>{P('');document.getElementById('catalog')?.scrollIntoView({behavior:'smooth'})}
+ const catalog=()=>{P('');location.hash='catalog'}
  const check=(a:string,b:string[])=>!b.some(x=>tags.includes(x))||tags.includes(a)
  const rank=items.map(x=>x.id)
  let state=Math.floor(seed*4294967296)
  for(let n=rank.length-1;n>0;n--){state=(Math.imul(state,1664525)+1013904223)>>>0;let k=Math.floor(state/4294967296*(n+1));[rank[n],rank[k]]=[rank[k],rank[n]]}
- const results=items.flatMap(x=>{let j=x.variants.findIndex(a=>(!max||price(a.net)<=+max)&&(!wide||a.width&&a.width<=+wide));return j<0||tab&&x.type!==tab||!check(x.style,styles)||!check(x.tech,media)||![x.title,x.artist,x.tech,x.style].join(' ').toLowerCase().includes(q.trim().toLowerCase())?[]:[{...x,j,cost:price(x.variants[j].net)}]}).sort((a,b)=>sort===1?a.cost-b.cost:sort===2?b.cost-a.cost:sort===3?b.id-a.id:rank[a.id]-rank[b.id])
+ const results=items.flatMap(x=>{let j=x.variants.findIndex(a=>(!max||price(a.net)<=+max)&&(!wide||a.width&&a.width<=+wide));return j<0||tab&&x.type!==tab||!check(x.style,styles)||!check(x.tech,media)||![x.title,t(x.title),x.artist,x.tech,t(x.tech),x.style,t(x.style)].join(' ').toLowerCase().includes(q.trim().toLowerCase())?[]:[{...x,j,cost:price(x.variants[j].net)}]}).sort((a,b)=>sort===1?a.cost-b.cost:sort===2?b.cost-a.cost:sort===3?b.id-a.id:rank[a.id]-rank[b.id])
  function grid(list:(typeof items[number]&{j?:number})[]){return list.length?<div className="grid">{list.map(x=>{let j=x.j||0,a=x.variants[j];return <article key={x.id}>{heart(x.id)}<button className="tile" onClick={()=>show(x.id,j)}><img src={'/'+x.id+'.webp'} alt={t(x.title)}/><strong>{t(x.title)}</strong><span>{x.artist} · {t(x.tech)} {a.width?<bdi>{a.width} × {a.height} {t(cm)}</bdi>:null}</span><div>{cash(price(a.net))} <small>{t(types[x.type])}</small></div></button></article>})}</div>:<p>{t('Пока нет работ|אין יצירות|لا توجد أعمال|No works here yet')}</p>}
  function openPreview(workId: number) {
   I(workId);V(0);F(0);P('fit')
@@ -103,11 +127,11 @@ export default function Gallery(){
  const artStyle={border:f?'8px solid '+(f===1?'#ae855d':'#222'):'none'}
  const chooser=<>{physical&&<div className="row"><label>{t(size)}<select value={v} onChange={e=>V(+e.target.value)}>{work.variants.map((a,j)=><option key={j} value={j}>{a.width} × {a.height}</option>)}</select></label><label>{t('Рама|מסגרת|إطار|Frame')}<select value={f} onChange={e=>F(+e.target.value)}>{frames.map((a,j)=><option key={a} value={j}>{t(a)}</option>)}</select></label></div>}<div className="between"><strong>{cash(total)}</strong>{physical?<bdi>{width} × {height} {t(cm)}</bdi>:'JPEG · 6000 × 6000 px · sRGB'}</div></>
  return <>
- <header className="gallery-header gallery-hud"><a className="logo" href="#exhibition"><span>AVIRA</span><small>Art Gallery Israel</small></a>
+ <header className={`gallery-header gallery-hud${showCatalog?' gallery-header-catalog':''}`}><a className="logo" href="#exhibition"><span>AVIRA</span><small>Art Gallery Israel</small></a>
  <div className="actions"><div className="gallery-language" role="group" aria-label={t('Язык|שפה|اللغة|Language|Мова')}>
  {languages.map((code,i)=><button type="button" key={code} lang={code} aria-label={languageNames[i]} aria-pressed={l===i} onClick={()=>{L(i);localStorage.lang=code}}>{code.toUpperCase()}</button>)}</div>
- <button className="seller" onClick={()=>P('listing')}>{t('Для художников|לאמנים|للفنانين|For artists|Для художників')}</button></div></header>
- <main className="gallery-main"><Gallery3D artworks={exhibitionWorks} translate={t} onOpen={show} onPreview={openPreview} likes={likes} onLike={like}/>
+ <Link className="seller" href="/artists">{t('Для художников|לאמנים|للفنانين|I am an artist|Для художників')}</Link></div></header>
+ <main className="gallery-main">{showCatalog?
  <section id="catalog"><div className="between"><h2>{t('Каталог работ|קטלוג יצירות|كتالوج الأعمال|Art collection')}</h2><label className="search"><Search size={19}/><input placeholder={t('Поиск по каталогу|חיפוש בקטלוג|ابحث في الكتالوج|Search collection')} value={q} onChange={e=>Q(e.target.value)}/></label></div>
  <div className="gallery-catalog-links">
  <button onClick={()=>{A('');P('artists')}}>{t(authors)}</button>
@@ -117,8 +141,12 @@ export default function Gallery(){
  </div>
  <div className="bar"><div className="tabs">{types.map((x,i)=><button key={x} className={tab===i?'active':''} onClick={()=>T(i)}>{t(x)}</button>)}</div><div className="tools"><button onClick={()=>P('filter')}><SlidersHorizontal size={17}/>{t(filter)}{(tags.length+Number(!!max)+Number(!!wide))||null}</button><label className="sort"><select aria-label={t('Сортировка|מיון|ترتيب|Sort')} value={sort} onChange={e=>B(+e.target.value)}>{['По умолчанию|ברירת מחדל|افتراضي|Default','Сначала дешевле|מחיר עולה|الأرخص|Lowest price','Сначала дороже|מחיר יורד|الأغلى|Highest price','Новинки|הכי חדש|الأحدث|Newest'].map((x,i)=><option key={x} value={i}>{t(x)}</option>)}</select><ChevronDown size={16}/></label></div></div>
  {(tags.length>0||max||wide||q)&&<p>{results.length} · {tags.map(t).join(', ')} {max&&'≤ ₪'+max} {wide&&'≤ '+wide+' '+t(cm)} <button onClick={reset}><X size={16}/>{t('Сбросить|איפוס|إعادة ضبط|Reset')}</button></p>}
- {grid(results)}</section></main>
+ {grid(results)}</section>
+ : <Gallery3D artworks={exhibitionWorks} translate={t} onOpen={show} onPreview={openPreview} likes={likes} onLike={like}/>}
+ </main>
+ {showCatalog&&
  <footer><span className="logo">AVIRA</span><small>{t(demo)}</small><button onClick={()=>P('listing')}>{t(sell)}</button><button onClick={()=>P('account')}><UserRound size={16}/>{t(account)}</button><button onClick={()=>{A('');P('order')}}>{t(order)}</button><button onClick={()=>P('idea')}>{t(idea)}</button></footer>
+ }
  <dialog ref={dialog} onCancel={()=>P('')} onClick={e=>{if(e.target===dialog.current)P('')}} className={`gallery-dialog ${['zoom','fit','artists','likes'].includes(panel)?'big':''} ${panel==='detail'||panel==='fit'?'gallery-room-dialog':''}`} data-room={panel==='detail'||panel==='fit'?panel:undefined} aria-labelledby="gallery-dialog-heading">
  <section className="inside"><div className="top"><h3 id="gallery-dialog-heading">{t(headings[panel]||'')}</h3>{lang}<button aria-label={t('Закрыть|סגירה|إغلاق|Close')} onClick={()=>P('')}><X/></button></div>
  {panel==='filter'&&<><div className="row"><label>{t('Цена до, ₪|מחיר עד ₪|أقصى سعر ₪|Max price ₪')}<input type="number" min="0" value={max} onChange={e=>M(e.target.value)}/></label><label>{t('Ширина до, см|רוחב עד ס״מ|أقصى عرض سم|Max width cm')}<input type="number" min="0" value={wide} onChange={e=>W(e.target.value)}/></label></div>{[styles,media].map((arr,i)=><div key={i}><h4>{t(i?tech:style)}</h4><div className="chips">{arr.map(x=><button key={x} className={tags.includes(x)?'active':''} onClick={()=>G(tags.includes(x)?tags.filter(y=>y!==x):[...tags,x])}>{t(x)}</button>)}</div></div>)}<button className="primary" onClick={catalog}>{t(cat)} · {results.length}</button><button onClick={reset}>{t('Сбросить|איפוס|إعادة ضبط|Reset')}</button></>}

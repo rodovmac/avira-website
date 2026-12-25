@@ -3,14 +3,13 @@
   --paper: #faf4e8;
   color: var(--ink);
   background: var(--paper);
-  border-bottom: 1px solid #e4d7c6;
   scroll-margin-top: 10px;
 }
 
 .stage {
   container-type: inline-size;
   position: relative;
-  height: clamp(610px, 100svh, 950px);
+  height: 100dvh;
   isolation: isolate;
   background: #ddc4a1;
 }
@@ -172,9 +171,9 @@
 .wallLabel small { font-size: 11px; }
 .painting:is(:hover, :focus-visible) + .wallLabel { opacity: 1; }
 
-.catalogLink, .hint, .arrows { position: absolute; }
+.hint, .arrows { position: absolute; }
 
-.catalogLink, .hint {
+.hint {
   display: inline-flex;
   align-items: center;
   gap: 7px;
@@ -187,8 +186,6 @@
   text-decoration: none;
 }
 
-.catalogLink { inset-inline-end: 7%; inset-block-start: 100px; color: var(--avira-warm-ink); background: var(--avira-surface); border-color: var(--avira-edge); box-shadow: var(--avira-lift); }
-.catalogLink:hover { background: var(--avira-surface-hover); }
 .hint { inset-inline-start: 7%; inset-block-end: 174px; pointer-events: none; }
 
 .arrows {
@@ -230,7 +227,7 @@
   box-shadow: var(--avira-shadow);
 }
 
-.work h2 { font-family: var(--avira-editorial); font-size: clamp(24px, 3vw, 37px); line-height: 1.1; }
+.work h2 { font-size: clamp(24px, 3vw, 37px); line-height: 1.1; }
 .work p { color: var(--avira-ink); font-size: 14px; margin-top: 6px; }
 .actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .actions button { min-height: 42px; padding: 8px 15px; border-radius: 99px; border: 1px solid var(--avira-edge); font-size: 14px; box-shadow: var(--avira-lift); }
@@ -263,10 +260,8 @@
 .filmstrip img { display: block; object-fit: cover; border-radius: 1px; }
 
 @media (max-width: 700px) {
-  .stage { height: clamp(540px, 100svh, 900px); }
   .viewport { --step: 68cqw; }
-  .catalogLink, .hint { font-size: 11px; padding: 6px 9px; }
-  .catalogLink { inset-block-start: 76px; }
+  .hint { font-size: 11px; padding: 6px 9px; }
   .hint { inset-block-end: 212px; }
   .arrows button { width: 40px; height: 40px; }
   .painting { width: min(77%, calc(205px * var(--aspect))); }

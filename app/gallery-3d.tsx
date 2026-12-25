@@ -1,7 +1,7 @@
 'use client'
 
 import dynamic from 'next/dynamic'
-import { ArrowDown, ArrowLeft, ArrowRight, Frame, Heart, Move, ScanLine } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Frame, Heart, Move, ScanLine } from 'lucide-react'
 import { Component, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Exhibition } from './exhibition'
 import type { FocusRequest } from './gallery-3d-scene'
@@ -19,7 +19,6 @@ const labels = {
   previous: 'Предыдущая картина|היצירה הקודמת|اللوحة السابقة|Previous artwork|Попередня картина',
   next: 'Следующая картина|היצירה הבאה|اللوحة التالية|Next artwork|Наступна картина',
   details: 'О картине|על היצירה|عن اللوحة|View artwork|Про картину',
-  all: 'Весь каталог|לכל היצירות|كل الأعمال|View collection|Увесь каталог',
   choose: 'Выбрать картину|בחירת יצירה|اختر لوحة|Choose an artwork|Вибрати картину',
   favourite: 'Избранное|מועדפים|المفضلة|Favourites|Обране',
 } as const
@@ -108,10 +107,7 @@ export function Gallery3D({ artworks, translate: t, onOpen, onPreview, likes, on
           <img src={`/${art.id}.webp`} width={38} height={38} alt="" draggable={false} />
         </button>)}
       </div>
-      <div className={styles.base}>
-        <span id="gallery-help" className={styles.help}><Move size={16} aria-hidden="true" />{t(lite ? labels.touch : labels.help)}</span>
-        <a href="#catalog">{t(labels.all)}<ArrowDown size={17} aria-hidden="true" /></a>
-      </div>
+      <span id="gallery-help" className={styles.help}><Move size={16} aria-hidden="true" />{t(lite ? labels.touch : labels.help)}</span>
     </div>
   </section>
 }
