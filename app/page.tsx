@@ -90,7 +90,27 @@ export default function Gallery(){
  }catch{E(true)}finally{U(false)}}
  const saveButton=<><small>{t(privateNote)}</small><button className="primary" disabled={busy}>{busy?'…':t(draft)}</button></>
  const slideId=[4,0,2][slide],slideItem=items[slideId]
- const ratio=points.length===2&&+measure>0?Math.hypot((points[1][0]-points[0][0]),(points[1][1]-points[0][1])*(stage.current?.clientHeight||1)/(stage.current?.clientWidth||1))/+measure:0
+ const [wallAspect,setWallAspect]=useState(0.5)
+ const ratio=points.length===2&&+measure>0?Math.hypot((points[1][0]-points[0][0]),(points[1][1]-points[0][1])*wallAspect)/+measure:0
+ const filterFields=(wallOnly=false)=><><div className="row"><label>{t('Цена до, ₪|מחיר עד ₪|أقصى سعر ₪|Max price ₪')}<input type="number" min="0" value={max} onChange={e=>M(e.target.value)}/></label><label>{t('Ширина до, см|רוחב עד ס״מ|أقصى عرض سم|Max width cm')}<input type="number" min="0" value={wide} onChange={e=>W(e.target.value)}/></label></div>{[styles,wallOnly?media.slice(0,2):media].map((arr,i)=><div key={i}><h4>{t(i?tech:style)}</h4><div className="chips">{arr.map(x=><button key={x} className={tags.includes(x)?'active':''} onClick={()=>G(tags.includes(x)?tags.filter(y=>y!==x):[...tags,x])}>{t(x)}</button>)}</div></div>)}</>
+ const [picking,setPicking]=useState(false)
+ const [chosen,setChosen]=useState<number[]>([])
+ const [queue,setQueue]=useState<{id:number,j:number}[]>([])
+ const matches=results.filter(x=>x.type!==3)
+ const picked=matches.filter(x=>chosen.includes(x.id))
+ const selection=picked.length?picked:matches
+ const tour=queue.length&&queue.some(x=>x.id===id)?queue:items.filter(x=>x.type!==3).map(x=>({id:x.id,j:0}))
+ const current=tour.findIndex(x=>x.id===id)
+ function tryWork(x:{id:number,j:number}){
+  I(x.id);V(x.j);F(0)
+ }
+ function togglePicker(open:boolean){
+  if(open&&tab===3)T(0)
+  if(open&&tags.includes(media[2]))G(tags.filter(x=>x!==media[2]))
+  setPicking(open)
+  dialog.current?.scrollTo(0,0)
+ }
+ useEffect(()=>{if(panel!=='fit')setPicking(false)},[panel])
  const [wallScale,setWallScale]=useState(100)
  const dragOffset=useRef([0,0])
  const scaleTitle=t('Размер картины на фото|גודל הציור בתמונה|حجم اللوحة في الصورة|Artwork size in photo')
@@ -115,7 +135,7 @@ export default function Gallery(){
  <dialog ref={dialog} onCancel={()=>P('')} onClick={e=>{if(e.target===dialog.current)P('')}} className={['zoom','fit','artists','likes'].includes(panel)?'big':''}>
  <section className="inside"><div className="top"><h3>{t(headings[panel]||'')}</h3>{lang}<button aria-label={t('Закрыть|סגירה|إغلاق|Close')} onClick={()=>P('')}><X/></button></div>
  {panel==='menu'&&<div className="stack">{nav}<SiteChat t={t} wa="+972552988733"/><button onClick={()=>P('listing')}>{t(sell)}</button></div>}
- {panel==='filter'&&<><div className="row"><label>{t('Цена до, ₪|מחיר עד ₪|أقصى سعر ₪|Max price ₪')}<input type="number" min="0" value={max} onChange={e=>M(e.target.value)}/></label><label>{t('Ширина до, см|רוחב עד ס״מ|أقصى عرض سم|Max width cm')}<input type="number" min="0" value={wide} onChange={e=>W(e.target.value)}/></label></div>{[styles,media].map((arr,i)=><div key={i}><h4>{t(i?tech:style)}</h4><div className="chips">{arr.map(x=><button key={x} className={tags.includes(x)?'active':''} onClick={()=>G(tags.includes(x)?tags.filter(y=>y!==x):[...tags,x])}>{t(x)}</button>)}</div></div>)}<button className="primary" onClick={catalog}>{t(cat)} · {results.length}</button><button onClick={reset}>{t('Сбросить|איפוס|إعادة ضبط|Reset')}</button></>}
+ {panel==='filter'&&<>{filterFields()}<button className="primary" onClick={catalog}>{t(cat)} · {results.length}</button><button onClick={reset}>{t('Сбросить|איפוס|إعادة ضبط|Reset')}</button></>}
  {panel==='likes'&&grid(items.filter(x=>likes.includes(x.id)))}
  {panel==='artists'&&<><div className="chips">{artists.map(x=><button key={x} className={artist===x?'active':''} onClick={()=>A(x===artist?'':x)}>{x}</button>)}</div>{grid(items.filter(x=>!artist||x.artist===artist))}{artist&&<button className="primary" onClick={()=>P('order')}>{t(order)} · {artist}</button>}<small>{t(demo)}</small></>}
  {panel==='zoom'&&<button onClick={()=>P('detail')}><img style={{width:'100%'}} src={'/'+id+'.webp'} alt={t(work.title)}/></button>}
@@ -123,8 +143,39 @@ export default function Gallery(){
  {physical&&<ParcelDimensions parcel={sampleParcel(variant.width,variant.height,Boolean(f))} t={t}/>}
  <button className="primary" onClick={()=>{saveBasket([...basket.filter(x=>x.id!==id),{id,v,f}]);P('cart')}}><ShoppingBag size={18}/>{t('В корзину|הוספה לסל|أضف إلى السلة|Add to basket')}</button>
  {physical&&<button className="secondary" onClick={()=>P('fit')}><Frame size={18}/>{t(fit)}</button>}<button onClick={()=>P('offer')}>{t(offer)}</button><small>{t(demo)}</small></>}
- {panel==='fit'&&<><div className="row"><select aria-label={t(cat)} value={id} onChange={e=>{I(+e.target.value);V(0);F(0)}}>{items.filter(x=>x.type!==3).map(x=><option key={x.id} value={x.id}>{t(x.title)}</option>)}</select><input aria-label={t(fit)} type="file" accept="image/*" onChange={e=>{let a=e.target.files?.[0];if(a){Z(URL.createObjectURL(a));setWallScale(100);Y("");J([]);O([50,42])}}}/></div>
+ {panel==='fit'&&<>
+ <div className="wallNav">
+  <button className="secondary wallBrowse" onClick={()=>togglePicker(!picking)}><SlidersHorizontal size={17}/>{t(picking?'Назад к фото|חזרה לתמונה|العودة للصورة|Back to photo':'Выбрать из каталога|בחירה מהקטלוג|اختر من الكتالوج|Choose from catalog')}</button>
+  {!picking&&<div className="wallSteps" dir="ltr">
+   <button aria-label={t('Предыдущая картина|ציור קודם|اللوحة السابقة|Previous painting')} disabled={tour.length<2} onClick={()=>tryWork(tour[(current+tour.length-1)%tour.length])}>←</button>
+   <bdi>{current+1} / {tour.length}</bdi>
+   <button aria-label={t('Следующая картина|ציור הבא|اللوحة التالية|Next painting')} disabled={tour.length<2} onClick={()=>tryWork(tour[(current+1)%tour.length])}>→</button>
+  </div>}
+ </div>
+ {picking&&<div className="stack wallCatalog">
+  <span>{t('Отметьте картины или примерьте все найденные. Фото останется на месте.|בחרו ציורים או נסו את כל התוצאות. התמונה תישמר בתצוגה.|حدد لوحات أو جرّب كل النتائج. ستبقى الصورة في مكانها.|Pick paintings or try all matches. Your photo stays in place.')}</span>
+  <input aria-label={t(cat)} placeholder={t('Название или художник|שם הציור או האמן|العنوان أو الفنان|Title or artist')} value={q} onChange={e=>Q(e.target.value)}/>
+  <div className="chips">{types.slice(0,3).map((x,i)=><button key={x} className={tab===i?'active':''} onClick={()=>T(i)}>{t(x)}</button>)}</div>
+  {filterFields(true)}
+  <button onClick={()=>{reset();setChosen([])}}>{t('Сбросить фильтры и выбор|איפוס סינון ובחירה|مسح الفلاتر والاختيار|Reset filters and selection')}</button>
+  {!matches.length&&<p>{t('Нет совпадений. Измените фильтры.|אין תוצאות. שנו את המסננים.|لا نتائج. غيّر الفلاتر.|No matches. Adjust filters.')}</p>}
+  <div className="grid">{matches.map(x=>{
+   const a=x.variants[x.j],selected=chosen.includes(x.id)
+   return <button key={x.id} className="tile" aria-pressed={selected} onClick={()=>setChosen(selected?chosen.filter(n=>n!==x.id):[...chosen,x.id])}>
+    <img alt="" src={'/'+x.id+'.webp'}/><strong>{selected?'✓ ':''}{t(x.title)}</strong>
+    <span>{x.artist}</span><div><bdi>{a.width} × {a.height} {t(cm)}</bdi> · {cash(x.cost)}</div>
+   </button>
+  })}</div>
+  <div className="wallApply">
+   {chosen.length>0&&<button onClick={()=>setChosen([])}>{t('Снять выбор|ניקוי בחירה|إلغاء التحديد|Clear selection')} ({chosen.length})</button>}
+   <button className="primary" disabled={!selection.length} onClick={()=>{
+    setQueue(selection.map(({id,j})=>({id,j})));tryWork(selection[0]);togglePicker(false)
+   }}>{t(picked.length?'Примерить выбранные|נסו את הבחירה|جرّب المحددة|Try selected':'Примерить все найденные|נסו את כל התוצאות|جرّب كل النتائج|Try all matches')} · {selection.length}</button>
+  </div>
+ </div>}
+ <div className="row" style={picking?{display:'none'}:undefined}><select aria-label={t(cat)} value={id} onChange={e=>{setQueue([]);I(+e.target.value);V(0);F(0)}}>{items.filter(x=>x.type!==3).map(x=><option key={x.id} value={x.id}>{t(x.title)}</option>)}</select><input aria-label={t(fit)} type="file" accept="image/*" onChange={e=>{let a=e.target.files?.[0];if(a){Z(URL.createObjectURL(a));setWallScale(100);Y("");J([]);O([50,42])}}}/></div>
  <ReceiveWall t={t} onPhoto={(url:string)=>{Z(url);setWallScale(100);J([]);Y('');O([50,42])}}/>
+ {!picking&&<>
  <div className="wallSizer">
   <div className="between"><label htmlFor="wallScale">{scaleTitle}</label><output dir="ltr" htmlFor="wallScale">{wallScale}%</output></div>
   <div dir="ltr" className="wallControls">
@@ -135,10 +186,10 @@ export default function Gallery(){
   </div>
   <small>{t('Меняется только вид на фото. Размер и цена картины прежние.|רק התצוגה משתנה. מידות הציור ומחירו נשארים זהים.|يتغير العرض فقط. أبعاد اللوحة وسعرها ثابتان.|Preview only. Artwork dimensions and price stay the same.')}</small>
  </div>
- <div dir="ltr" className="stage" ref={stage} onPointerDown={e=>{if(points.length===1||points.length===0&&measure){setWallScale(100);J([...points,coords(e)])}else O(coords(e))}}>{wall&&<img className="wall" alt="" src={wall}/>}<img draggable={false} alt={t(work.title)} src={'/'+id+'.webp'} style={{...artStyle,width:width*(ratio||1/3)*wallScale/100+'%',aspectRatio:width+'/'+height,left:pos[0]+'%',top:pos[1]+'%'}} onPointerDown={e=>{if(!measure||points.length===2){e.stopPropagation();dragOffset.current=coords(e).map((n,i)=>n-pos[i]);e.currentTarget.setPointerCapture(e.pointerId)}}} onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))O(coords(e).map((n,i)=>Math.min(100,Math.max(0,n-dragOffset.current[i]))))}}/>{points.map(([x,y],j)=><i key={j} style={{left:x+'%',top:y+'%'}}/>)}</div>
+ <div dir="ltr" className="stage" ref={stage} onPointerDown={e=>{if(points.length===1||points.length===0&&measure){setWallScale(100);J([...points,coords(e)])}else O(coords(e))}}>{wall&&<img className="wall" alt="" src={wall} onLoad={e=>setWallAspect(e.currentTarget.naturalHeight/e.currentTarget.naturalWidth)}/>}<img draggable={false} alt={t(work.title)} src={'/'+id+'.webp'} style={{...artStyle,width:width*(ratio||1/3)*wallScale/100+'%',aspectRatio:width+'/'+height,left:pos[0]+'%',top:pos[1]+'%'}} onPointerDown={e=>{if(!measure||points.length===2){e.stopPropagation();dragOffset.current=coords(e).map((n,i)=>n-pos[i]);e.currentTarget.setPointerCapture(e.pointerId)}}} onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))O(coords(e).map((n,i)=>Math.min(100,Math.max(0,n-dragOffset.current[i]))))}}/>{points.map(([x,y],j)=><i key={j} style={{left:x+'%',top:y+'%'}}/>)}</div>
  <small>{t('Загрузите фото стены. Введите длину известного отрезка в см и отметьте две точки на фото. Перетаскивайте картину.|העלו תמונת קיר. הזינו אורך בס״מ וסמנו שתי נקודות בתמונה. גררו את הציור.|ارفع صورة الجدار وأدخل الطول بالسنتيمتر وحدد نقطتين ثم اسحب اللوحة.|Upload a wall photo. Enter a known length in cm and tap its two endpoints. Drag the artwork.')}</small>
  <div className="row"><input type="number" min="1" value={measure} placeholder={t(cm)} onChange={e=>{Y(e.target.value);setWallScale(100);J([])}}/><button onClick={()=>{setWallScale(100);J([]);Y('');O([50,42])}}>{t('Сбросить|איפוס|إعادة ضبط|Reset')}</button></div>
- {wallScale!==100||!ratio?<small>{t('Масштаб приблизительный|קנה מידה משוער|مقياس تقريبي|Approximate scale')}</small>:width*ratio>100||height*ratio*stage.current!.clientWidth>100*stage.current!.clientHeight?<strong>{t('Не помещается|גדול מדי|لا يتسع|Does not fit')}</strong>:<Check/>}{chooser}<button className="primary" onClick={()=>P('detail')}>{t(work.title)}</button></>}
+ {wallScale!==100||!ratio?<small>{t('Масштаб приблизительный|קנה מידה משוער|مقياس تقريبي|Approximate scale')}</small>:width*ratio>100||height*ratio>100*wallAspect?<strong>{t('Не помещается|גדול מדי|لا يتسع|Does not fit')}</strong>:<Check/>}{chooser}<button className="primary" onClick={()=>P('detail')}>{t(work.title)}</button></>}</>}
  {panel==='cart'&&<>
  {basket.map((x,i)=><div className="between" key={x.id}>
   <button className="line" onClick={()=>show(x.id,x.v,x.f)}><img src={'/'+x.id+'.webp'} alt=""/>{config(x.id,x.v,x.f)} {cash(price(items[x.id].variants[x.v].net+x.f*20000))}</button>

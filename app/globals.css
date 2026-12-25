@@ -24,3 +24,12 @@ dialog{width:540px;max-width:96vw;max-height:94dvh;border:0;padding:0;border-rad
 .wallControls button{min-width:40px;min-height:40px;padding:4px 9px;border:1px solid #b5a98f;border-radius:10px}
 .wallControls button:not(:last-child){font-size:22px}
 .wallControls input[type=range]{flex:1;width:0;min-width:0;accent-color:#775126;cursor:pointer;padding:0;margin:0;height:36px;border:none}
+
+.wallNav,.wallSteps,.wallApply{display:flex;align-items:center;gap:10px}
+.wallNav,.wallApply{flex-wrap:wrap;justify-content:space-between}
+.wallNav .wallBrowse,.wallApply .primary{flex:1;width:auto;min-width:190px}
+.wallSteps{margin:auto;font-variant-numeric:tabular-nums}
+.wallSteps button{width:42px;height:42px;font-size:22px;border:1px solid #b5a98f;border-radius:50%}
+.wallCatalog .tile{border:2px solid transparent;border-radius:10px;padding:6px}
+.wallCatalog .tile[aria-pressed=true]{border-color:#926537;background:#faf0dc}
+.wallApply{position:sticky;bottom:0;padding:8px;background:#fffefa;z-index:2;border-top:1px solid #dccfbe}
