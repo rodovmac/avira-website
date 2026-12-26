@@ -789,24 +789,7 @@ function PrivatePlayer({ id: base, versions = [], t, subtitles, l }) {
           onLoadedMetadata={(e) => length(e.currentTarget.duration)}
         />
         {line && (
-          <span
-            data-line
-            dir="auto"
-            style={{
-              position: 'absolute',
-              bottom: '24%',
-              left: '6%',
-              width: '88%',
-              textAlign: 'center',
-              background: '#101b1de6',
-              color: 'white',
-              fontSize: 'clamp(14px,2vw,19px)',
-              lineHeight: 1.3,
-              overflowWrap: 'anywhere',
-              padding: '4px',
-              pointerEvents: 'none',
-            }}
-          >
+          <span data-line dir="auto" className={css.subtitle}>
             {line}
           </span>
         )}

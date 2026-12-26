@@ -60,6 +60,7 @@ export async function renderClip(images, info, s, tracks = {}) {
     const full = s.template === 'full',
       room = s.template === 'room',
       plans = full ? [0] : seconds <= 7 ? [0, 1, 4] : [0, 1, 2, 3, 4]
+    const hasCaptions = Boolean(s.captions || s.subtitles)
     const inputs = [],
       filters = []
     for (const [idx, plan] of plans.entries()) {
@@ -123,7 +124,7 @@ export async function renderClip(images, info, s, tracks = {}) {
           const str = (plan === 4 ? v : screened(v))
             .replaceAll('&', '&amp;')
             .replaceAll('<', '&lt;')
-          return `<text x="50%" y="${i ? 91 : 83}%" text-anchor="middle" fill="#fff" font-family="sans-serif" font-size="${Math.min(h * 0.05, 30, (w * 1.32) / Math.max(1, v.length))}">${str}</text>`
+          return `<text x="50%" y="${hasCaptions ? (i ? 13 : 6) : i ? 91 : 83}%" text-anchor="middle" fill="#fff" font-family="sans-serif" font-size="${Math.min(h * 0.05, 30, (w * 1.32) / Math.max(1, v.length))}">${str}</text>`
         })
         .join('')
       await writeFile(
@@ -131,7 +132,9 @@ export async function renderClip(images, info, s, tracks = {}) {
         await sharp(
           svg(
             text
-              ? '<rect y="76%" width="100%" height="24%" fill="#163434"/>' +
+              ? (hasCaptions
+                  ? '<rect y="0" width="100%" height="16%" fill="#163434"/>'
+                  : '<rect y="76%" width="100%" height="24%" fill="#163434"/>') +
                   text
               : '',
           ),
@@ -232,15 +235,18 @@ export async function renderClip(images, info, s, tracks = {}) {
         }
       }
       const count = Math.ceil(lines.length / 2)
-      const font = Math.floor(Math.min(h * 0.048, (w * 0.95) / limit)),
-        height = font * 3
+      const font = Math.max(
+        1,
+        Math.floor(Math.min(h * 0.044, (w * 0.95) / limit)),
+      )
       for (let i = 0; i < count; i++) {
         const parts = lines.slice(i * 2, i * 2 + 2)
+        const height = Math.ceil(font * (parts.length * 1.2 + 0.45))
         const text = parts
           .map(
             (line, j) =>
               '<text x="50%" y="' +
-              font * (parts.length === 1 ? 1.8 : 1.2 + j * 1.2) +
+              font * (1.1 + j * 1.2) +
               '" text-anchor="middle" fill="white" font-family="sans-serif" font-size="' +
               font +
               '">' +
@@ -269,7 +275,7 @@ export async function renderClip(images, info, s, tracks = {}) {
           video +
             '[' +
             index +
-            ":v]overlay=0:H*0.17:enable='gte(t," +
+            ":v]overlay=0:H-h-H*0.025:enable='gte(t," +
             (i * seconds) / count +
             ')*lt(t,' +
             ((i + 1) * seconds) / count +

@@ -120,3 +120,26 @@
 .portal .player:fullscreen small {
   color: white;
 }
+
+.portal .subtitle {
+  position: absolute;
+  bottom: 2.5%;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 96%;
+  box-sizing: border-box;
+  padding: 0.18em 0.55em;
+  background: rgb(10 21 22 / 80%);
+  color: white;
+  font-size: clamp(14px, 1.75vw, 19px);
+  line-height: 1.22;
+  border-radius: 5px;
+  text-align: center;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+.portal .player:fullscreen .subtitle {
+  font-size: clamp(15px, 2.3vmin, 28px);
+}
