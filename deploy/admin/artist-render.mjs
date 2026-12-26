@@ -285,6 +285,52 @@ export async function renderClip(images, info, s, tracks = {}) {
         video = next
       }
     }
+    if (s.camera) {
+      const { input, format, corner, start, size } = s.camera
+      const index =
+        plans.length * 2 +
+        mix.length +
+        inputs.filter((v) => /^caption\d+\.png$/.test(v)).length
+      const side = Math.max(2, 2 * Math.round((Math.min(w, h) * size) / 200))
+      const left = corner.endsWith('l') ? 'W*0.03' : 'W-w-W*0.03'
+      const top = corner.startsWith('t') ? 'H*0.035' : 'H-h-H*0.16'
+      inputs.push(
+        '-protocol_whitelist',
+        'file',
+        '-f',
+        format,
+        '-threads',
+        '1',
+        '-i',
+        input,
+      )
+      filters.push(
+        '[' +
+          index +
+          ':v:0]setpts=PTS-STARTPTS,scale=' +
+          side +
+          ':' +
+          side +
+          ':force_original_aspect_ratio=increase,crop=' +
+          side +
+          ':' +
+          side +
+          ',setsar=1,drawbox=0:0:iw:ih:white:2,setpts=PTS+' +
+          start +
+          '/TB[face]',
+      )
+      filters.push(
+        video +
+          '[face]overlay=x=' +
+          left +
+          ':y=' +
+          top +
+          ":eof_action=pass:repeatlast=0:enable='gte(t," +
+          start +
+          ")'[presented]",
+      )
+      video = '[presented]'
+    }
     await ff([
       ...inputs,
       '-filter_complex_threads',

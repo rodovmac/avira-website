@@ -1,6 +1,7 @@
 'use client'
 import { useMemo, useEffect, useState, useRef } from 'react'
 import { ArtworkPhoto } from './wall'
+import { ArtistCamera } from './artist-camera'
 import { SoundPanel } from './studio-audio'
 import { mixSamples } from '../lib/audio-mix.mjs'
 import { whatsappNumber } from '../lib/whatsapp-number.mjs'
@@ -210,7 +211,7 @@ function compact(samples) {
   }
   return data
 }
-function Editor({ work, t, l, act, busy, back }) {
+function Editor({ work, t, l, act, busy, back, named }) {
   const [lang, selectLang] = useState(Object.keys(languages)[l] || 'he')
   const [subMode, mode] = useState(false)
   const [source, from] = useState(Object.keys(languages)[l] || 'he')
@@ -221,28 +222,26 @@ function Editor({ work, t, l, act, busy, back }) {
   const [texts, write] = useState({})
   const [captions, caption] = useState({})
   const files = useMemo(
-    () => ({ ...tracks[lang], music: tracks.music }),
+    () => ({ ...tracks[lang], music: tracks.music, camera: tracks.camera }),
     [tracks, lang],
   )
   function change(fn) {
     saveTracks((old) => {
-      const { music, ...local } = fn({ ...old[lang], music: old.music })
-      return { ...old, music, [lang]: local }
+      const { music, camera, ...local } = fn({
+        ...old[lang],
+        music: old.music,
+        camera: old.camera,
+      })
+      return { ...old, music, camera, [lang]: local }
     })
   }
   const voices = (subMode ? ['he'] : Object.keys(tracks)).filter(
-    (k) => k !== 'music' && voiced(tracks[k]),
+    (k) => k !== 'music' && k !== 'camera' && voiced(tracks[k]),
   )
   const versions = voices.length ? voices : [lang]
   const stale =
     tracks.he?.narration?.generated &&
     tracks.he.narration.generated !== subs?.he
-  const invalid = subMode
-    ? !original.trim() ||
-      stale ||
-      original.length > 1200 ||
-      (subs && Object.values(subs).some((v) => !v.trim()))
-    : versions.some((k) => captions[k] && (texts[k]?.length || 0) > 1200)
   const [recording, record] = useState(false),
     [loading, prepare] = useState(false)
   const [x, update] = useState({
@@ -252,6 +251,14 @@ function Editor({ work, t, l, act, busy, back }) {
     captions: null,
   })
   const set = (patch) => update((old) => ({ ...old, ...patch }))
+  const invalid =
+    (tracks.camera && tracks.camera.start >= x.seconds) ||
+    (subMode
+      ? !original.trim() ||
+        stale ||
+        original.length > 1200 ||
+        (subs && Object.values(subs).some((v) => !v.trim()))
+      : versions.some((k) => captions[k] && (texts[k]?.length || 0) > 1200))
   const blocked = busy || loading || recording
   async function processScript(op, input = original, language = source) {
     const voice = op === 'speak'
@@ -385,9 +392,45 @@ function Editor({ work, t, l, act, busy, back }) {
       if (v != null) form.set(k, String(v))
     for (const k of versions) {
       if (!subtitles && captions[k]) form.set('captions_' + k, texts[k] || '')
-      if (voices.length || tracks.music) {
-        const pcm = mixSamples({ ...tracks[k], music: tracks.music }, x.seconds)
+      if (voices.length || tracks.music || tracks.camera) {
+        const pcm = mixSamples(
+          { ...tracks[k], music: tracks.music, camera: tracks.camera },
+          x.seconds,
+        )
         form.set('mix_' + k, new Blob([compact(pcm)]), 'audio.ulaw')
+      }
+    }
+    if (tracks.camera) {
+      prepare(true)
+      try {
+        const { video, start, corner, size } = tracks.camera
+        const step = 3 * 1024 * 1024
+        let token = ''
+        for (let offset = 0; offset < video.size; offset += step) {
+          const part = new FormData()
+          for (const [key, value] of Object.entries({
+            op: 'cameraPart',
+            id: work.id,
+            token,
+            size: video.size,
+            offset,
+          }))
+            part.set(key, String(value))
+          part.set('part', video.slice(offset, offset + step), 'camera.bin')
+          const r = await request(part)
+          if (r.handle) form.set('camera', r.handle)
+          else if (r.token) token = r.token
+          else throw Error()
+        }
+        if (!form.has('camera')) throw Error()
+        form.set('cameraStart', String(start))
+        form.set('cameraCorner', corner)
+        form.set('cameraSize', String(size))
+      } catch {
+        alert(t(errorText))
+        return
+      } finally {
+        prepare(false)
       }
     }
     act('render', form)
@@ -553,6 +596,14 @@ function Editor({ work, t, l, act, busy, back }) {
               </p>
             </details>
           ))}
+      {named && (
+        <ArtistCamera
+          {...{ files, change, t, record, prepare }}
+          disabled={blocked}
+          seconds={Number(x.seconds)}
+          photo={media(work.id)}
+        />
+      )}
       <SoundPanel
         key={subMode ? 'subtitle' : lang}
         noVoice={!voices.length}
@@ -639,7 +690,7 @@ function Editor({ work, t, l, act, busy, back }) {
         </p>
       )}
       {!subMode && notice && <p role="status">{notice}</p>}
-      {!voices.length && !tracks.music && (
+      {!voices.length && !tracks.music && !tracks.camera && (
         <small>
           {t(
             'Без записи или загруженного звука ролик будет беззвучным.|ללא הקלטה או קובץ שמע הסרטון יהיה שקט.|بدون تسجيل أو صوت سيكون الفيديو صامتًا.|Without recorded or uploaded audio the clip will be silent.',
@@ -650,9 +701,18 @@ function Editor({ work, t, l, act, busy, back }) {
         {t('В ролике|בסרטון|في الفيديو|In video')} ·{' '}
         {voices.length
           ? voices.map((k) => languages[k]).join(' · ')
-          : t('Без речи|ללא קריינות|بدون تعليق|No narration')}
+          : tracks.camera
+            ? t('Голос с камеры|קול המצלמה|صوت الكاميرا|Camera voice')
+            : t('Без речи|ללא קריינות|بدون تعليق|No narration')}
       </p>
-      {invalid && !subMode && (
+      {tracks.camera?.start >= x.seconds && (
+        <p role="alert">
+          {t(
+            'Перенесите начало записи с камеры внутрь ролика.|הקדימו את תחילת הצילום|قدّم وقت بدء الكاميرا|Move the camera start inside the clip.',
+          )}
+        </p>
+      )}
+      {invalid && !subMode && !(tracks.camera?.start >= x.seconds) && (
         <p role="alert">
           {t(
             'Сократите субтитры до 1200 знаков|קצרו כתוביות ל־1200 תווים|اختصر الترجمة إلى 1200 حرف|Shorten captions to 1200 characters',
@@ -707,7 +767,13 @@ function ReadyVideo({ w, t, busy, send }) {
         className="primary"
         disabled={busy}
         aria-expanded={open}
-        onClick={() => {if(open){preview('');duration(0)} toggle(!open)}}
+        onClick={() => {
+          if (open) {
+            preview('')
+            duration(0)
+          }
+          toggle(!open)
+        }}
       >
         {t(uploadVideo)} · 1:30
       </button>
@@ -1200,8 +1266,10 @@ export function ArtistPortal({ t, l, legacy, directUpload }) {
       className={css.portal}
       ref={top}
       onPlayCapture={(e) => {
+        if (e.target.dataset.camera) return
         for (const player of e.currentTarget.querySelectorAll('video,audio'))
-          if (player !== e.target && !player.paused) player.pause()
+          if (player !== e.target && !player.dataset.camera && !player.paused)
+            player.pause()
       }}
     >
       {busy && (
@@ -1256,7 +1324,12 @@ export function ArtistPortal({ t, l, legacy, directUpload }) {
               <small>{t(captions[a.status])}</small>
             </div>
             {work ? (
-              <Editor key={screen} {...{ work, t, l, act, busy }} back={home} />
+              <Editor
+                named={a.mode === 'named'}
+                key={screen}
+                {...{ work, t, l, act, busy }}
+                back={home}
+              />
             ) : screen === 'add' ? (
               <>
                 <button

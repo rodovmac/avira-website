@@ -1,7 +1,9 @@
+import {execFileSync} from 'node:child_process'
+import ffmpeg from 'ffmpeg-static'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {randomBytes} from 'node:crypto'
-import {mkdtemp,rm} from 'node:fs/promises'
+import {mkdtemp,rm,writeFile} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import sharp from 'sharp'
@@ -136,4 +138,29 @@ test('Artist signup, review, private video with audio and owner isolation',async
  assert.equal((await (await call(null,'b')).json()).clips.length,0)
  assert.equal((await call({op:'remove',id:state.clips[0].id})).status,200)
  assert.equal(store.db.prepare('select count(*) n from clip_subtitles').get().n,0)
+ const camera=new Blob([execFileSync(ffmpeg,['-loglevel','error','-f','lavfi','-i','color=red:s=160x120:r=20:d=1.5','-c:v','libvpx','-f','webm','pipe:1'],{windowsHide:true})])
+ const part={op:'cameraPart',id:work.id,offset:0,size:camera.size,part:camera}
+ assert.equal((await call(part)).status,403)
+ store.updateArtist(artist.id,{version:store.artist(artist.id).version,mode:'named'},'test')
+ assert.equal((await call(part,'b')).status,403)
+ const {handle}=await (await call(part)).json()
+ assert.ok(handle)
+ const params={...render,format:'artwork',template:'full',camera:handle,cameraCorner:'tl',cameraSize:40,cameraStart:1}
+ assert.equal((await call({...params,cameraStart:6})).status,400)
+ assert.equal((await call(params)).status,200)
+ for(let i=0;i<100;i++){
+   await new Promise(done=>setTimeout(done,200))
+   state=await (await call()).json()
+   if(state.job?.status!=='rendering')break
+ }
+ assert.equal(state.clips.length,1)
+ const result=Buffer.from(await (await call(null,'a',state.clips[0].id)).arrayBuffer())
+ assert.ok(result.includes('mp4a'))
+ await writeFile(join(root,'result.mp4'),result)
+ for(const [at,red] of [[0.4,false],[1.75,true],[3.8,false]]){
+  const pixel=execFileSync(ffmpeg,['-loglevel','error','-i',join(root,'result.mp4'),'-ss',String(at),'-frames:v','1','-vf','crop=10:10:100:100,scale=1:1','-pix_fmt','rgb24','-f','rawvideo','pipe:1'],{windowsHide:true})
+  assert.equal(pixel.length,3)
+  assert.equal(pixel[0]>180,red,'overlay at '+at+' pixel '+pixel.toString('hex'))
+ }
+ assert.equal((await call(params)).status,403)
 })

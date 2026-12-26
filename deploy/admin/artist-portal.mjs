@@ -50,6 +50,15 @@ export function createPortal({ store, state, stream, body, json }) {
   let processing = false
   let rendering = false,
     uploading = false
+  const cameras = new Map()
+  function releaseCamera(id) {
+    const c = cameras.get(id)
+    if (c) {
+      cameras.delete(id)
+      clearTimeout(c.timer)
+      void c.dispose().catch(() => {})
+    }
+  }
   const receive = createUploads()
   const uploaded = db.prepare(
     'SELECT v.id,v.status,v.reason,u.work FROM uploaded_videos u JOIN media v ON v.id=u.video WHERE v.artist_id=? ORDER BY v.created DESC',
@@ -175,6 +184,7 @@ export function createPortal({ store, state, stream, body, json }) {
         await rm(path(f.key), { force: true }).catch(() => {})
       jobs.set(a.id, { work: work.id, status: 'error' })
     } finally {
+      if (options.camera) await options.camera.dispose().catch(() => {})
       rendering = false
     }
   }
@@ -323,6 +333,28 @@ export function createPortal({ store, state, stream, body, json }) {
       } finally {
         uploading = false
       }
+    } else if (op === 'cameraPart') {
+      check(a.mode === 'named', 403)
+      const work = store.media(id)
+      check(work.artist_id === a.id && work.kind === 'artwork_photo', 404)
+      check(Number(field('size')) <= 16 * 1024 * 1024, 413)
+      check(!uploading && cameras.size < 12, 429)
+      uploading = true
+      try {
+        const s = await receive(a.id, 'camera:' + id, form)
+        if (s.token) return json(res, 200, s)
+        releaseCamera(a.id)
+        const handle = randomUUID()
+        cameras.set(a.id, {
+          ...s,
+          work: id,
+          handle,
+          timer: setTimeout(() => releaseCamera(a.id), 300000).unref(),
+        })
+        return json(res, 200, { handle })
+      } finally {
+        uploading = false
+      }
     } else if (op === 'readyVideo') {
       check(!uploading && !rendering && !processing, 429)
       const work = store.media(id)
@@ -404,10 +436,35 @@ export function createPortal({ store, state, stream, body, json }) {
         )
         check(Object.values(subtitles).every(Boolean))
       }
+      let camera
+      if (field('camera')) {
+        const c = cameras.get(a.id)
+        check(
+          a.mode === 'named' &&
+            c &&
+            c.handle === field('camera') &&
+            c.work === work.id,
+          403,
+        )
+        const start = Number(field('cameraStart')),
+          size = Number(field('cameraSize')),
+          corner = field('cameraCorner')
+        check(
+          start >= 0 &&
+            start < seconds &&
+            Number.isInteger(size) &&
+            size >= 20 &&
+            size <= 50 &&
+            ['tl', 'tr', 'bl', 'br'].includes(corner),
+        )
+        clearTimeout(c.timer)
+        cameras.delete(a.id)
+        camera = { ...c, start, size, corner }
+      }
       void generate(
         a,
         work,
-        { seconds, format, template, voiceVolume: 1, subtitles },
+        { seconds, format, template, voiceVolume: 1, subtitles, camera },
         versions,
       )
     } else if (op === 'remove') {
