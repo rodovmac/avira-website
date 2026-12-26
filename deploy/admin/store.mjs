@@ -15,6 +15,7 @@ export function createStore(path) {
   CREATE TABLE IF NOT EXISTS artist_accounts(owner TEXT PRIMARY KEY, artist_id TEXT UNIQUE NOT NULL REFERENCES artists(id), accepted INTEGER NOT NULL);
   CREATE TABLE IF NOT EXISTS artist_clips(id TEXT PRIMARY KEY, artist_id TEXT NOT NULL REFERENCES artists(id), work TEXT NOT NULL REFERENCES media(id), file_key TEXT UNIQUE, created INTEGER NOT NULL);
   CREATE TABLE IF NOT EXISTS media(id TEXT PRIMARY KEY,artist_id TEXT NOT NULL REFERENCES artists(id),kind TEXT NOT NULL,title TEXT NOT NULL,artwork_code TEXT NOT NULL,description TEXT NOT NULL,mime TEXT NOT NULL,file_key TEXT NOT NULL,status TEXT NOT NULL,reason TEXT NOT NULL,version INTEGER NOT NULL,created INTEGER NOT NULL,reviewed INTEGER,reviewer TEXT);
+  CREATE TABLE IF NOT EXISTS uploaded_videos(video TEXT PRIMARY KEY REFERENCES media(id),work TEXT NOT NULL REFERENCES media(id));
   CREATE TABLE IF NOT EXISTS audit(id TEXT PRIMARY KEY,actor TEXT NOT NULL,action TEXT NOT NULL,entity TEXT NOT NULL,detail TEXT NOT NULL,created INTEGER NOT NULL);
   CREATE TABLE IF NOT EXISTS sessions(token_hash TEXT PRIMARY KEY,email TEXT NOT NULL,subject TEXT NOT NULL,expires INTEGER NOT NULL,csrf TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS login_attempts(browser_hash TEXT PRIMARY KEY,state TEXT NOT NULL,nonce TEXT NOT NULL,verifier TEXT NOT NULL,expires INTEGER NOT NULL);
@@ -47,7 +48,12 @@ export function createStore(path) {
     const title=clean(input.title,160),description=clean(input.description??'',3000),artworkCode=clean(input.artwork_code??'',30)
     if(!title||!kinds.includes(input.kind)||!['image/jpeg','image/png','image/webp','video/mp4'].includes(input.mime)||!/^[a-f0-9-]{36}\.(jpg|mp4)$/.test(input.file_key))throw new Problem(400,'Некорректный материал')
     if((input.kind==='artwork_video')!==input.mime.startsWith('video/'))throw new Problem(400,'Тип материала не соответствует файлу')
-    return tx(()=>{const a=artist(input.artist_id);if(a.mode==='anonymous'&&input.kind==='portrait')throw new Problem(400,'Личное фото недоступно в анонимном режиме');const id=randomUUID();db.prepare('INSERT INTO media VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)').run(id,a.id,input.kind,title,artworkCode,description,input.mime,input.file_key,'pending','',1,Date.now(),null,null);audit(actor,'media.submitted',id);return media(id)})
+    return tx(()=>{const a=artist(input.artist_id);if(a.mode==='anonymous'&&input.kind==='portrait')throw new Problem(400,'Личное фото недоступно в анонимном режиме');const id=randomUUID();db.prepare('INSERT INTO media VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)').run(id,a.id,input.kind,title,artworkCode,description,input.mime,input.file_key,'pending','',1,Date.now(),null,null);if(input.videoWork){
+      const w=media(input.videoWork)
+      if(input.kind!=='artwork_video'||w.artist_id!==a.id||w.kind!=='artwork_photo')throw new Problem(400,'Invalid work')
+      db.prepare('INSERT INTO uploaded_videos VALUES(?,?)').run(id,w.id)
+    }
+    audit(actor,'media.submitted',id);return media(id)})
   }
   function review(id,input,actor){return tx(()=>{
     const old=media(id);checkVersion(old,input.version);const a=artist(old.artist_id),status=input.status,reason=clean(input.reason??'',1000)
@@ -75,6 +81,6 @@ export function createStore(path) {
   })}
   function history(id){media(id);return db.prepare('SELECT version,snapshot,changed_by,changed_at FROM media_revisions WHERE media_id=? ORDER BY version DESC LIMIT 50').all(id).map(row=>{const previous=JSON.parse(row.snapshot);return {version:row.version,title:previous.title,description:previous.description,artwork_code:previous.artwork_code,status:previous.status,changed_by:row.changed_by,changed_at:row.changed_at}})}
   function bootstrap(){return {artists:db.prepare('SELECT * FROM artists ORDER BY created DESC LIMIT 500').all(),media:db.prepare('SELECT m.*,a.name AS artist_name,a.pseudonym,a.mode FROM media m JOIN artists a ON a.id=m.artist_id ORDER BY m.created DESC LIMIT 500').all(),audit:db.prepare('SELECT * FROM audit ORDER BY created DESC LIMIT 100').all()}}
-  function publicMedia(id){const row=db.prepare("SELECT m.id,m.artist_id,m.kind,m.title,m.description,m.artwork_code,m.file_key,m.mime,a.mode,a.name,a.pseudonym FROM media m JOIN artists a ON a.id=m.artist_id WHERE m.id=? AND m.status='approved' AND a.status='active'").get(id);if(!row)return null;const {file_key,mime,name,pseudonym,...safe}=row;return {...safe,artist_name:row.mode==='anonymous'?pseudonym:name}}
+  function publicMedia(id){if(db.prepare("SELECT 1 FROM uploaded_videos WHERE video=?").get(id))return null;const row=db.prepare("SELECT m.id,m.artist_id,m.kind,m.title,m.description,m.artwork_code,m.file_key,m.mime,a.mode,a.name,a.pseudonym FROM media m JOIN artists a ON a.id=m.artist_id WHERE m.id=? AND m.status='approved' AND a.status='active'").get(id);if(!row)return null;const {file_key,mime,name,pseudonym,...safe}=row;return {...safe,artist_name:row.mode==='anonymous'?pseudonym:name}}
   return {db,artist,media,addArtist,updateArtist,addMedia,review,editMedia,history,bootstrap,publicMedia,close:()=>db.close()}
 }

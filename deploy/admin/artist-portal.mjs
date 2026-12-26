@@ -1,3 +1,4 @@
+import { createUploads, normalizeVideo } from './ready-video.mjs'
 import { createConnection } from 'node:net'
 import { translate } from './translate.mjs'
 import { randomUUID } from 'node:crypto'
@@ -42,11 +43,45 @@ export function createPortal({ store, state, stream, body, json }) {
   db.exec(
     'CREATE TABLE IF NOT EXISTS clip_subtitles(clip TEXT PRIMARY KEY REFERENCES artist_clips(id) ON DELETE CASCADE, subtitles TEXT NOT NULL)',
   )
-  db.exec('CREATE TABLE IF NOT EXISTS catalog_videos(work TEXT PRIMARY KEY REFERENCES media(id) ON DELETE CASCADE, clip TEXT UNIQUE NOT NULL REFERENCES artist_clips(id) ON DELETE CASCADE, version INTEGER NOT NULL, approved INTEGER NOT NULL)')
+  db.exec(
+    'CREATE TABLE IF NOT EXISTS catalog_videos(work TEXT PRIMARY KEY REFERENCES media(id) ON DELETE CASCADE, clip TEXT UNIQUE NOT NULL REFERENCES artist_clips(id) ON DELETE CASCADE, version INTEGER NOT NULL, approved INTEGER NOT NULL)',
+  )
   const usage = new Map()
   let processing = false
   let rendering = false,
     uploading = false
+  const receive = createUploads()
+  const uploaded = db.prepare(
+    'SELECT v.id,v.status,v.reason,u.work FROM uploaded_videos u JOIN media v ON v.id=u.video WHERE v.artist_id=? ORDER BY v.created DESC',
+  )
+  async function finishUpload(a, w, actor, s) {
+    rendering = true
+    jobs.set(a.id, { work: w.id, status: 'rendering', upload: true })
+    const key = randomUUID() + '.mp4'
+    try {
+      await normalizeVideo(s.input, path(key), s.format)
+      check(store.artist(a.id).status !== 'suspended')
+      store.addMedia(
+        {
+          artist_id: a.id,
+          kind: 'artwork_video',
+          title: w.title,
+          artwork_code: w.artwork_code,
+          mime: 'video/mp4',
+          file_key: key,
+          videoWork: w.id,
+        },
+        actor,
+      )
+      jobs.delete(a.id)
+    } catch {
+      jobs.set(a.id, { work: w.id, status: 'error', upload: true })
+      await rm(path(key), { force: true }).catch(() => {})
+    } finally {
+      rendering = false
+      await s.dispose().catch(() => {})
+    }
+  }
   function list(a) {
     if (!a) return { artist: null }
     const { id, name, mode, pseudonym, status, created } = a
@@ -81,6 +116,7 @@ export function createPortal({ store, state, stream, body, json }) {
         created,
       },
       works,
+      uploads: uploaded.all(id),
       clips,
       job: jobs.get(id) || null,
     }
@@ -164,7 +200,7 @@ export function createPortal({ store, state, stream, body, json }) {
       check(a, 404)
       const row = db
         .prepare(
-          "SELECT file_key,mime FROM media WHERE artist_id=? AND id=? AND kind='artwork_photo' UNION ALL SELECT file_key,'video/mp4' AS mime FROM artist_clips WHERE artist_id=? AND id=? UNION ALL SELECT v.file_key,'video/mp4' FROM clip_versions v JOIN artist_clips c ON c.id=v.clip WHERE c.artist_id=? AND v.id=?",
+          "SELECT file_key,mime FROM media WHERE artist_id=? AND id=? AND (kind='artwork_photo' OR id IN (SELECT video FROM uploaded_videos)) UNION ALL SELECT file_key,'video/mp4' AS mime FROM artist_clips WHERE artist_id=? AND id=? UNION ALL SELECT v.file_key,'video/mp4' FROM clip_versions v JOIN artist_clips c ON c.id=v.clip WHERE c.artist_id=? AND v.id=?",
         )
         .get(a.id, id, a.id, id, a.id, id)
       check(row, 404)
@@ -287,6 +323,38 @@ export function createPortal({ store, state, stream, body, json }) {
       } finally {
         uploading = false
       }
+    } else if (op === 'readyVideo') {
+      check(!uploading && !rendering && !processing, 429)
+      const work = store.media(id)
+      check(work.artist_id === a.id && work.kind === 'artwork_photo', 404)
+      check(field('rights') === 'yes')
+      check(
+        uploaded
+          .all(a.id)
+          .filter((v) => ['pending', 'approved'].includes(v.status)).length < 5,
+        409,
+      )
+      uploading = true
+      try {
+        const s = await receive(a.id, id, form)
+        if (s.token) return json(res, 200, s)
+        void finishUpload(a, work, actor, s)
+      } finally {
+        uploading = false
+      }
+    } else if (op === 'withdrawVideo') {
+      const video = uploaded.all(a.id).find((v) => v.id === id)
+      check(video && ['pending', 'approved'].includes(video.status), 404)
+      const m = store.media(id)
+      store.review(
+        id,
+        {
+          version: m.version,
+          status: 'unpublished',
+          reason: 'Снято художником',
+        },
+        actor,
+      )
     } else if (op === 'render') {
       check(!rendering && !processing, 429)
       const work = store.media(id)

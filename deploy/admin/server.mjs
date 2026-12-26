@@ -64,6 +64,10 @@ else{if(!['image/jpeg','image/png','image/webp'].includes(file.type))throw new P
 const row=store.addMedia({artist_id:artist.id,kind,title:String(form.get('title')??''),artwork_code:String(form.get('artwork_code')??''),description:String(form.get('description')??''),mime:video?'video/mp4':'image/jpeg',file_key:key},user.email);output=null;return row
 }finally{processing=false;if(temporary)await rm(temporary,{force:true});if(output)await rm(output,{force:true})}}
 async function stream(req,res,row){const path=join(state,'media',row.file_key),info=await stat(path);let start=0,end=info.size-1,status=200;const range=req.headers.range;if(range){const match=/^bytes=(\d+)-(\d*)$/.exec(range);if(!match||Number(match[1])>=info.size){res.writeHead(416,{...headers,'Content-Range':`bytes */${info.size}`});res.end();return}start=Number(match[1]);end=match[2]?Math.min(Number(match[2]),end):end;if(end<start)throw new Problem(416,'Некорректный диапазон');status=206}res.writeHead(status,{...headers,'Content-Type':row.mime,'Content-Length':end-start+1,'Accept-Ranges':'bytes',...(status===206?{'Content-Range':`bytes ${start}-${end}/${info.size}`}:{})});createReadStream(path,{start,end}).pipe(res)}
+const approvedUpload=store.db.prepare(`SELECT v.file_key,v.mime FROM uploaded_videos u JOIN media v ON v.id=u.video
+JOIN media w ON w.id=u.work AND w.artist_id=v.artist_id JOIN artists a ON a.id=w.artist_id
+WHERE w.id=? AND w.status='approved' AND v.status='approved' AND a.status='active' AND v.kind='artwork_video' AND w.kind='artwork_photo'
+ORDER BY v.reviewed DESC,v.rowid DESC LIMIT 1`)
 const portal=createPortal({store,state,stream,body,json})
 export const server=createServer(async(req,res)=>{try{const url=new URL(req.url,origin),path=url.pathname
 if(path==='/internal/artist-contact'&&req.method==='GET'){
@@ -78,7 +82,7 @@ if(path==='/internal/catalog'&&req.method==='GET'){
   if(!key||key.length<32||req.headers.authorization!=='Bearer '+key)throw new Problem(403,'Forbidden')
   const watch=url.searchParams.get('watch')
   if(watch){
-    const file=store.db.prepare(`SELECT c.file_key,'video/mp4' mime FROM catalog_videos v
+    const file=approvedUpload.get(watch)||store.db.prepare(`SELECT c.file_key,'video/mp4' mime FROM catalog_videos v
       JOIN media m ON m.id=v.work AND v.version=m.version JOIN artists a ON a.id=m.artist_id
       JOIN artist_clips c ON c.id=v.clip AND c.work=m.id AND c.artist_id=a.id
       WHERE m.id=? AND m.status='approved' AND a.status='active' AND m.kind='artwork_photo'`).get(watch)
@@ -95,6 +99,7 @@ if(path==='/internal/catalog'&&req.method==='GET'){
     JOIN artist_clips c ON c.id=v.clip AND c.work=m.id AND c.artist_id=m.artist_id
     LEFT JOIN clip_subtitles s ON s.clip=c.id WHERE v.work=?`)
   for(const work of works){
+    if(approvedUpload.get(work.id)){work.video=true;continue}
     const row=video.get(work.id)
     if(row){work.video=true;work.subtitles=JSON.parse(row.subtitles||'null')}
   }

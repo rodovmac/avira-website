@@ -100,6 +100,35 @@ test('Artist signup, review, private video with audio and owner isolation',async
  const stream=await watch()
  assert.equal(stream.status,206)
  assert.equal((await stream.arrayBuffer()).byteLength,16)
+ const raw=new Blob([await (await call(null,'a',state.clips[0].id)).arrayBuffer()])
+ const load={op:'readyVideo',id:work.id,offset:0,size:raw.size,part:raw.slice(0,1000),rights:'yes'}
+ assert.equal((await call(load,'b')).status,404)
+ assert.equal((await call({...load,rights:'no'})).status,400)
+ assert.equal((await call({...load,size:105000000})).status,400)
+ const {token}=await (await call(load)).json()
+ assert.ok(token)
+ const end={...load,offset:1000,token,part:raw.slice(1000)}
+ assert.equal((await call({...end,token:'x'})).status,409)
+ assert.equal((await call(end)).status,200)
+ let uploaded
+ for(let i=0;i<80;i++){
+  await new Promise(done=>setTimeout(done,150))
+  uploaded=await (await call()).json()
+  if(uploaded.job?.status!=='rendering')break
+ }
+ assert.equal(uploaded.uploads[0]?.status,'pending')
+ const vid=uploaded.uploads[0].id
+ assert.equal((await call(null,'b',vid)).status,404)
+ assert.equal((await call(null,'a',vid)).status,200)
+ assert.deepEqual((await catalog())[0].subtitles,sub)
+ store.review(vid,{version:1,status:'approved',rightsChecked:true,contentChecked:true,anonymityChecked:true},'test')
+ assert.equal((await catalog())[0].subtitles,undefined)
+ assert.equal((await catalog())[0].video,true)
+ assert.equal((await watch()).status,206)
+ assert.equal((await fetch(base+'/avira-media/'+vid)).status,404)
+ assert.equal((await call({op:'withdrawVideo',id:vid},'b')).status,404)
+ assert.equal((await call({op:'withdrawVideo',id:vid})).status,200)
+ assert.deepEqual((await catalog())[0].subtitles,sub)
  store.review(work.id,{version:4,status:'unpublished',reason:'test'},'test')
  assert.equal((await watch()).status,404)
  assert.deepEqual(await catalog(),[])

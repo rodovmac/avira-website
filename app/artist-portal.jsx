@@ -686,6 +686,121 @@ function Editor({ work, t, l, act, busy, back }) {
     </section>
   )
 }
+const uploadVideo =
+  'Загрузить готовый ролик|העלאת סרטון מוכן|رفع فيديو جاهز|Upload a finished video'
+const invalidVideo =
+  'Выберите видео MP4, MOV или WebM до 1:30 и 100 МБ.|בחרו סרטון MP4, MOV או WebM עד 1:30 ו-100 MB.|اختر فيديو MP4 أو MOV أو WebM حتى 1:30 و100 ميغابايت.|Choose MP4, MOV or WebM up to 1:30 and 100 MB.'
+function ReadyVideo({ w, t, busy, send }) {
+  const [open, toggle] = useState(false),
+    [url, preview] = useState(''),
+    [seconds, duration] = useState(0),
+    [progress, setProgress] = useState(null)
+  useEffect(
+    () => () => {
+      if (url) URL.revokeObjectURL(url)
+    },
+    [url],
+  )
+  return (
+    <>
+      <button
+        className="primary"
+        disabled={busy}
+        aria-expanded={open}
+        onClick={() => {if(open){preview('');duration(0)} toggle(!open)}}
+      >
+        {t(uploadVideo)} · 1:30
+      </button>
+      {open && (
+        <form
+          className={css.portal}
+          onSubmit={async (e) => {
+            e.preventDefault()
+            if (busy || !(seconds > 0 && seconds <= 90)) return
+            setProgress(0)
+            const ok = await send(
+              w.id,
+              new FormData(e.currentTarget).get('video'),
+              setProgress,
+            )
+            setProgress(null)
+            if (ok) {
+              preview('')
+              duration(0)
+              toggle(false)
+            }
+          }}
+        >
+          <label>
+            {t(invalidVideo)}
+            <input
+              type="file"
+              accept="video/mp4,video/quicktime,video/webm,.mov,.mp4,.webm"
+              name="video"
+              required
+              disabled={busy}
+              onChange={(e) => {
+                const file = e.target.files?.[0]
+                duration(0)
+                if (!file) {
+                  preview('')
+                  return
+                }
+                if (!file.size || file.size > 100 * 1024 * 1024) {
+                  preview('')
+                  duration(-1)
+                  return
+                }
+                preview(URL.createObjectURL(file))
+              }}
+            />
+          </label>
+          {url && (
+            <video
+              key={url}
+              src={url}
+              style={{ width: '100%', maxHeight: 320 }}
+              preload="metadata"
+              controls
+              controlsList="nodownload noremoteplayback"
+              playsInline
+              onLoadedMetadata={(e) => duration(e.currentTarget.duration)}
+              onError={() => duration(-1)}
+            />
+          )}
+          {seconds > 0 && Number.isFinite(seconds) && (
+            <small>
+              {Math.floor(seconds / 60)}:
+              {String(Math.floor(seconds % 60)).padStart(2, '0')} / 1:30
+            </small>
+          )}
+          {(seconds < 0 || seconds > 90) && (
+            <strong role="alert">{t(invalidVideo)}</strong>
+          )}
+          <label>
+            <input key={url} type="checkbox" required disabled={busy} />{' '}
+            {t(
+              'У меня есть права на видео и звук. После проверки ролик будет показан в карточке картины вместо прежнего.|יש לי זכויות לסרטון ולשמע. לאחר אישור הסרטון יחליף את הסרטון הקודם ביצירה.|لدي حقوق الفيديو والصوت. بعد الموافقة سيحل الفيديو محل السابق في صفحة اللوحة.|I have rights to the video and audio. Once approved it will replace the previous video on the painting page.',
+            )}
+          </label>
+          {progress !== null && (
+            <progress value={progress} max="100">
+              {progress}%
+            </progress>
+          )}
+          <button
+            className="primary"
+            disabled={busy || !(seconds > 0 && seconds <= 90)}
+          >
+            {t(
+              'Отправить ролик на проверку|שליחה לבדיקה|إرسال للمراجعة|Submit for review',
+            )}
+          </button>
+        </form>
+      )}
+    </>
+  )
+}
 export function PrivatePlayer({
   id: base,
   versions = [],
@@ -999,6 +1114,52 @@ export function ArtistPortal({ t, l, legacy, directUpload }) {
     say('')
     top.current?.closest('dialog')?.scrollTo(0, 0)
   }
+  async function sendReady(id, file, progress) {
+    if (busy || !file) return false
+    wait(true)
+    warn('')
+    say('')
+    try {
+      let token = ''
+      const step = 3 * 1024 * 1024
+      for (let offset = 0; offset < file.size; offset += step) {
+        const form = new FormData()
+        for (const [k, v] of Object.entries({
+          id,
+          op: 'readyVideo',
+          offset,
+          token,
+          size: file.size,
+          rights: 'yes',
+        }))
+          form.set(k, String(v))
+        form.set('part', file.slice(offset, offset + step), 'part.bin')
+        const result = await request(form)
+        if (result.login) {
+          show(result)
+          return false
+        }
+        progress(Math.min(100, Math.round((100 * (offset + step)) / file.size)))
+        if (result.token) token = result.token
+        else {
+          show(result)
+          move('')
+          return true
+        }
+      }
+    } catch (e) {
+      warn(
+        e === 429
+          ? 'Студия занята. Попробуйте позже.|נסו שוב מאוחר יותר|حاول لاحقًا|Studio busy. Try later.'
+          : e === 409
+            ? 'Достигнут лимит или загрузка прервалась.|ההעלאה הופסקה או שהגעתם למגבלה|توقف الرفع أو تم بلوغ الحد|Upload interrupted or limit reached'
+            : errorText,
+      )
+    } finally {
+      wait(false)
+    }
+    return false
+  }
   async function act(op, form, file) {
     if (busy) return
     wait(true)
@@ -1123,15 +1284,66 @@ export function ArtistPortal({ t, l, legacy, directUpload }) {
                 </button>
                 {running && (
                   <p className={css.note} role="status">
-                    {t(waitText)}
+                    {t(
+                      data.job?.upload
+                        ? 'Обрабатываем видео. После обработки оно поступит на проверку.|מעבדים את הסרטון לפני בדיקה.|نعالج الفيديو قبل المراجعة.|Processing video before moderation.'
+                        : waitText,
+                    )}
                   </p>
                 )}
                 {data.job?.status === 'error' && (
                   <p role="alert">
                     {t(
-                      'Не удалось создать ролик. Откройте редактор и повторите.|יצירת הסרטון נכשלה. נסו שוב.|تعذر إنشاء الفيديو. حاول مجددًا.|Video failed. Try again in the editor.',
+                      data.job?.upload
+                        ? invalidVideo
+                        : 'Не удалось создать ролик. Откройте редактор и повторите.|יצירת הסרטון נכשלה. נסו שוב.|تعذر إنشاء الفيديو. حاول مجددًا.|Video failed. Try again in the editor.',
                     )}
                   </p>
+                )}
+                {!!data.uploads?.length && (
+                  <>
+                    <h3>
+                      {t(
+                        'Загруженные ролики|סרטונים שהועלו|الفيديوهات المرفوعة|Uploaded videos',
+                      )}
+                    </h3>
+                    <div className={css.grid}>
+                      {data.uploads.map((c) => (
+                        <article key={c.id}>
+                          <strong>
+                            {data.works.find((w) => w.id === c.work)?.title}
+                          </strong>
+                          <PrivatePlayer t={t} l={l} id={c.id} />
+                          <small>
+                            {t(captions[c.status])} {c.reason}
+                          </small>
+                          {['pending', 'approved'].includes(c.status) && (
+                            <button
+                              className="link"
+                              disabled={busy || running}
+                              onClick={() => {
+                                if (
+                                  !confirm(
+                                    t(
+                                      'Снять ролик с проверки или публикации?|להסיר את הסרטון?|سحب الفيديو؟|Withdraw video?',
+                                    ),
+                                  )
+                                )
+                                  return
+                                const form = new FormData()
+                                form.set('id', c.id)
+                                act('withdrawVideo', form)
+                              }}
+                            >
+                              {t(
+                                'Отозвать ролик|הסרת סרטון|سحب الفيديو|Withdraw video',
+                              )}
+                            </button>
+                          )}
+                        </article>
+                      ))}
+                    </div>
+                  </>
                 )}
                 {data.clips.length > 0 && (
                   <>
@@ -1203,6 +1415,22 @@ export function ArtistPortal({ t, l, legacy, directUpload }) {
                       >
                         {t(studio)}
                       </button>
+                      {data.uploads?.filter((c) =>
+                        ['pending', 'approved'].includes(c.status),
+                      ).length >= 5 ? (
+                        <small>
+                          {t(
+                            'Лимит 5 загрузок. Отзовите один ролик.|עד 5 סרטונים. הסירו אחד.|الحد 5. اسحب فيديو أولاً.|Five uploads allowed. Withdraw one first.',
+                          )}
+                        </small>
+                      ) : (
+                        <ReadyVideo
+                          w={w}
+                          t={t}
+                          busy={busy || running}
+                          send={sendReady}
+                        />
+                      )}
                     </article>
                   ))}
                 </div>
