@@ -17,9 +17,9 @@ export async function GET(req: NextRequest) {
       expectedState: attempt.state, expectedNonce: attempt.nonce, pkceCodeVerifier: attempt.verifier,
     })
     const claims = tokens.claims()
-    const photos = attempt.return_to === '/?interiors=account' || attempt.return_to === '/?interiors=return'
+    const allowVisitor = attempt.return_to === '/?artist=1' || attempt.return_to === '/?interiors=account' || attempt.return_to === '/?interiors=return'
     const token = claims && (issueSession(claims.iss, claims.sub) ??
-      (photos ? issueInteriorSession(claims.iss, claims.sub) : null))
+      (allowVisitor ? issueInteriorSession(claims.iss, claims.sub) : null))
     if (!token) return new Response('This account is not on the Avira pilot allowlist.', { status: 403, headers })
     revokeSession(req.cookies.get(sessionCookie)?.value)
     const response = NextResponse.redirect(new URL(attempt.return_to, getOrigin()), { headers })

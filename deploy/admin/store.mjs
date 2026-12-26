@@ -12,6 +12,8 @@ export function createStore(path) {
   const db = new DatabaseSync(path)
   db.exec(`PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;
   CREATE TABLE IF NOT EXISTS artists(id TEXT PRIMARY KEY,name TEXT NOT NULL,pseudonym TEXT NOT NULL,phone TEXT NOT NULL,mode TEXT NOT NULL,bio TEXT NOT NULL,status TEXT NOT NULL,version INTEGER NOT NULL,created INTEGER NOT NULL);
+  CREATE TABLE IF NOT EXISTS artist_accounts(owner TEXT PRIMARY KEY, artist_id TEXT UNIQUE NOT NULL REFERENCES artists(id), accepted INTEGER NOT NULL);
+  CREATE TABLE IF NOT EXISTS artist_clips(id TEXT PRIMARY KEY, artist_id TEXT NOT NULL REFERENCES artists(id), work TEXT NOT NULL REFERENCES media(id), file_key TEXT UNIQUE, created INTEGER NOT NULL);
   CREATE TABLE IF NOT EXISTS media(id TEXT PRIMARY KEY,artist_id TEXT NOT NULL REFERENCES artists(id),kind TEXT NOT NULL,title TEXT NOT NULL,artwork_code TEXT NOT NULL,description TEXT NOT NULL,mime TEXT NOT NULL,file_key TEXT NOT NULL,status TEXT NOT NULL,reason TEXT NOT NULL,version INTEGER NOT NULL,created INTEGER NOT NULL,reviewed INTEGER,reviewer TEXT);
   CREATE TABLE IF NOT EXISTS audit(id TEXT PRIMARY KEY,actor TEXT NOT NULL,action TEXT NOT NULL,entity TEXT NOT NULL,detail TEXT NOT NULL,created INTEGER NOT NULL);
   CREATE TABLE IF NOT EXISTS sessions(token_hash TEXT PRIMARY KEY,email TEXT NOT NULL,subject TEXT NOT NULL,expires INTEGER NOT NULL,csrf TEXT NOT NULL);
@@ -24,11 +26,11 @@ export function createStore(path) {
   function artist(id) {const row=db.prepare('SELECT * FROM artists WHERE id=?').get(id);if(!row)throw new Problem(404,'Художник не найден');return row}
   function media(id) {const row=db.prepare('SELECT * FROM media WHERE id=?').get(id);if(!row)throw new Problem(404,'Материал не найден');return row}
   function checkVersion(row,version){if(!Number.isInteger(version)||row.version!==version)throw new Problem(409,'Запись уже изменена. Обновите страницу')}
-  function addArtist(input,actor) {
+  function addArtist(input,actor,owner=null) {
     const name=clean(input.name,120),pseudonym=clean(input.pseudonym??'',120),phone=clean(input.phone??'',20).replace(/[+\s()-]/g,''),bio=clean(input.bio??'',2000),mode=input.mode??'named'
     if(!name||!modes.includes(mode)|| (phone&&!/^[1-9]\d{7,14}$/.test(phone)) || (mode==='anonymous'&&!pseudonym))throw new Problem(400,'Укажите имя, корректный телефон и псевдоним для анонимного режима')
     checkPseudonym(mode,name,pseudonym)
-    return tx(()=>{const id=randomUUID();db.prepare('INSERT INTO artists VALUES(?,?,?,?,?,?,?,?,?)').run(id,name,pseudonym,phone,mode,bio,'pending',1,Date.now());db.prepare('INSERT INTO public_profiles VALUES(?,?)').run(id,id);audit(actor,'artist.created',id);return artist(id)})
+    return tx(()=>{const id=randomUUID();db.prepare('INSERT INTO artists VALUES(?,?,?,?,?,?,?,?,?)').run(id,name,pseudonym,phone,mode,bio,'pending',1,Date.now());db.prepare('INSERT INTO public_profiles VALUES(?,?)').run(id,id);if(owner)db.prepare('INSERT INTO artist_accounts VALUES(?,?,?)').run(owner,id,Date.now());audit(actor,'artist.created',id);return artist(id)})
   }
   function updateArtist(id,input,actor) {return tx(()=>{
     const old=artist(id);checkVersion(old,input.version)

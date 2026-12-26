@@ -1,0 +1,73 @@
+.portal,
+.entry,
+.grid article {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+.entry {
+  background: #f7f3ed;
+  padding: clamp(15px, 4vw, 38px);
+  border-radius: 16px;
+  text-align: center;
+}
+.portal h3 {
+  font-size: 1.45rem;
+}
+.portal input:not([type='checkbox']),
+.portal select,
+.portal textarea {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+.portal textarea {
+  min-height: 88px;
+}
+.portal p {
+  line-height: 1.5;
+}
+.portal button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.note {
+  background: #e3f1e5;
+  border-radius: 12px;
+  padding: 14px;
+  color: #184c39;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(245px, 100%), 1fr));
+  gap: 18px;
+}
+.grid article {
+  background: #f7f3ed;
+  border-radius: 13px;
+  padding: 15px;
+  gap: 10px;
+  align-content: start;
+}
+.grid img,
+.grid video,
+.portal .cover {
+  width: 100%;
+  height: clamp(160px, 30vh, 320px);
+  object-fit: contain;
+  border-radius: 8px;
+}
+.grid video {
+  height: auto;
+  max-height: 55vh;
+  background: #192626;
+}
+.portal [role='alert'] {
+  color: #9a341c;
+}
+.portal label {
+  min-width: 0;
+}
+.portal fieldset {
+  min-width: 0;
+}

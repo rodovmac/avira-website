@@ -1,0 +1,60 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {randomBytes} from 'node:crypto'
+import {mkdtemp,rm} from 'node:fs/promises'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import sharp from 'sharp'
+
+test('Artist signup, review, private video with audio and owner isolation',async t=>{
+ const root=await mkdtemp(join(tmpdir(),'avira-portal-'))
+ process.env.NODE_ENV='test'
+ process.env.AVIRA_ADMIN_STATE=root
+ process.env.AVIRA_ADMIN_BRIDGE=randomBytes(32).toString('hex')
+ process.env.AVIRA_SEED_TEST_ARTIST='0'
+ const {server,store}=await import('./server.mjs')
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
+ t.after(async()=>{await new Promise(resolve=>server.close(resolve));store.close();await rm(root,{recursive:true,force:true,maxRetries:4})})
+ const base='http://127.0.0.1:'+server.address().port
+ const url=base+'/internal/artist'
+ const call=(form,who='a',id='')=>{
+  const headers={authorization:'Bearer '+process.env.AVIRA_ADMIN_BRIDGE,'x-owner':who.repeat(64)}
+  const body=new FormData()
+  if(form)for(const [key,value] of Object.entries(form))body.append(key,value)
+  return fetch(url+(id?'?media='+id:''),{headers,...(form?{method:'POST',body}:{})})
+ }
+ assert.equal((await fetch(url)).status,403)
+ const input={op:'register',phone:'+972500000000',name:'Test artist',agree:'yes',mode:'anonymous',pseudonym:'Sea'}
+ const {artist}=await (await call(input)).json()
+ assert.equal(artist.status,'pending')
+ assert.equal(artist.name,'Sea')
+ assert.equal((await call(input)).status,409)
+ assert.equal((await call({...input,name:'Second'},'b')).status,201)
+ const jpeg=await sharp({create:{width:240,height:160,channels:3,background:'blue'}}).jpeg().toBuffer()
+ const data={op:'photo',file:new Blob([jpeg],{type:'image/jpeg'}),medium:'Oil',title:'Sea',size:'60x40',rights:'yes',artist_id:'other'}
+ const {works:[work]}=await (await call(data)).json()
+ assert.equal(work.status,'pending')
+ assert.equal(store.media(work.id).artist_id,artist.id)
+ assert.equal((await call(null,'b',work.id)).status,404)
+ assert.equal(store.publicMedia(work.id),null)
+ const render={op:'render',id:work.id,lang:'ru',seconds:5,template:'room',format:'portrait',captions:'Пример',voice:new Blob([new Int16Array(22050*5)])}
+ assert.equal((await call(render,'b')).status,404)
+ assert.equal((await call(render)).status,200)
+ let state
+ for(let i=0;i<180;i++){
+  await new Promise(done=>setTimeout(done,250))
+  state=await (await call()).json()
+  if(state.job?.status!=='rendering')break
+ }
+ assert.equal(state.clips.length,1)
+ const {id}=state.clips[0]
+ const playback=await call(null,'a',id)
+ assert.equal(playback.headers.get('content-type'),'video/mp4')
+ assert.ok(Buffer.from(await playback.arrayBuffer()).includes('mp4a'))
+ assert.equal((await call(null,'b',id)).status,404)
+ assert.equal((await fetch(base+'/avira-media/'+id)).status,404)
+ assert.equal((await call({op:'submit',id})).status,400)
+ assert.equal(store.bootstrap().media.length,1)
+ assert.equal((await call({op:'remove',id})).status,200)
+ assert.equal((await call(null,'a',id)).status,404)
+})
