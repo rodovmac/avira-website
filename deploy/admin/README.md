@@ -46,7 +46,7 @@ JPEG, PNG и WebP преобразуются в JPEG без EXIF. MP4 и WebM п
 
 The private studio translates an explicitly supplied script with the existing Google Apps Script translator after confirmation. There is no transcription or audio transfer to Google. The owner can review all four texts before rendering. Subtitles are displayed by the private player, timed proportionally to the video. A separate mode mixes independent recorded languages with shared music. Clip removal also removes every language version.
 
-Install the included avira-voice.socket and avira-voice@.service in /etc/systemd/system and enable avira-voice.socket. The isolated worker uses /opt/avira-voice/v/bin/python (Python 3.12 venv with piper-tts==1.9.2) and unmodified [Noa by thewh1teagle](https://huggingface.co/thewh1teagle/piper-he-noa) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Keep the model and venv outside the web root, owned by root. Model files in /opt/avira-voice with SHA-256
+Copy narrate.py to /opt/avira-voice/ alongside the model. Install the included avira-voice.socket and avira-voice@.service in /etc/systemd/system and enable avira-voice.socket. The isolated worker uses /opt/avira-voice/v/bin/python (Python 3.12 venv with piper-tts==1.9.2) and unmodified [Noa by thewh1teagle](https://huggingface.co/thewh1teagle/piper-he-noa) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Keep the model and venv outside the web root, owned by root. Model files in /opt/avira-voice with SHA-256
 
 - he_IL-noa-medium.onnx 83b18c0b8fad6ac00fcea5c5bdf3c1fdbec182f9eadad9f97bc423ab4e22be7d
 - he_IL-noa-medium.onnx.json 109a7a2a0739061510f318d987e81c27ba81ca57c9303444298f712f71b1082c

@@ -48,7 +48,7 @@ async function picture(file) {
   if (!blob || blob.size > 5000000) throw 413
   return blob
 }
-function Registration({ t, act, busy }) {
+function Registration({ t, act, busy, upload }) {
   const [anon, setAnon] = useState(false)
   const [phone, number] = useState('')
   return (
@@ -68,6 +68,7 @@ function Registration({ t, act, busy }) {
           'После регистрации можно сразу загрузить картину и создать ролик. Профиль и картины появятся на сайте после проверки.|אחרי ההרשמה אפשר להעלות יצירה וליצור סרטון. הפרופיל והיצירות יפורסמו אחרי אישור.|يمكنك رفع لوحة وإنشاء فيديو بعد التسجيل. يتم نشر الملف واللوحات بعد المراجعة.|Upload art and create videos right after joining. Profiles and paintings go public after approval.',
         )}
       </p>
+      {upload}
       <label>
         {t('Как показывать автора|הצגת האמן|عرض الفنان|Public identity')}
         <select
@@ -133,8 +134,7 @@ function Registration({ t, act, busy }) {
     </form>
   )
 }
-function Painting({ t, act, busy, anonymous }) {
-  const [photo, setPhoto] = useState(null)
+function Painting({ t, act, busy, anonymous, photo, setPhoto }) {
   return (
     <form
       onSubmit={(e) => {
@@ -814,12 +814,84 @@ function PrivatePlayer({ id: base, versions = [], t, subtitles, l }) {
   )
 }
 
-export function ArtistPortal({ t, l, legacy }) {
+export function ArtistPortal({ t, l, legacy, directUpload }) {
   const [data, show] = useState(null),
     [busy, wait] = useState(false),
     [error, warn] = useState(''),
-    [screen, go] = useState(''),
+    [screen, go] = useState(directUpload ? 'add' : ''),
     [message, say] = useState('')
+  const [photo, setPhoto] = useState(null)
+  const [uploading, expand] = useState(directUpload)
+  const pendingKey = 'avira.artist.pending'
+  useEffect(() => {
+    if (!data || data.login) return
+    try {
+      const raw = sessionStorage.getItem(pendingKey)
+      if (!raw) return
+      sessionStorage.removeItem(pendingKey)
+      const { expires, encoded } = JSON.parse(raw)
+      if (
+        expires < Date.now() ||
+        !encoded.startsWith('data:image/jpeg;base64,')
+      )
+        return
+      const bytes = Uint8Array.from(atob(encoded.split(',')[1]), (c) =>
+        c.charCodeAt(0),
+      )
+      setPhoto(new File([bytes], 'painting.jpg', { type: 'image/jpeg' }))
+      expand(true)
+      if (data.artist) move('add')
+    } catch {
+      warn(errorText)
+    }
+  }, [!!data, !!data?.login])
+  async function signIn(e) {
+    if (!photo) return
+    e.preventDefault()
+    if (busy) return
+    const url = e.currentTarget.href
+    wait(true)
+    try {
+      const jpeg = await picture(photo)
+      const encoded = await new Promise((resolve, reject) => {
+        const reader = new FileReader()
+        reader.onload = () => resolve(reader.result)
+        reader.onerror = reject
+        reader.readAsDataURL(jpeg)
+      })
+      sessionStorage.setItem(
+        pendingKey,
+        JSON.stringify({ expires: Date.now() + 900000, encoded }),
+      )
+      location.assign(url)
+    } catch {
+      warn(
+        'Фото не удалось сохранить для входа. Уберите фото, войдите и загрузите снова.|הסירו את התמונה, היכנסו והעלו שוב.|أزل الصورة وسجّل الدخول ثم ارفعها مجددًا.|Remove the photo, sign in and upload again.',
+      )
+      wait(false)
+    }
+  }
+  const upload = (
+    <div>
+      <button
+        type="button"
+        className="primary"
+        aria-expanded={uploading}
+        onClick={() => expand(!uploading)}
+      >
+        {t(add)} · QR
+      </button>
+      {uploading && (
+        <ArtworkPhoto
+          t={t}
+          photo={photo}
+          onChange={setPhoto}
+          busy={busy}
+          optional
+        />
+      )}
+    </div>
+  )
   const top = useRef(null)
   const running = data?.job?.status === 'rendering'
   useEffect(() => {
@@ -868,6 +940,7 @@ export function ArtistPortal({ t, l, legacy }) {
         say(
           'Профиль создан и отправлен на проверку.|הפרופיל נוצר ונשלח לבדיקה.|تم إنشاء الملف وإرساله للمراجعة.|Profile created and submitted for review.',
         )
+      if (op === 'photo') setPhoto(null)
       if (op === 'photo')
         say(
           'Картина на проверке. Уже можно создать ролик.|היצירה בבדיקה. אפשר ליצור סרטון כעת.|اللوحة قيد المراجعة. يمكنك إنشاء فيديو الآن.|Artwork under review. You can create a video now.',
@@ -908,7 +981,16 @@ export function ArtistPortal({ t, l, legacy }) {
               'Войдите через Google, чтобы создать профиль, загрузить фотографию картины и смонтировать ролик.|היכנסו עם Google כדי ליצור פרופיל, להעלות תמונה ולערוך סרטון.|سجّل عبر Google لإنشاء ملف ورفع لوحة وإعداد فيديو.|Sign in with Google to register, upload a painting and edit a video.',
             )}
           </p>
+          {upload}
+          {uploading && (
+            <small>
+              {t(
+                'Для сохранения картины войдите в этой же вкладке. Снимок временно останется в ней на время входа.|לשמירה היכנסו באותה לשונית. התמונה תישמר בה זמנית.|للحفظ سجّل الدخول في نفس علامة التبويب. ستبقى الصورة هنا مؤقتًا.|Sign in in this tab to save the painting. The photo stays here temporarily during sign-in.',
+              )}
+            </small>
+          )}
           <a
+            onClick={signIn}
             className="primary"
             href="/auth/sign-in?return_to=%2F%3Fartist%3D1"
           >
@@ -923,7 +1005,7 @@ export function ArtistPortal({ t, l, legacy }) {
           </button>
         </div>
       ) : data && !a ? (
-        <Registration {...{ t, act, busy }} />
+        <Registration {...{ t, act, busy, upload }} />
       ) : (
         a && (
           <>
@@ -944,7 +1026,7 @@ export function ArtistPortal({ t, l, legacy }) {
                   {t('В кабинет|לאזור האישי|العودة للحساب|Back to workspace')}
                 </button>
                 <Painting
-                  {...{ t, act, busy }}
+                  {...{ t, act, busy, photo, setPhoto }}
                   anonymous={a.mode === 'anonymous'}
                 />
               </>
@@ -956,7 +1038,7 @@ export function ArtistPortal({ t, l, legacy }) {
                   </a>
                 )}
                 <button className="primary" onClick={() => move('add')}>
-                  {t(add)}
+                  {t(add)} · QR
                 </button>
                 {running && (
                   <p className={css.note} role="status">

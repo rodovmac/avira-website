@@ -67,6 +67,11 @@ export function ReceiveWall({ t, onPhoto, artwork = false }) {
       post('close', session.reader).catch(() => {})
     }
   }, [session])
+  useEffect(() => {
+    if (!artwork) return
+    const delay = setTimeout(() => open(), 0)
+    return () => clearTimeout(delay)
+  }, [artwork])
   async function open() {
     set(null)
     wait(true)
@@ -118,7 +123,7 @@ export function ReceiveWall({ t, onPhoto, artwork = false }) {
     </div>
   )
 }
-export function ArtworkPhoto({ t, photo, onChange, busy }) {
+export function ArtworkPhoto({ t, photo, onChange, busy, optional = false }) {
   const [preview, setPreview] = useState('')
   useEffect(() => {
     if (!photo) {
@@ -163,7 +168,7 @@ export function ArtworkPhoto({ t, photo, onChange, busy }) {
             <input
               type="file"
               accept="image/*"
-              required
+              required={!optional}
               disabled={busy}
               onChange={(e) => {
                 const f = e.target.files?.[0]

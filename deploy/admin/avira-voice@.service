@@ -2,7 +2,7 @@
 Description=AVIRA Hebrew narration
 [Service]
 WorkingDirectory=/opt/avira-voice
-ExecStart=/opt/avira-voice/v/bin/python -m piper -m he_IL-noa-medium.onnx -f -
+ExecStart=/opt/avira-voice/v/bin/python narrate.py
 DynamicUser=yes
 PrivateNetwork=yes
 PrivateTmp=yes
