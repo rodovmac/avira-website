@@ -294,6 +294,93 @@ function Editor({ work, t, l, act, busy, back }) {
     </section>
   )
 }
+function PrivatePlayer({ id, t }) {
+  const ref = useRef(null)
+  const [playing, play] = useState(false),
+    [muted, mute] = useState(false),
+    [time, seek] = useState(0),
+    [duration, length] = useState(0),
+    [failed, fail] = useState(false)
+  const toggle = () => {
+    const v = ref.current
+    if (v.paused) v.play().catch(() => fail(true))
+    else v.pause()
+  }
+  const stamp = (n) =>
+    Math.floor(n / 60) + ':' + String(Math.floor(n % 60)).padStart(2, '0')
+  return (
+    <div className={css.player} onContextMenu={(e) => e.preventDefault()}>
+      <video
+        ref={ref}
+        playsInline
+        controlsList="nodownload noremoteplayback"
+        disableRemotePlayback
+        disablePictureInPicture
+        draggable={false}
+        preload="metadata"
+        src={media(id)}
+        onClick={toggle}
+        onPlay={() => play(true)}
+        onPause={() => play(false)}
+        onTimeUpdate={(e) => seek(e.currentTarget.currentTime)}
+        onError={() => fail(true)}
+        onLoadedMetadata={(e) => length(e.currentTarget.duration)}
+      />
+      <input
+        type="range"
+        dir="ltr"
+        min="0"
+        max={duration || 1}
+        step=".1"
+        value={time}
+        disabled={!duration}
+        aria-label={t('Перемотка|מיקום בסרטון|موضع الفيديو|Seek')}
+        onChange={(e) => {
+          ref.current.currentTime = e.target.valueAsNumber
+          seek(e.target.valueAsNumber)
+        }}
+      />
+      <div className="between">
+        <button
+          type="button"
+          onClick={toggle}
+          aria-label={t(
+            playing
+              ? 'Пауза|השהיה|إيقاف مؤقت|Pause'
+              : 'Смотреть|ניגון|تشغيل|Play',
+          )}
+        >
+          {playing ? 'Ⅱ' : '▶'}
+        </button>
+        <small dir="ltr">
+          {stamp(time)} / {stamp(duration)}
+        </small>
+        <button
+          type="button"
+          aria-label={t(
+            muted
+              ? 'Включить звук|הפעלת קול|تشغيل الصوت|Unmute'
+              : 'Выключить звук|השתקה|كتم الصوت|Mute',
+          )}
+          onClick={() => {
+            ref.current.muted = !muted
+            mute(!muted)
+          }}
+        >
+          {muted ? '🔇' : '🔊'}
+        </button>
+      </div>
+      {failed && (
+        <small role="alert">
+          {t(
+            'Обновите страницу и войдите снова.|רעננו והתחברו מחדש.|حدّث الصفحة وسجّل الدخول.|Refresh and sign in again.',
+          )}
+        </small>
+      )}
+    </div>
+  )
+}
+
 export function ArtistPortal({ t, l, legacy }) {
   const [data, show] = useState(null),
     [busy, wait] = useState(false),
@@ -459,16 +546,7 @@ export function ArtistPortal({ t, l, legacy }) {
                     <div className={css.grid}>
                       {data.clips.map((c) => (
                         <article key={c.id}>
-                          <video
-                            controls
-                            playsInline
-                            controlsList="nodownload noremoteplayback"
-                            disableRemotePlayback
-                            disablePictureInPicture
-                            onContextMenu={(e) => e.preventDefault()}
-                            preload="metadata"
-                            src={media(c.id)}
-                          />
+                          <PrivatePlayer key={c.id} t={t} id={c.id} />
                           <strong>
                             {data.works.find((w) => w.id === c.work)?.title}
                           </strong>
