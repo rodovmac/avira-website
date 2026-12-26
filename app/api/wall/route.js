@@ -1,9 +1,12 @@
-import { randomBytes } from 'node:crypto'
+import { randomBytes, randomInt } from 'node:crypto'
 import sharp from 'sharp'
 import { isSameOriginWrite } from '../../auth'
 
 // One Node service. Keep photos out of persistent storage, logs and backups.
 const rooms = new Map()
+const delivered = new Set()
+let pairUntil = 0,
+  pairs = 0
 const ttl = 600000
 const token = () => randomBytes(32).toString('hex')
 const headers = { 'Cache-Control': 'private, no-store' }
@@ -28,13 +31,41 @@ export async function POST(req) {
       starts = 0
     }
     if (++starts > 60 || rooms.size >= 120) return reply({}, 429)
-    const room = { writer: token(), reader: token(), until: Date.now() + ttl }
+    let pin
+    do {
+      pin = String(randomInt(1000000000, 10000000000))
+    } while ([...rooms.values()].some((r) => r.pin === pin))
+    const room = {
+      pin,
+      writer: token(),
+      reader: token(),
+      until: Date.now() + ttl,
+    }
     room.timer = setTimeout(() => close(room), ttl)
     room.timer.unref()
     rooms.set(room.reader, room)
-    return reply({ writer: room.writer, reader: room.reader })
+    return reply({ pin, writer: room.writer, reader: room.reader })
+  }
+  if (op === 'pair') {
+    if (Date.now() >= pairUntil) {
+      pairs = 0
+      pairUntil = Date.now() + 60000
+    }
+    if (++pairs > 60) return reply({}, 429)
+    if (!key || !/^\d{10}$/.test(key)) return reply({}, 400)
+    const r = [...rooms.values()].find((r) => r.pin === key)
+    if (!r || r.photo || r.busy || Date.now() >= r.until) return reply({}, 410)
+    r.connected = true
+    return reply({ writer: r.writer, pin: r.pin })
   }
   if (!key || !/^[a-f0-9]{64}$/.test(key)) return reply({}, 400)
+  if (op === 'connect' || op === 'status') {
+    if (op === 'status' && delivered.has(key)) return reply({ received: true })
+    const r = [...rooms.values()].find((r) => r.writer === key)
+    if (!r || Date.now() >= r.until) return reply({}, 410)
+    r.connected = true
+    return reply({ pin: r.pin, pending: !!r.photo })
+  }
   if (op === 'upload') {
     const room = Array.from(rooms.values()).find((r) => r.writer === key)
     if (!room || room.busy || room.photo || Date.now() >= room.until)
@@ -74,6 +105,13 @@ export async function POST(req) {
   }
   const room = rooms.get(key)
   if (!room || Date.now() >= room.until) return reply({}, 410)
+  if (op === 'received' && room.photo) {
+    const writer = room.writer
+    delivered.add(writer)
+    setTimeout(() => delivered.delete(writer), 120000).unref()
+    close(room)
+    return reply()
+  }
   if (op === 'close') {
     close(room)
     return reply()
@@ -83,5 +121,5 @@ export async function POST(req) {
     ? new Response(room.photo, {
         headers: { ...headers, 'Content-Type': 'image/jpeg' },
       })
-    : reply()
+    : reply({ connected: !!room.connected })
 }

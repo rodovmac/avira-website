@@ -69,3 +69,35 @@
   text-align: center;
   color: #136449;
 }
+
+.turns {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.turns button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: white;
+  border: 1px solid #ac9981;
+  min-height: 44px;
+}
+.mobile details {
+  width: 100%;
+  cursor: pointer;
+}
+.mobile details input {
+  width: 100%;
+  text-align: center;
+  letter-spacing: 0.12em;
+}
+.mobile details button {
+  padding: 10px;
+  background: #203631;
+  color: white;
+  border-radius: 12px;
+}
