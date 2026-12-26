@@ -1,4 +1,5 @@
 'use client'
+import {usePublished,PublicTile} from './published'
 import {ArtistPortal} from './artist-portal'
 import {Interiors} from './interiors'
 import {ReceiveWall,SendWall,ArtworkPhoto} from './wall'
@@ -67,7 +68,18 @@ export default function Gallery(){
  let state=Math.floor(seed*4294967296)
  for(let n=rank.length-1;n>0;n--){state=(Math.imul(state,1664525)+1013904223)>>>0;let k=Math.floor(state/4294967296*(n+1));[rank[n],rank[k]]=[rank[k],rank[n]]}
  const results=items.flatMap(x=>{let j=x.variants.findIndex(a=>(!max||price(a.net)<=+max)&&(!wide||a.width&&a.width<=+wide));return j<0||tab&&x.type!==tab||!check(x.style,styles)||!check(x.tech,media)||![x.title,x.artist,x.tech,x.style].join(' ').toLowerCase().includes(q.trim().toLowerCase())?[]:[{...x,j,cost:price(x.variants[j].net)}]}).sort((a,b)=>sort===1?a.cost-b.cost:sort===2?b.cost-a.cost:sort===3?b.id-a.id:rank[a.id]-rank[b.id])
- function grid(list:(typeof items[number]&{j?:number})[]){return list.length?<div className="grid">{list.map(x=>{let j=x.j||0,a=x.variants[j];return <article key={x.id}>{heart(x.id)}<button className="tile" onClick={()=>show(x.id,j)}><img src={'/'+x.id+'.webp'} alt={t(x.title)}/><strong>{t(x.title)}</strong><span>{x.artist} · {t(x.tech)} {a.width?<bdi>{a.width} × {a.height} {t(cm)}</bdi>:null}</span><div>{cash(price(a.net))} <small>{t(types[x.type])}</small></div></button></article>})}</div>:<p>{t('Пока нет работ|אין יצירות|لا توجد أعمال|No works here yet')}</p>}
+ const published=usePublished()
+ const matchesQuery=(value:string)=>q.trim().toLowerCase().split(/\s+/).every(word=>value.toLowerCase().includes(word))
+ const publicResults=published.filter(x=>{
+   const tech=media.find(m=>m.split('|').some(name=>x.medium.toLowerCase().includes(name.toLowerCase())))
+   return (!tab||tab===1)&&(!max||(x.cost!==null&&x.cost<=+max))&&(!wide||(x.width>0&&x.width<=+wide))&&check(tech||'',media)&&check('',styles)&&matchesQuery([x.title,x.artist,x.medium,tech].join(' '))
+ })
+ function grid(list:(typeof items[number]&{j?:number})[],extra:typeof published=[]){
+   const cards=[...extra.map(x=>({cost:x.cost,card:<PublicTile key={x.id} work={x} cm={t(cm)}/>})),...list.map(x=>({cost:price(x.variants[x.j||0].net),card:sample(x)}))]
+   if(extra.length&&(sort===1||sort===2))cards.sort((a,b)=>a.cost===null?1:b.cost===null?-1:(a.cost-b.cost)*(sort===1?1:-1))
+   function sample(x:typeof items[number]&{j?:number}){let j=x.j||0,a=x.variants[j];return <article key={x.id}>{heart(x.id)}<button className="tile" onClick={()=>show(x.id,j)}><img src={'/'+x.id+'.webp'} alt={t(x.title)}/><strong>{t(x.title)}</strong><span>{x.artist} · {t(x.tech)} {a.width?<bdi>{a.width} × {a.height} {t(cm)}</bdi>:null}</span><div>{cash(price(a.net))} <small>{t(types[x.type])}</small></div></button></article>}
+   return cards.length?<div className="grid">{cards.map(x=>x.card)}</div>:<p>{t('Пока нет работ|אין יצירות|لا توجد أعمال|No works here yet')}</p>
+ }
  const nav=<><button onClick={()=>{reset();catalog()}}>{t(cat)}</button><button onClick={()=>{reset();T(2);catalog()}}>{t(types[2])}</button><button onClick={()=>{A('');P('artists')}}>{t(authors)}</button><button onClick={()=>{A('');P('order')}}>{t(order)}</button><button onClick={()=>P('idea')}>{t(idea)}</button></>
  const headings:Record<string,string>={portal:sell,listing:sell,order,idea,offer,cart,artists:authors,likes:fav,account,filter,fit,menu:'Меню|תפריט|القائمة|Menu',detail:types[work.type],zoom:work.title,buyerAddress:addressLabels.buyer,artistAddress:addressLabels.artist,messages:messagesLabel}
  const form=data[panel]||{}
@@ -146,8 +158,8 @@ export default function Gallery(){
  <div className="scene"><img src={slide?'/'+slideId+'.webp':'/room.webp'} alt={t(slideItem.title)}/><button className="caption" onClick={()=>show(slideId)}>{t(slideItem.title)}<small>{slideItem.artist} · {cash(price(slideItem.variants[0].net))}</small></button><div className="arrows" dir="ltr"><button aria-label={t('Назад|הקודם|السابق|Previous')} onClick={()=>S((slide+2)%3)}><ChevronLeft/></button><button aria-label={t('Далее|הבא|التالي|Next')} onClick={()=>S((slide+1)%3)}><ChevronRight/></button></div></div></section>
  <section id="catalog"><div className="between"><h2>{t('Каталог работ|קטלוג יצירות|كتالوج الأعمال|Art collection')}</h2><label className="search"><Search size={19}/><input placeholder={t('Поиск по каталогу|חיפוש בקטלוג|ابحث في الكتالوج|Search collection')} value={q} onChange={e=>Q(e.target.value)}/></label></div>
  <div className="bar"><div className="tabs">{types.map((x,i)=><button key={x} className={tab===i?'active':''} onClick={()=>T(i)}>{t(x)}</button>)}</div><div className="tools"><button onClick={()=>P('filter')}><SlidersHorizontal size={17}/>{t(filter)}{(tags.length+Number(!!max)+Number(!!wide))||null}</button><label className="sort"><select aria-label={t('Сортировка|מיון|ترتيب|Sort')} value={sort} onChange={e=>B(+e.target.value)}>{['По умолчанию|ברירת מחדל|افتراضي|Default','Сначала дешевле|מחיר עולה|الأرخص|Lowest price','Сначала дороже|מחיר יורד|الأغلى|Highest price','Новинки|הכי חדש|الأحدث|Newest'].map((x,i)=><option key={x} value={i}>{t(x)}</option>)}</select><ChevronDown size={16}/></label></div></div>
- {(tags.length>0||max||wide||q)&&<p>{results.length} · {tags.map(t).join(', ')} {max&&'≤ ₪'+max} {wide&&'≤ '+wide+' '+t(cm)} <button onClick={reset}><X size={16}/>{t('Сбросить|איפוס|إعادة ضبط|Reset')}</button></p>}
- {grid(results)}</section></main>
+ {(tags.length>0||max||wide||q)&&<p>{results.length+publicResults.length} · {tags.map(t).join(', ')} {max&&'≤ ₪'+max} {wide&&'≤ '+wide+' '+t(cm)} <button onClick={reset}><X size={16}/>{t('Сбросить|איפוס|إعادة ضبط|Reset')}</button></p>}
+ {grid(results,publicResults)}</section></main>
  <footer><span className="logo">AVIRA</span><small>{t(demo)}</small><SiteChat t={t} wa="+972552988733" auto/><button onClick={()=>P('portal')}>{t(sell)}</button><button onClick={()=>P('account')}>{t(account)}</button></footer>
  <dialog ref={dialog} onCancel={()=>P('')} onClick={e=>{if(e.target===dialog.current)P('')}} className={['zoom','fit','artists','likes','portal'].includes(panel)?'big':''}>
  <section className="inside"><div className="top"><h3>{t(headings[panel]||'')}</h3>{panel==='fit'&&!picking&&<button type="button" className="primary wallClear" onClick={()=>setWallCleared(!wallCleared)}>
@@ -155,9 +167,9 @@ export default function Gallery(){
  </button>}{lang}<button aria-label={t('Закрыть|סגירה|إغلاق|Close')} onClick={()=>P('')}><X/></button></div>
  {panel==='portal'&&<ArtistPortal directUpload={directUpload} t={t} l={l} legacy={()=>P('listing')}/>}
  {panel==='menu'&&<div className="stack">{nav}<SiteChat t={t} wa="+972552988733"/><button onClick={()=>P('portal')}>{t(sell)}</button></div>}
- {panel==='filter'&&<>{filterFields()}<button className="primary" onClick={catalog}>{t(cat)} · {results.length}</button><button onClick={reset}>{t('Сбросить|איפוס|إعادة ضبط|Reset')}</button></>}
+ {panel==='filter'&&<>{filterFields()}<button className="primary" onClick={catalog}>{t(cat)} · {results.length+publicResults.length}</button><button onClick={reset}>{t('Сбросить|איפוס|إعادة ضبط|Reset')}</button></>}
  {panel==='likes'&&grid(items.filter(x=>likes.includes(x.id)))}
- {panel==='artists'&&<><div className="chips">{artists.map(x=><button key={x} className={artist===x?'active':''} onClick={()=>A(x===artist?'':x)}>{x}</button>)}</div>{grid(items.filter(x=>!artist||x.artist===artist))}{artist&&<button className="primary" onClick={()=>P('order')}>{t(order)} · {artist}</button>}<small>{t(demo)}</small></>}
+ {panel==='artists'&&<><div className="chips">{Array.from(new Set([...published.map(x=>x.artist),...artists])).map(x=><button key={x} className={artist===x?'active':''} onClick={()=>A(x===artist?'':x)}>{x}</button>)}</div>{grid(items.filter(x=>!artist||x.artist===artist),published.filter(x=>!artist||x.artist===artist))}{artist&&<button className="primary" onClick={()=>P('order')}>{t(order)} · {artist}</button>}<small>{t(demo)}</small></>}
  {panel==='zoom'&&<button onClick={()=>P('detail')}><img style={{width:'100%'}} src={'/'+id+'.webp'} alt={t(work.title)}/></button>}
  {panel==='detail'&&<><article>{heart(id)}<button className="display" onClick={()=>P('zoom')}><img style={artStyle} src={'/'+id+'.webp'} alt={t(work.title)}/><Expand size={20}/></button></article><h2>{t(work.title)}</h2><button className="link" onClick={()=>{A(work.artist);P('artists')}}>{work.artist}</button><span>{t(work.style)} · {t(work.tech)} · {t('Эскиз ИИ|סקיצת AI|رسم بالذكاء الاصطناعي|AI concept')}</span>{chooser}
  {physical&&<ParcelDimensions parcel={sampleParcel(variant.width,variant.height,Boolean(f))} t={t}/>}
