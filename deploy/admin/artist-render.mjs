@@ -137,7 +137,7 @@ export async function renderClip(images, info, s, tracks = {}) {
         gain = music ? s.volume : s.voiceVolume
       requireValue(
         pcm.length > 0 &&
-          pcm.length % 2 === 0 &&
+          (s.mulaw || pcm.length % 2 === 0) &&
           pcm.length <= 44100 * seconds &&
           gain >= 0 &&
           gain <= 1,
@@ -146,7 +146,7 @@ export async function renderClip(images, info, s, tracks = {}) {
       await writeFile(join(dir, name + '.pcm'), pcm)
       inputs.push(
         '-f',
-        's16le',
+        s.mulaw ? 'mulaw' : 's16le',
         '-ar',
         '22050',
         '-ac',

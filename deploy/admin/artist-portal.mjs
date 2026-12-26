@@ -12,6 +12,9 @@ export function createPortal({ store, state, stream, body, json }) {
   const db = store.db,
     jobs = new Map()
   const path = (k) => join(state, 'media', k)
+  db.exec(
+    'CREATE TABLE IF NOT EXISTS clip_versions(id TEXT PRIMARY KEY, clip TEXT NOT NULL REFERENCES artist_clips(id) ON DELETE CASCADE, lang TEXT NOT NULL, file_key TEXT NOT NULL, UNIQUE(clip,lang))',
+  )
   let rendering = false,
     uploading = false
   function list(a) {
@@ -27,6 +30,12 @@ export function createPortal({ store, state, stream, body, json }) {
         'SELECT id,work FROM artist_clips WHERE artist_id=? ORDER BY created DESC',
       )
       .all(id)
+    for (const c of clips)
+      c.versions = db
+        .prepare(
+          'SELECT id,lang FROM clip_versions WHERE clip=? ORDER BY rowid',
+        )
+        .all(c.id)
     return {
       artist: {
         id,
@@ -40,33 +49,53 @@ export function createPortal({ store, state, stream, body, json }) {
       job: jobs.get(id) || null,
     }
   }
-  async function generate(a, work, options, voice) {
+  async function generate(a, work, options, versions) {
     rendering = true
     jobs.set(a.id, { work: work.id, status: 'rendering' })
-    const id = randomUUID(),
-      key = id + '.mp4'
+    const files = []
     try {
       const bytes = await readFile(path(work.file_key))
-      const output = await renderClip(
-        [bytes],
-        {
-          title: work.title,
-          alias: a.mode === 'anonymous' ? a.pseudonym : a.name,
-        },
-        options,
-        { voice },
-      )
-      await writeFile(path(key), output, { mode: 0o600, flag: 'wx' })
-      db.prepare('INSERT INTO artist_clips VALUES (?,?,?,?,?)').run(
-        id,
-        a.id,
-        work.id,
-        key,
-        Date.now(),
-      )
+      for (const v of versions) {
+        const id = randomUUID(),
+          key = id + '.mp4'
+        const output = await renderClip(
+          [bytes],
+          {
+            title: work.title,
+            alias: a.mode === 'anonymous' ? a.pseudonym : a.name,
+          },
+          { ...options, lang: v.lang, captions: v.captions, mulaw: v.mulaw },
+          { voice: v.voice },
+        )
+        files.push({ id, key, lang: v.lang })
+        await writeFile(path(key), output, { mode: 0o600, flag: 'wx' })
+      }
+      const first = files[0]
+      db.exec('BEGIN')
+      try {
+        db.prepare('INSERT INTO artist_clips VALUES (?,?,?,?,?)').run(
+          first.id,
+          a.id,
+          work.id,
+          first.key,
+          Date.now(),
+        )
+        for (const f of files)
+          db.prepare('INSERT INTO clip_versions VALUES (?,?,?,?)').run(
+            f.id,
+            first.id,
+            f.lang,
+            f.key,
+          )
+        db.exec('COMMIT')
+      } catch (e) {
+        db.exec('ROLLBACK')
+        throw e
+      }
       jobs.delete(a.id)
     } catch {
-      await rm(path(key), { force: true }).catch(() => {})
+      for (const f of files)
+        await rm(path(f.key), { force: true }).catch(() => {})
       jobs.set(a.id, { work: work.id, status: 'error' })
     } finally {
       rendering = false
@@ -94,9 +123,9 @@ export function createPortal({ store, state, stream, body, json }) {
       check(a, 404)
       const row = db
         .prepare(
-          "SELECT file_key,mime FROM media WHERE artist_id=? AND id=? AND kind='artwork_photo' UNION ALL SELECT file_key,'video/mp4' AS mime FROM artist_clips WHERE artist_id=? AND id=?",
+          "SELECT file_key,mime FROM media WHERE artist_id=? AND id=? AND kind='artwork_photo' UNION ALL SELECT file_key,'video/mp4' AS mime FROM artist_clips WHERE artist_id=? AND id=? UNION ALL SELECT v.file_key,'video/mp4' FROM clip_versions v JOIN artist_clips c ON c.id=v.clip WHERE c.artist_id=? AND v.id=?",
         )
-        .get(a.id, id, a.id, id)
+        .get(a.id, id, a.id, id, a.id, id)
       check(row, 404)
       return stream(req, res, row)
     }
@@ -212,28 +241,45 @@ export function createPortal({ store, state, stream, body, json }) {
       )
       const mix = form.get('voice')
       check(!mix || (mix instanceof File && mix.size === 44100 * seconds))
-      const voice = mix ? Buffer.from(await mix.arrayBuffer()) : null
+      const versions = []
+      for (const k of new Set([lang, 'ru', 'he', 'ar', 'en'])) {
+        const file = form.get('mix_' + k)
+        if (!file) continue
+        check(!mix && file instanceof File && file.size === 22050 * seconds)
+        versions.push({
+          lang: k,
+          captions: field('captions_' + k, 1200),
+          mulaw: true,
+          voice: Buffer.from(await file.arrayBuffer()),
+        })
+      }
+      if (!versions.length)
+        versions.push({
+          lang,
+          captions: field('captions_' + lang, 1200) || field('captions', 1200),
+          voice: mix ? Buffer.from(await mix.arrayBuffer()) : null,
+        })
       check(!rendering, 429)
       void generate(
         a,
         work,
-        {
-          seconds,
-          format,
-          template,
-          lang,
-          captions: field('captions', 1200),
-          voiceVolume: 1,
-        },
-        voice,
+        { seconds, format, template, voiceVolume: 1 },
+        versions,
       )
     } else if (op === 'remove') {
       const clip = db
         .prepare('SELECT * FROM artist_clips WHERE id=? AND artist_id=?')
         .get(id, a.id)
       check(clip, 404)
+      const files = db
+        .prepare('SELECT file_key FROM clip_versions WHERE clip=?')
+        .all(id)
       db.prepare('DELETE FROM artist_clips WHERE id=?').run(id)
-      await rm(path(clip.file_key), { force: true })
+      for (const key of new Set([
+        clip.file_key,
+        ...files.map((f) => f.file_key),
+      ]))
+        await rm(path(key), { force: true })
     } else throw new Problem(400, 'Unknown request')
     return json(res, 200, list(a))
   }

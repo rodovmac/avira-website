@@ -194,9 +194,42 @@ function Painting({ t, act, busy, anonymous }) {
     </form>
   )
 }
+const languages = { ru: 'Русский', he: 'עברית', ar: 'العربية', en: 'English' }
+const voiced = (f) => !!(f?.mic || f?.voice || f?.narration)
+// G.711 companding keeps four minute-long mixes under the 6 MB body limit.
+function compact(samples) {
+  const data = new Uint8Array(samples.length)
+  for (let i = 0; i < samples.length; i++) {
+    const x = Math.min(32635, Math.abs(samples[i])) + 132
+    const exp = 24 - Math.clz32(x)
+    data[i] = ~(
+      (samples[i] < 0 ? 128 : 0) |
+      (exp << 4) |
+      ((x >> (exp + 3)) & 15)
+    )
+  }
+  return data
+}
 function Editor({ work, t, l, act, busy, back }) {
-  const [files, change] = useState({}),
-    [recording, record] = useState(false),
+  const [lang, selectLang] = useState(Object.keys(languages)[l] || 'he')
+  const [tracks, saveTracks] = useState({})
+  const [texts, write] = useState({})
+  const [captions, caption] = useState({})
+  const files = { ...tracks[lang], music: tracks.music }
+  function change(fn) {
+    saveTracks((old) => {
+      const { music, ...local } = fn({ ...old[lang], music: old.music })
+      return { ...old, music, [lang]: local }
+    })
+  }
+  const voices = Object.keys(tracks).filter(
+    (k) => k !== 'music' && voiced(tracks[k]),
+  )
+  const versions = voices.length ? voices : [lang]
+  const invalid = versions.some(
+    (k) => captions[k] && (texts[k]?.length || 0) > 1200,
+  )
+  const [recording, record] = useState(false),
     [loading, prepare] = useState(false)
   const [x, update] = useState({
     seconds: 15,
@@ -207,13 +240,32 @@ function Editor({ work, t, l, act, busy, back }) {
   const set = (patch) => update((old) => ({ ...old, ...patch }))
   const blocked = busy || loading || recording
   function render() {
+    const missing = Object.keys(texts).filter(
+      (k) => texts[k]?.trim() && !voiced(tracks[k]),
+    )
+    if (
+      missing.length &&
+      !confirm(
+        missing.map((k) => languages[k]).join(', ') +
+          ' — ' +
+          t(
+            'для текста нет записи голоса. Создать ролик без этой озвучки? Черновики текста будут закрыты.|אין הקלטה לטקסט. ליצור ללא הקריינות? הטיוטות ייסגרו.|لا يوجد تسجيل للنص. هل تريد المتابعة بدون هذا الصوت؟ ستُغلق المسودات.|No voice recorded for this text. Continue without this narration? Drafts will close.',
+          ),
+      )
+    )
+      return
     const form = new FormData()
     form.set('id', work.id)
-    form.set('lang', ['ru', 'he', 'ar', 'en'][l])
+    form.set('lang', versions[0])
     for (const [k, v] of Object.entries(x))
       if (v != null) form.set(k, String(v))
-    if (Object.values(files).some(Boolean))
-      form.set('voice', new Blob([mixSamples(files, x.seconds)]), 'mix.pcm')
+    for (const k of versions) {
+      if (captions[k]) form.set('captions_' + k, texts[k] || '')
+      if (voices.length || tracks.music) {
+        const pcm = mixSamples({ ...tracks[k], music: tracks.music }, x.seconds)
+        form.set('mix_' + k, new Blob([compact(pcm)]), 'audio.ulaw')
+      }
+    }
     act('render', form)
   }
   return (
@@ -263,7 +315,53 @@ function Editor({ work, t, l, act, busy, back }) {
           </select>
         </label>
       </div>
+      <h4>{t('Озвучка|קריינות|التعليق الصوتي|Narration')}</h4>
+      <p>
+        {t(
+          'Начните с любого языка. Запишите голос или загрузите озвучку, затем выберите другой язык и повторите. Музыка общая. Все записанные версии войдут в один ролик.|התחילו בכל שפה. הקליטו או העלו קריינות, ואז בחרו שפה נוספת. המוזיקה משותפת. כל ההקלטות ייכללו בסרטון אחד.|ابدأ بأي لغة. سجّل صوتك أو ارفع التسجيل ثم اختر لغة إضافية. الموسيقى مشتركة وجميع التسجيلات في فيديو واحد.|Start in any language. Record or upload narration, then choose another language. All recorded versions share the music and appear in one video.',
+        )}
+      </p>
+      <div className="row">
+        {Object.entries(languages).map(([k, name]) => (
+          <button
+            type="button"
+            data-voice={k}
+            key={k}
+            disabled={blocked}
+            aria-pressed={k === lang}
+            className={k === lang ? 'primary' : ''}
+            onClick={() => selectLang(k)}
+          >
+            {name}
+            {voiced(tracks[k]) ? ' ✓' : ''}
+          </button>
+        ))}
+      </div>
+      <strong>
+        {languages[lang]} ·{' '}
+        {voiced(tracks[lang])
+          ? t('Голос записан|הוקלט|تم التسجيل|Recorded')
+          : t('Добавьте голос|הוסיפו קריינות|أضف صوتًا|Add voice')}
+      </strong>
+      {Object.keys(texts)
+        .filter((k) => k !== lang && texts[k])
+        .map((k) => (
+          <details key={k}>
+            <summary>{languages[k]}</summary>
+            <p
+              dir="auto"
+              style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}
+            >
+              {texts[k]}
+            </p>
+          </details>
+        ))}
       <SoundPanel
+        key={lang}
+        script={texts[lang] || ''}
+        write={(value) => write((prev) => ({ ...prev, [lang]: value }))}
+        caption={(v) => caption((prev) => ({ ...prev, [lang]: v }))}
+        enabled={!!captions[lang]}
         {...{
           files,
           change,
@@ -277,16 +375,29 @@ function Editor({ work, t, l, act, busy, back }) {
           prepare,
         }}
       />
-      {!Object.values(files).some(Boolean) && (
+      {!voices.length && !tracks.music && (
         <small>
           {t(
             'Без записи или загруженного звука ролик будет беззвучным.|ללא הקלטה או קובץ שמע הסרטון יהיה שקט.|بدون تسجيل أو صوت سيكون الفيديو صامتًا.|Without recorded or uploaded audio the clip will be silent.',
           )}
         </small>
       )}
+      <p>
+        {t('В ролике|בסרטון|في الفيديو|In video')} ·{' '}
+        {voices.length
+          ? voices.map((k) => languages[k]).join(' · ')
+          : t('Без речи|ללא קריינות|بدون تعليق|No narration')}
+      </p>
+      {invalid && (
+        <p role="alert">
+          {t(
+            'Сократите субтитры до 1200 знаков|קצרו כתוביות ל־1200 תווים|اختصر الترجمة إلى 1200 حرف|Shorten captions to 1200 characters',
+          )}
+        </p>
+      )}
       <button
         className="primary"
-        disabled={blocked || (x.captions?.length || 0) > 1200}
+        disabled={blocked || invalid}
         onClick={render}
       >
         {t(studio)}
@@ -294,7 +405,8 @@ function Editor({ work, t, l, act, busy, back }) {
     </section>
   )
 }
-function PrivatePlayer({ id, t }) {
+function PrivatePlayer({ id: base, versions = [], t }) {
+  const [id, choose] = useState(base)
   const ref = useRef(null)
   const [playing, play] = useState(false),
     [muted, mute] = useState(false),
@@ -310,6 +422,29 @@ function PrivatePlayer({ id, t }) {
     Math.floor(n / 60) + ':' + String(Math.floor(n % 60)).padStart(2, '0')
   return (
     <div className={css.player} onContextMenu={(e) => e.preventDefault()}>
+      {versions.length > 0 && (
+        <label>
+          {t('Версия ролика|גרסת הסרטון|نسخة الفيديو|Video version')}
+          <select
+            data-playback
+            value={id}
+            onChange={(e) => {
+              ref.current.pause()
+              play(false)
+              seek(0)
+              length(0)
+              fail(false)
+              choose(e.target.value)
+            }}
+          >
+            {versions.map((v) => (
+              <option key={v.id} value={v.id}>
+                {languages[v.lang]}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <video
         ref={ref}
         playsInline
@@ -546,7 +681,12 @@ export function ArtistPortal({ t, l, legacy }) {
                     <div className={css.grid}>
                       {data.clips.map((c) => (
                         <article key={c.id}>
-                          <PrivatePlayer key={c.id} t={t} id={c.id} />
+                          <PrivatePlayer
+                            key={c.id}
+                            t={t}
+                            id={c.id}
+                            versions={c.versions}
+                          />
                           <strong>
                             {data.works.find((w) => w.id === c.work)?.title}
                           </strong>

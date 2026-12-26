@@ -28,6 +28,10 @@ function Listen({ file, level }) {
 }
 
 export function SoundPanel({
+  script,
+  write,
+  enabled,
+  caption,
   files,
   change,
   x,
@@ -39,11 +43,7 @@ export function SoundPanel({
   loading,
   prepare,
 }) {
-  const [script, write] = useState(x.captions || '')
-  function updateScript(value) {
-    write(value)
-    if (x.captions != null) set({ captions: value })
-  }
+  const updateScript = write
   const rec = useRef(null),
     [error, fail] = useState(''),
     [elapsed, time] = useState(0)
@@ -194,15 +194,15 @@ export function SoundPanel({
       <label>
         <input
           type="checkbox"
-          checked={x.captions != null}
+          checked={enabled}
           disabled={busy || recording}
-          onChange={(e) => set({ captions: e.target.checked ? script : null })}
+          onChange={(e) => caption(e.target.checked)}
         />
         {t(
           'Показать текст на видео по фразам · до 1200 знаков|הצגת כתוביות עד 1200 תווים|عرض النص حتى 1200 حرف|Show captions · up to 1200 characters',
         )}
       </label>
-      {x.captions != null && <p>{script.length} / 1200</p>}
+      {enabled && <p>{script.length} / 1200</p>}
       <small>
         {t(
           'Читайте текст при записи или загрузите его озвучку. Сам текст не слышен.|קראו בהקלטה או העלו קריינות. הטקסט אינו שמע.|اقرأ النص أو حمّل التعليق الصوتي.|Read while recording or upload narration. Text alone is silent.',

@@ -39,7 +39,11 @@ test('Artist signup, review, private video with audio and owner isolation',async
  assert.equal(store.publicMedia(work.id),null)
  const render={op:'render',id:work.id,lang:'ru',seconds:5,template:'room',format:'portrait',captions:'Пример',voice:new Blob([new Int16Array(22050*5)])}
  assert.equal((await call(render,'b')).status,404)
- assert.equal((await call(render)).status,200)
+ const multi={...render}
+ delete multi.voice
+ for(const k of ['ru','he','ar','en'])multi['mix_'+k]=new Blob([new Uint8Array(22050*5).fill(255)])
+ assert.equal((await call({...multi,mix_en:new Blob(['bad'])})).status,400)
+ assert.equal((await call(multi)).status,200)
  let state
  for(let i=0;i<180;i++){
   await new Promise(done=>setTimeout(done,250))
@@ -48,6 +52,12 @@ test('Artist signup, review, private video with audio and owner isolation',async
  }
  assert.equal(state.clips.length,1)
  const {id}=state.clips[0]
+ const versions=state.clips[0].versions
+ assert.deepEqual(versions.map(v=>v.lang),['ru','he','ar','en'])
+ for(const v of versions){
+   assert.equal((await call(null,'b',v.id)).status,404)
+   assert.ok(Buffer.from(await (await call(null,'a',v.id)).arrayBuffer()).includes('mp4a'))
+ }
  const playback=await call(null,'a',id)
  assert.equal(playback.headers.get('content-type'),'video/mp4')
  assert.ok(Buffer.from(await playback.arrayBuffer()).includes('mp4a'))
@@ -56,5 +66,5 @@ test('Artist signup, review, private video with audio and owner isolation',async
  assert.equal((await call({op:'submit',id})).status,400)
  assert.equal(store.bootstrap().media.length,1)
  assert.equal((await call({op:'remove',id})).status,200)
- assert.equal((await call(null,'a',id)).status,404)
+ for(const v of versions)assert.equal((await call(null,'a',v.id)).status,404)
 })
