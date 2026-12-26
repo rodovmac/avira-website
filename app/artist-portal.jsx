@@ -1,5 +1,5 @@
 'use client'
-import { useEffect, useState, useRef } from 'react'
+import { useMemo, useEffect, useState, useRef } from 'react'
 import { ArtworkPhoto } from './wall'
 import { SoundPanel } from './studio-audio'
 import { mixSamples } from '../lib/audio-mix.mjs'
@@ -220,7 +220,10 @@ function Editor({ work, t, l, act, busy, back }) {
   const [tracks, saveTracks] = useState({})
   const [texts, write] = useState({})
   const [captions, caption] = useState({})
-  const files = { ...tracks[lang], music: tracks.music }
+  const files = useMemo(
+    () => ({ ...tracks[lang], music: tracks.music }),
+    [tracks, lang],
+  )
   function change(fn) {
     saveTracks((old) => {
       const { music, ...local } = fn({ ...old[lang], music: old.music })
@@ -235,24 +238,24 @@ function Editor({ work, t, l, act, busy, back }) {
     tracks.he?.narration?.generated &&
     tracks.he.narration.generated !== subs?.he
   const invalid = subMode
-    ? !subs ||
+    ? !original.trim() ||
       stale ||
-      !voices.length ||
-      Object.values(subs).some((v) => !v.trim())
+      original.length > 1200 ||
+      (subs && Object.values(subs).some((v) => !v.trim()))
     : versions.some((k) => captions[k] && (texts[k]?.length || 0) > 1200)
   const [recording, record] = useState(false),
     [loading, prepare] = useState(false)
   const [x, update] = useState({
     seconds: 15,
-    format: 'portrait',
-    template: 'room',
+    format: 'artwork',
+    template: 'full',
     captions: null,
   })
   const set = (patch) => update((old) => ({ ...old, ...patch }))
   const blocked = busy || loading || recording
-  async function processScript(op) {
+  async function processScript(op, input = original, language = source) {
     const voice = op === 'speak'
-    const text = voice ? subs?.he : original
+    const text = voice ? subs?.he : input
     if (!text?.trim() || text.length > (voice ? 950 : 1200)) {
       alert(
         t(
@@ -287,7 +290,7 @@ function Editor({ work, t, l, act, busy, back }) {
     try {
       const form = new FormData()
       form.set('op', op)
-      form.set('from', voice ? 'he' : source)
+      form.set('from', voice ? 'he' : language)
       form.set('text', text)
       const data = await request(form)
       if (voice) {
@@ -323,7 +326,9 @@ function Editor({ work, t, l, act, busy, back }) {
         }))
       } else {
         if (!data.subtitles) throw Error()
-        translated(data.subtitles)
+        if (subMode) translated(data.subtitles)
+        notify('')
+        return data.subtitles
       }
       notify('')
     } catch {
@@ -336,12 +341,29 @@ function Editor({ work, t, l, act, busy, back }) {
       prepare(false)
     }
   }
-  function render() {
+  async function render() {
+    for (const player of document.querySelectorAll('.av-box audio'))
+      player.pause()
+    const plain = !subMode && !voices.length
+    const scripts = Object.keys(texts).filter((k) => texts[k]?.trim())
+    const auto = plain && scripts.length > 0
+    let subtitles = subMode ? subs : null
+    if (auto || (subMode && !subs)) {
+      const k = auto ? (texts[lang]?.trim() ? lang : scripts[0]) : source
+      subtitles = await processScript(
+        'translateScript',
+        auto ? texts[k] : original,
+        k,
+      )
+      if (!subtitles) return
+      if (auto) for (const key of scripts) subtitles[key] = texts[key].trim()
+    }
     const missing = Object.keys(texts).filter(
       (k) => texts[k]?.trim() && !voiced(tracks[k]),
     )
     if (
       !subMode &&
+      !auto &&
       missing.length &&
       !confirm(
         missing.map((k) => languages[k]).join(', ') +
@@ -355,14 +377,14 @@ function Editor({ work, t, l, act, busy, back }) {
     const form = new FormData()
     form.set('id', work.id)
     form.set('lang', versions[0])
-    if (subMode) {
+    if (subtitles) {
       form.set('subtitleMode', 'yes')
-      for (const [k, v] of Object.entries(subs)) form.set('sub_' + k, v)
+      for (const [k, v] of Object.entries(subtitles)) form.set('sub_' + k, v)
     }
     for (const [k, v] of Object.entries(x))
       if (v != null) form.set(k, String(v))
     for (const k of versions) {
-      if (!subMode && captions[k]) form.set('captions_' + k, texts[k] || '')
+      if (!subtitles && captions[k]) form.set('captions_' + k, texts[k] || '')
       if (voices.length || tracks.music) {
         const pcm = mixSamples({ ...tracks[k], music: tracks.music }, x.seconds)
         form.set('mix_' + k, new Blob([compact(pcm)]), 'audio.ulaw')
@@ -399,6 +421,9 @@ function Editor({ work, t, l, act, busy, back }) {
             value={x.format}
             onChange={(e) => set({ format: e.target.value })}
           >
+            <option value="artwork">
+              {t('По размеру картины|לפי היצירה|حسب اللوحة|Match artwork')}
+            </option>
             <option value="portrait">9:16</option>
             <option value="square">1:1</option>
             <option value="wide">16:9</option>
@@ -411,6 +436,11 @@ function Editor({ work, t, l, act, busy, back }) {
             value={x.template}
             onChange={(e) => set({ template: e.target.value })}
           >
+            <option value="full">
+              {t(
+                'Картина на весь экран|יצירה במסך מלא|اللوحة بملء الشاشة|Full-frame artwork',
+              )}
+            </option>
             <option value="room">{t('Интерьер|חלל הבית|غرفة|Interior')}</option>
             <option value="gallery">{t('Галерея|גלריה|معرض|Gallery')}</option>
             <option value="detail">{t('Детали|פרטים|تفاصيل|Details')}</option>
@@ -427,7 +457,7 @@ function Editor({ work, t, l, act, busy, back }) {
           if (!subMode) {
             alert(
               t(
-                'Для субтитров загрузите текст сопровождения в TXT или вставьте его в поле. Речь не расшифровывается. Выберите язык текста и нажмите «Перевести». Звук останется на иврите.|לכתוביות העלו קובץ TXT או הדביקו טקסט. אין תמלול של הקול. בחרו את שפת המקור ולחצו על תרגום. הקול נשאר בעברית.|للترجمة ارفع ملف TXT أو ألصق النص. لن يتم تفريغ الصوت. اختر لغة النص واضغط ترجمة. يبقى الصوت بالعبرية.|Upload a TXT script or paste text for subtitles. Speech is not transcribed. Choose the source language and press Translate. Audio stays in Hebrew.',
+                'Для субтитров загрузите текст сопровождения в TXT или вставьте его в поле. Речь не расшифровывается. Выберите язык текста и нажмите «Перевести». Голос необязателен.|לכתוביות העלו קובץ TXT או הדביקו טקסט. אין תמלול של הקול. בחרו את שפת המקור ולחצו על תרגום. הקול נשאר בעברית.|للترجمة ارفع ملف TXT أو ألصق النص. لن يتم تفريغ الصوت. اختر لغة النص واضغط ترجمة. يبقى الصوت بالعبرية.|Upload a TXT script or paste text for subtitles. Speech is not transcribed. Choose the source language and press Translate. Audio stays in Hebrew.',
               ),
             )
             if (!original) {
@@ -452,7 +482,7 @@ function Editor({ work, t, l, act, busy, back }) {
         <section>
           <p>
             {t(
-              'Только иврит в звуке. Для титров нужен текст, речь не расшифровывается. Время показа фраз рассчитывается по длительности ролика.|הקול בעברית בלבד. כתוביות נוצרות מטקסט בלבד, ללא תמלול, לפי משך הסרטון.|الصوت بالعبرية فقط. الترجمة من النص فقط دون تفريغ، وتوقيتها حسب مدة الفيديو.|Hebrew audio only. Subtitles use the supplied text, never transcription. Timing follows clip length.',
+              'Озвучка на иврите необязательна. Для титров нужен текст, речь не расшифровывается. Время показа фраз рассчитывается по длительности ролика.|הקול בעברית בלבד. כתוביות נוצרות מטקסט בלבד, ללא תמלול, לפי משך הסרטון.|الصوت بالعبرية فقط. الترجمة من النص فقط دون تفريغ، وتوقيتها حسب مدة الفيديو.|Hebrew audio only. Subtitles use the supplied text, never transcription. Timing follows clip length.',
             )}
           </p>
           <label>
@@ -525,6 +555,7 @@ function Editor({ work, t, l, act, busy, back }) {
           ))}
       <SoundPanel
         key={subMode ? 'subtitle' : lang}
+        noVoice={!voices.length}
         subMode={subMode}
         script={subMode ? original : texts[lang] || ''}
         controls={
@@ -600,6 +631,14 @@ function Editor({ work, t, l, act, busy, back }) {
           prepare,
         }}
       />
+      {!voices.length && (
+        <p>
+          {t(
+            'Без голоса текст станет переключаемыми субтитрами на четырёх языках. Музыку можно оставить. При создании подтвердите перевод текста через Google.|ללא קריינות הטקסט יהפוך לכתוביות בארבע שפות. אפשר להשאיר מוזיקה. אשרו תרגום בגוגל בעת היצירה.|بدون صوت يتحول النص إلى ترجمة بأربع لغات. يمكن إبقاء الموسيقى. أكّد الترجمة عبر Google عند الإنشاء.|Without narration, text becomes selectable subtitles in four languages. Music is optional. Confirm Google translation when creating the clip.',
+          )}
+        </p>
+      )}
+      {!subMode && notice && <p role="status">{notice}</p>}
       {!voices.length && !tracks.music && (
         <small>
           {t(
@@ -649,7 +688,7 @@ function Editor({ work, t, l, act, busy, back }) {
 }
 function PrivatePlayer({ id: base, versions = [], t, subtitles, l }) {
   const [manual, pick] = useState(null)
-  const selected = manual ?? (l === 1 ? 'off' : Object.keys(languages)[l])
+  const selected = manual ?? Object.keys(languages)[l]
   const phrases =
     subtitles?.[selected]?.match(/.{1,45}(?:\s+|$)|.{1,45}/gu) || []
   const [id, choose] = useState(base)
@@ -666,6 +705,17 @@ function PrivatePlayer({ id: base, versions = [], t, subtitles, l }) {
         Math.floor((time / (duration || 1)) * phrases.length),
       )
     ]
+  const frame = useRef(null)
+  const [expanded, expand] = useState(false)
+  useEffect(() => {
+    const v = ref.current
+    const sync = () => expand(document.fullscreenElement === frame.current)
+    document.addEventListener('fullscreenchange', sync)
+    return () => {
+      v?.pause()
+      document.removeEventListener('fullscreenchange', sync)
+    }
+  }, [])
   const toggle = () => {
     const v = ref.current
     if (v.paused) v.play().catch(() => fail(true))
@@ -674,12 +724,14 @@ function PrivatePlayer({ id: base, versions = [], t, subtitles, l }) {
   const stamp = (n) =>
     Math.floor(n / 60) + ':' + String(Math.floor(n % 60)).padStart(2, '0')
   return (
-    <div className={css.player} onContextMenu={(e) => e.preventDefault()}>
+    <div
+      ref={frame}
+      className={css.player}
+      onContextMenu={(e) => e.preventDefault()}
+    >
       {subtitles && (
         <label>
-          {t(
-            'Субтитры · звук на иврите|כתוביות · קול בעברית|الترجمة · صوت عبري|Subtitles · Hebrew audio',
-          )}
+          {t('Язык субтитров|שפת הכתוביות|لغة الترجمة|Subtitle language')}
           <select
             data-subtitles
             value={selected}
@@ -802,6 +854,24 @@ function PrivatePlayer({ id: base, versions = [], t, subtitles, l }) {
         >
           {muted ? '🔇' : '🔊'}
         </button>
+        {typeof document !== 'undefined' && document.fullscreenEnabled && (
+          <button
+            type="button"
+            aria-label={t(
+              expanded
+                ? 'Свернуть|יציאה ממסך מלא|تصغير|Exit full screen'
+                : 'На весь экран|מסך מלא|ملء الشاشة|Full screen',
+            )}
+            onClick={() => {
+              ;(expanded
+                ? document.exitFullscreen()
+                : frame.current.requestFullscreen()
+              ).catch(() => {})
+            }}
+          >
+            {expanded ? '↙' : '⛶'}
+          </button>
+        )}
       </div>
       {failed && (
         <small role="alert">
@@ -961,7 +1031,14 @@ export function ArtistPortal({ t, l, legacy, directUpload }) {
   const work = data?.works?.find((w) => w.id === screen)
   const home = () => move('')
   return (
-    <section className={css.portal} ref={top}>
+    <section
+      className={css.portal}
+      ref={top}
+      onPlayCapture={(e) => {
+        for (const player of e.currentTarget.querySelectorAll('video,audio'))
+          if (player !== e.target && !player.paused) player.pause()
+      }}
+    >
       {busy && (
         <p role="status">{t('Сохраняем…|שומרים…|جارٍ الحفظ…|Saving…')}</p>
       )}

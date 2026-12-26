@@ -102,3 +102,21 @@
 .portal .player small {
   font-variant-numeric: tabular-nums;
 }
+
+.portal .player:fullscreen {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  background: #101818;
+  color: white;
+  padding: 8px;
+  overflow: auto;
+}
+.portal .player:fullscreen video {
+  width: 100%;
+  max-height: calc(100dvh - 172px);
+  object-fit: contain;
+}
+.portal .player:fullscreen small {
+  color: white;
+}

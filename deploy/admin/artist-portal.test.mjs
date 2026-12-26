@@ -71,13 +71,16 @@ test('Artist signup, review, private video with audio and owner isolation',async
  assert.equal((await call({op:'remove',id})).status,200)
  for(const v of versions)assert.equal((await call(null,'a',v.id)).status,404)
  const sub={he:'שלום',ru:'Привет',en:'Hello',ar:'مرحبا'}
- assert.equal((await call({...render,lang:'he',captions:'',subtitleMode:'yes',...Object.fromEntries(Object.entries(sub).map(([k,v])=>['sub_'+k,v]))})).status,200)
+ const silent={...render,lang:'ru',template:'full',format:'artwork'}
+ delete silent.voice
+ assert.equal((await call({...silent,captions:'',subtitleMode:'yes',...Object.fromEntries(Object.entries(sub).map(([k,v])=>['sub_'+k,v]))})).status,200)
  for(let i=0;i<100;i++){
   await new Promise(done=>setTimeout(done,250))
   state=await (await call()).json()
   if(state.job?.status!=='rendering')break
  }
  assert.deepEqual(state.clips[0].subtitles,sub)
+ assert.equal(Buffer.from(await (await call(null,'a',state.clips[0].id)).arrayBuffer()).includes('mp4a'),false)
  assert.equal((await (await call(null,'b')).json()).clips.length,0)
  assert.equal((await call({op:'remove',id:state.clips[0].id})).status,200)
  assert.equal(store.db.prepare('select count(*) n from clip_subtitles').get().n,0)

@@ -302,8 +302,8 @@ export function createPortal({ store, state, stream, body, json }) {
         lang = field('lang')
       check(
         lengths.includes(seconds) &&
-          ['portrait', 'square', 'wide'].includes(format) &&
-          ['room', 'detail', 'gallery'].includes(template) &&
+          ['artwork', 'portrait', 'square', 'wide'].includes(format) &&
+          ['full', 'room', 'detail', 'gallery'].includes(template) &&
           ['ru', 'he', 'ar', 'en'].includes(lang),
       )
       const mix = form.get('voice')
@@ -329,12 +329,7 @@ export function createPortal({ store, state, stream, body, json }) {
       check(!rendering && !processing, 429)
       let subtitles = null
       if (field('subtitleMode') === 'yes') {
-        check(
-          versions.length === 1 &&
-            versions[0].lang === 'he' &&
-            versions[0].voice &&
-            !versions[0].captions,
-        )
+        check(versions.length === 1 && !versions[0].captions)
         subtitles = Object.fromEntries(
           langs.map((k) => [k, field('sub_' + k, 1800)]),
         )

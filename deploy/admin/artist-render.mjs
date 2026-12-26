@@ -17,8 +17,21 @@ const formats = { portrait: [540, 960], square: [720, 720], wide: [960, 540] }
 export const lengths = [5, 7, 10, 15, 20, 30, 45, 60]
 export async function renderClip(images, info, s, tracks = {}) {
   const seconds = +s.seconds
-  requireValue(lengths.includes(seconds) && Object.hasOwn(formats, s.format))
-  const [w, h] = formats[s.format],
+  requireValue(
+    lengths.includes(seconds) &&
+      (s.format === 'artwork' || Object.hasOwn(formats, s.format)),
+  )
+  let dimensions = formats[s.format]
+  if (s.format === 'artwork') {
+    const { width, height } = await sharp(images[0], {
+      limitInputPixels: 24000000,
+    }).metadata()
+    const scale = 960 / Math.max(width, height)
+    dimensions = [width, height].map((n) =>
+      Math.max(2, 2 * Math.round((n * scale) / 2)),
+    )
+  }
+  const [w, h] = dimensions,
     dir = await mkdtemp(join(tmpdir(), 'avira-'))
   const ff = async (args) =>
     run(ffmpeg, ['-nostdin', '-loglevel', 'error', ...args], {
@@ -44,8 +57,9 @@ export async function renderClip(images, info, s, tracks = {}) {
           .toBuffer(),
       ),
     )
-    const room = s.template === 'room',
-      plans = seconds <= 7 ? [0, 1, 4] : [0, 1, 2, 3, 4]
+    const full = s.template === 'full',
+      room = s.template === 'room',
+      plans = full ? [0] : seconds <= 7 ? [0, 1, 4] : [0, 1, 2, 3, 4]
     const inputs = [],
       filters = []
     for (const [idx, plan] of plans.entries()) {
@@ -54,8 +68,8 @@ export async function renderClip(images, info, s, tracks = {}) {
       const src = source[(plan === 1 || plan === 2 ? plan : 0) % source.length]
       const rect = await sharp(src)
         .resize(
-          Math.round(w * (detail ? 1 : interior ? 0.62 : 0.84)),
-          Math.round(h * (detail ? 1 : interior ? 0.44 : 0.61)),
+          Math.round(w * (full || detail ? 1 : interior ? 0.62 : 0.84)),
+          Math.round(h * (full || detail ? 1 : interior ? 0.44 : 0.61)),
           {
             fit: detail ? 'cover' : 'inside',
             position: plan === 2 ? 'east' : 'centre',
@@ -65,7 +79,11 @@ export async function renderClip(images, info, s, tracks = {}) {
         .toBuffer({ resolveWithObject: true })
       const { width, height } = rect.info,
         x = Math.round((w - width) / 2),
-        y = detail ? 0 : Math.round(h * (interior ? 0.35 : 0.39) - height / 2)
+        y = full
+          ? Math.round((h - height) / 2)
+          : detail
+            ? 0
+            : Math.round(h * (interior ? 0.35 : 0.39) - height / 2)
       const svg = (body) =>
         Buffer.from(
           `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}">${body}</svg>`,
@@ -73,7 +91,15 @@ export async function renderClip(images, info, s, tracks = {}) {
       const base = svg(
         `<defs><linearGradient id="wall" x2="1" y2=".4"><stop stop-color="#fffaf1"/><stop offset="1" stop-color="#d3c4b2"/></linearGradient></defs><rect width="100%" height="100%" fill="url(#wall)"/>${interior ? `<rect x="10%" y="62%" width="80%" height="22%" rx="22" fill="#8c816c"/><rect x="7%" y="70%" width="86%" height="16%" rx="16" fill="#aba08b"/><rect x="15%" y="64%" width="18%" height="10%" rx="12" fill="#c17c51"/>` : ''}<rect x="${x - 6}" y="${y - 6}" width="${width + 12}" height="${height + 12}" fill="#493727"/>`,
       )
-      await sharp(base)
+      const background = full
+        ? await sharp(src)
+            .resize(w, h, { fit: 'cover' })
+            .blur(20)
+            .modulate({ brightness: 0.55 })
+            .png()
+            .toBuffer()
+        : base
+      await sharp(background)
         .composite([{ input: rect.data, left: x, top: y }])
         .png()
         .toFile(join(dir, idx + '.png'))
@@ -117,6 +143,14 @@ export async function renderClip(images, info, s, tracks = {}) {
         Math.round(((idx + 1) * seconds * 24) / plans.length) -
         Math.round((idx * seconds * 24) / plans.length)
       inputs.push('-i', idx + '.png', '-i', 't' + idx + '.png')
+      if (full) {
+        filters.push(
+          '[0:v]loop=loop=-1:size=1:start=0,fps=24,trim=end_frame=' +
+            frames +
+            ',setpts=PTS-STARTPTS,setsar=1,format=yuv420p[v0]',
+        )
+        continue
+      }
       const z = detail ? (s.template === 'detail' ? 1.6 : 1.25) : 1
       filters.push(
         `[${2 * idx}:v]scale=iw*2:ih*2,zoompan=z='${z}+0.065*on/${frames}':x='(iw-iw/zoom)*${detail ? 'on/' + frames : '0.5'}':y='(ih-ih/zoom)/2':d=${frames}:s=${w}x${h}:fps=24[b${idx}];[b${idx}][${2 * idx + 1}:v]overlay=0:0,setsar=1,format=yuv420p[v${idx}]`,

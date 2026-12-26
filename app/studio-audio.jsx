@@ -28,6 +28,7 @@ function Listen({ file, level }) {
 }
 
 export function SoundPanel({
+  noVoice,
   subMode,
   controls,
   script,
@@ -196,7 +197,7 @@ export function SoundPanel({
       </label>
       {subMode ? (
         controls
-      ) : (
+      ) : noVoice ? null : (
         <>
           <label>
             <input

@@ -111,6 +111,7 @@ function Wave({ track, channel, seconds, range, select, active, label }) {
   )
 }
 export function Timeline({ files, change, t, seconds, disabled }) {
+  const [playing, setPlaying] = useState(false)
   const [key, K] = useState('music'),
     [range, R] = useState([0, Math.min(seconds, 5)]),
     [gain, G] = useState(0.2)
@@ -259,15 +260,30 @@ export function Timeline({ files, change, t, seconds, disabled }) {
           'Прослушать все дорожки вместе|האזנה למיקס|استمع إلى المزيج|Listen to the mix',
         )}
       </p>
-      <audio ref={ref} controls style={{ width: '100%' }} />
+      <audio
+        ref={ref}
+        onPlay={() => setPlaying(true)}
+        onPause={() => setPlaying(false)}
+        onEnded={() => setPlaying(false)}
+        controls
+        style={{ width: '100%' }}
+      />
       <button
         type="button"
         onClick={() => {
+          if (!ref.current.paused) {
+            ref.current.pause()
+            return
+          }
           ref.current.currentTime = from
           ref.current.play().catch(() => {})
         }}
       >
-        {t('▶ С начала выделения|▶ מהסימון|▶ من التحديد|▶ From selection')}
+        {playing
+          ? t('Ⅱ Пауза|Ⅱ השהיה|Ⅱ إيقاف مؤقت|Ⅱ Pause')
+          : t(
+              '▶ С начала выделения|▶ מהסימון|▶ من التحديد|▶ From selection',
+            )}
       </button>
     </fieldset>
   )
