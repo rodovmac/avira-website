@@ -19,7 +19,12 @@ export async function GET(request) {
         (process.env.AVIRA_ARTIST_PORT || '3011') +
         '/internal/catalog' +
         (watch
-          ? '?watch=' + watch
+          ? '?watch=' +
+            watch +
+            '&lang=' +
+            encodeURIComponent(
+              new URL(request.url).searchParams.get('lang') || '',
+            )
           : '?lang=' +
             encodeURIComponent(
               new URL(request.url).searchParams.get('lang') || '',

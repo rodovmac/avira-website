@@ -16,6 +16,8 @@ export function createStore(path) {
   CREATE TABLE IF NOT EXISTS artist_clips(id TEXT PRIMARY KEY, artist_id TEXT NOT NULL REFERENCES artists(id), work TEXT NOT NULL REFERENCES media(id), file_key TEXT UNIQUE, created INTEGER NOT NULL);
   CREATE TABLE IF NOT EXISTS media(id TEXT PRIMARY KEY,artist_id TEXT NOT NULL REFERENCES artists(id),kind TEXT NOT NULL,title TEXT NOT NULL,artwork_code TEXT NOT NULL,description TEXT NOT NULL,mime TEXT NOT NULL,file_key TEXT NOT NULL,status TEXT NOT NULL,reason TEXT NOT NULL,version INTEGER NOT NULL,created INTEGER NOT NULL,reviewed INTEGER,reviewer TEXT);
   CREATE TABLE IF NOT EXISTS uploaded_videos(video TEXT PRIMARY KEY REFERENCES media(id),work TEXT NOT NULL REFERENCES media(id));
+  CREATE TABLE IF NOT EXISTS video_locales(video TEXT PRIMARY KEY REFERENCES uploaded_videos(video),lang TEXT NOT NULL CHECK(lang IN ('ru','he','ar','en')),parent TEXT REFERENCES uploaded_videos(video));
+  CREATE INDEX IF NOT EXISTS video_family ON video_locales(parent,lang);
   CREATE TABLE IF NOT EXISTS audit(id TEXT PRIMARY KEY,actor TEXT NOT NULL,action TEXT NOT NULL,entity TEXT NOT NULL,detail TEXT NOT NULL,created INTEGER NOT NULL);
   CREATE TABLE IF NOT EXISTS sessions(token_hash TEXT PRIMARY KEY,email TEXT NOT NULL,subject TEXT NOT NULL,expires INTEGER NOT NULL,csrf TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS login_attempts(browser_hash TEXT PRIMARY KEY,state TEXT NOT NULL,nonce TEXT NOT NULL,verifier TEXT NOT NULL,expires INTEGER NOT NULL);
@@ -52,6 +54,11 @@ export function createStore(path) {
       const w=media(input.videoWork)
       if(input.kind!=='artwork_video'||w.artist_id!==a.id||w.kind!=='artwork_photo')throw new Problem(400,'Invalid work')
       db.prepare('INSERT INTO uploaded_videos VALUES(?,?)').run(id,w.id)
+      if(input.videoParent){
+        const base=db.prepare('SELECT u.work,l.parent FROM uploaded_videos u LEFT JOIN video_locales l ON l.video=u.video WHERE u.video=?').get(input.videoParent)
+        if(!base||base.work!==w.id||base.parent||!['ru','he','ar','en'].includes(input.videoLang))throw new Problem(400,'Invalid video variant')
+        db.prepare('INSERT INTO video_locales VALUES(?,?,?)').run(id,input.videoLang,input.videoParent)
+      }
     }
     audit(actor,'media.submitted',id);return media(id)})
   }

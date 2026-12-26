@@ -61,7 +61,7 @@ export function createPortal({ store, state, stream, body, json }) {
   }
   const receive = createUploads()
   const uploaded = db.prepare(
-    'SELECT v.id,v.status,v.reason,u.work FROM uploaded_videos u JOIN media v ON v.id=u.video WHERE v.artist_id=? ORDER BY v.created DESC',
+    'SELECT v.id,v.status,v.reason,u.work,l.lang FROM uploaded_videos u JOIN media v ON v.id=u.video LEFT JOIN video_locales l ON l.video=v.id WHERE v.artist_id=? ORDER BY v.created DESC',
   )
   async function finishUpload(a, w, actor, s) {
     rendering = true

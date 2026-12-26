@@ -9,6 +9,7 @@ type PublicWork = {
   slug: string
   pending?: boolean
   video?: boolean
+  videoLocales?: string[]
   subtitles?: Record<string, string>
 }
 function parse(work: PublicWork) {

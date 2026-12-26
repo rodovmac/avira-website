@@ -874,12 +874,17 @@ export function PrivatePlayer({
   subtitles,
   l,
   publicWork = false,
+  videoLocales = [],
 }) {
   const [manual, pick] = useState(null)
   useEffect(() => {
     pick(null)
   }, [l])
   const selected = manual ?? Object.keys(languages)[l]
+  const siteLang = Object.keys(languages)[l]
+  const variant = videoLocales.includes(siteLang) ? siteLang : ''
+  const resume = useRef(null)
+  const previousVariant = useRef(variant)
   const phrases =
     subtitles?.[selected]?.match(/.{1,45}(?:\s+|$)|.{1,45}/gu) || []
   const [id, choose] = useState(base)
@@ -889,6 +894,10 @@ export function PrivatePlayer({
     [time, seek] = useState(0),
     [duration, length] = useState(0),
     [failed, fail] = useState(false)
+  if (previousVariant.current !== variant) {
+    previousVariant.current = variant
+    resume.current = { time, playing }
+  }
   const line =
     phrases[
       Math.min(
@@ -974,7 +983,7 @@ export function PrivatePlayer({
                 }
               : undefined
           }
-          autoPlay={publicWork}
+          autoPlay={publicWork && (resume.current?.playing ?? true)}
           ref={ref}
           playsInline
           controlsList="nodownload noremoteplayback"
@@ -982,13 +991,27 @@ export function PrivatePlayer({
           disablePictureInPicture
           draggable={false}
           preload="metadata"
-          src={publicWork ? '/api/catalog?watch=' + id : media(id)}
+          src={
+            publicWork
+              ? '/api/catalog?watch=' + id + (variant ? '&lang=' + variant : '')
+              : media(id)
+          }
           onClick={toggle}
           onPlay={() => play(true)}
           onPause={() => play(false)}
           onTimeUpdate={(e) => seek(e.currentTarget.currentTime)}
           onError={() => fail(true)}
-          onLoadedMetadata={(e) => length(e.currentTarget.duration)}
+          onLoadedMetadata={(e) => {
+            const video = e.currentTarget
+            length(video.duration)
+            fail(false)
+            if (resume.current) {
+              video.currentTime = Math.min(resume.current.time, video.duration)
+              if (resume.current.playing) video.play().catch(() => {})
+              else video.pause()
+              resume.current = null
+            }
+          }}
         />
         {line && (
           <span data-line dir="auto" className={css.subtitle}>
@@ -1388,6 +1411,7 @@ export function ArtistPortal({ t, l, legacy, directUpload }) {
                           </strong>
                           <PrivatePlayer t={t} l={l} id={c.id} />
                           <small>
+                            {c.lang && languages[c.lang] + ' · '}
                             {t(captions[c.status])} {c.reason}
                           </small>
                           {['pending', 'approved'].includes(c.status) && (
@@ -1552,6 +1576,7 @@ export function PaintingDetail({ work, t, l }) {
           t={t}
           l={l}
           subtitles={work.subtitles}
+          videoLocales={work.videoLocales}
         />
       ) : (
         <img
