@@ -31,7 +31,7 @@ const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Re
 function json(res,status,data){res.writeHead(status,{...headers,'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(data))}
 function redirect(res,path,extra={}){res.writeHead(303,{...headers,...extra,Location:path});res.end()}
 const escape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
-function publicProfile(slug){const mapping=store.db.prepare('SELECT artist_id FROM public_profiles WHERE slug=?').get(slug);if(!mapping)throw new Problem(404,'Профиль не найден');const a=store.artist(mapping.artist_id);if(a.status!=='active')throw new Problem(404,'Профиль не опубликован');const title=a.mode==='anonymous'?a.pseudonym:a.name;const demo=!!store.db.prepare('SELECT slug FROM public_profiles WHERE slug=? AND artist_id=?').get('rodov-grigory',a.id);const rows=store.db.prepare("SELECT id FROM media WHERE artist_id=? AND status='approved' ORDER BY created DESC").all(a.id).map(row=>store.publicMedia(row.id)).filter(Boolean);return `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${escape(title)} — AVIRA</title><link rel="stylesheet" href="/admin/admin.css"></head><body><main class="public-profile"><header class="public-header"><a href="/">AVIRA</a><a href="/">В каталог</a></header><p class="kicker">${a.mode==='anonymous'?'Анонимный ':demo?'Тестовый ':''}профиль художника</p><h1>${escape(title)}</h1><a class="button" href="/#support">Написать AVIRA на сайте</a>${a.mode==='named'?`<p>${escape(a.bio)}</p>`:''}${demo?`<article class="card demo-art"><img src="/4.webp" alt="Берег солнца — демонстрационная работа"><div class="card-body"><h2>Берег солнца</h2><p>ART-4 · Демонстрационная работа</p><p class="sub">Изображение из тестового каталога. Используется для проверки сервиса и не заявлено как авторская работа художника.</p><p><a class="button" href="/#support">Написать AVIRA на сайте</a></p><small>Закрытый тест для приглашённых участников. Не указывайте личные контакты в сообщениях.</small></div></article>`:''}${rows.length?`<h2>Портфолио и видео</h2><section class="media-grid">${rows.map(m=>`<article class="card" id="painting-${escape(m.id)}"><div class="cover">${m.kind==='artwork_video'?`<video src="/avira-media/${m.id}" controls preload="metadata" playsinline aria-label="${escape(m.title)}"></video>`:`<img src="/avira-media/${m.id}" alt="${escape(m.title)}" loading="lazy">`}</div><div class="card-body"><h3>${escape(m.title)}</h3><p>${escape(m.description)}</p></div></article>`).join('')}</section>`:''}<footer class="note">AVIRA · Тестовая площадка · Покупка и оплата отключены.</footer></main></body></html>`}
+function publicProfile(slug){const mapping=store.db.prepare('SELECT artist_id FROM public_profiles WHERE slug=?').get(slug);if(!mapping)throw new Problem(404,'Профиль не найден');const a=store.artist(mapping.artist_id);if(a.status!=='active')throw new Problem(404,'Профиль не опубликован');const title=a.mode==='anonymous'?a.pseudonym:a.name;const demo=!!store.db.prepare('SELECT slug FROM public_profiles WHERE slug=? AND artist_id=?').get('rodov-grigory',a.id);const rows=store.db.prepare("SELECT id FROM media WHERE artist_id=? AND status='approved' ORDER BY created DESC").all(a.id).map(row=>store.publicMedia(row.id)).filter(Boolean);return `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${escape(title)} — AVIRA</title><link rel="stylesheet" href="/admin/admin.css"></head><body><main class="public-profile"><header class="public-header"><a href="/">AVIRA</a><a href="/">В каталог</a></header><p class="kicker">${a.mode==='anonymous'?'Анонимный ':demo?'Тестовый ':''}профиль художника</p><h1>${escape(title)}</h1><a class="button" href="/#support">Написать AVIRA на сайте</a>${a.mode==='named'?`<p>${escape(a.bio)}</p>`:''}${demo?`<article class="card demo-art"><img src="/4.webp" alt="Берег солнца — демонстрационная работа"><div class="card-body"><h2>Берег солнца</h2><p>ART-4 · Демонстрационная работа</p><p class="sub">Изображение из тестового каталога. Используется для проверки сервиса и не заявлено как авторская работа художника.</p><p><a class="button" href="/#support">Написать AVIRA на сайте</a></p><small>Закрытый тест для приглашённых участников. Не указывайте личные контакты в сообщениях.</small></div></article>`:''}${rows.length?`<h2>Портфолио и видео</h2><section class="media-grid">${rows.map(m=>`<article class="card" id="painting-${escape(m.id)}"><div class="cover">${m.kind==='artwork_video'?`<video src="/avira-media/${m.id}" controls preload="metadata" playsinline aria-label="${escape(m.title)}"></video>`:`<img src="/avira-media/${m.id}" alt="${escape(m.title)}" loading="lazy">`}</div><div class="card-body"><h3>${escape(m.title)}</h3><p>${escape(m.description)}</p>${m.kind==='artwork_photo'?`<a class="button" href="/?painting=${escape(m.id)}">Открыть картину</a>`:''}</div></article>`).join('')}</section>`:''}<footer class="note">AVIRA · Тестовая площадка · Покупка и оплата отключены.</footer></main></body></html>`}
 function session(req){const raw=cookies(req)[cookieName];if(!/^[A-Za-z0-9_-]{43}$/.test(raw??''))return null;const row=store.db.prepare('SELECT * FROM sessions WHERE token_hash=? AND expires>?').get(hash(raw),Date.now());return row&&allowed.has(row.email)?row:null}
 function permission(user,name){
  if(inboxOnly.has(user.email))return name==='AVIRA_SUPPORT_ADMINS'
@@ -65,11 +65,28 @@ export const server=createServer(async(req,res)=>{try{const url=new URL(req.url,
 if(path==='/internal/catalog'&&req.method==='GET'){
   const key=process.env.AVIRA_ADMIN_BRIDGE
   if(!key||key.length<32||req.headers.authorization!=='Bearer '+key)throw new Problem(403,'Forbidden')
+  const watch=url.searchParams.get('watch')
+  if(watch){
+    const file=store.db.prepare(`SELECT c.file_key,'video/mp4' mime FROM catalog_videos v
+      JOIN media m ON m.id=v.work AND v.version=m.version JOIN artists a ON a.id=m.artist_id
+      JOIN artist_clips c ON c.id=v.clip AND c.work=m.id AND c.artist_id=a.id
+      WHERE m.id=? AND m.status='approved' AND a.status='active' AND m.kind='artwork_photo'`).get(watch)
+    if(!file)throw new Problem(404,'Unavailable')
+    return await stream(req,res,file)
+  }
   const works=store.db.prepare(`SELECT m.id,m.title,m.description,p.slug,
     CASE WHEN a.mode='anonymous' THEN a.pseudonym ELSE a.name END AS artist
     FROM media m JOIN artists a ON a.id=m.artist_id JOIN public_profiles p ON p.artist_id=a.id
     WHERE m.kind='artwork_photo' AND m.status='approved' AND a.status='active'
     ORDER BY m.reviewed DESC,m.created DESC`).all()
+  const video=store.db.prepare(`SELECT s.subtitles FROM catalog_videos v
+    JOIN media m ON m.id=v.work AND m.version=v.version
+    JOIN artist_clips c ON c.id=v.clip AND c.work=m.id AND c.artist_id=m.artist_id
+    LEFT JOIN clip_subtitles s ON s.clip=c.id WHERE v.work=?`)
+  for(const work of works){
+    const row=video.get(work.id)
+    if(row){work.video=true;work.subtitles=JSON.parse(row.subtitles||'null')}
+  }
   return json(res,200,works)
 }
 if(path==='/internal/artist')return await portal(req,res,url)

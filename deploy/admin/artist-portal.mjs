@@ -42,6 +42,7 @@ export function createPortal({ store, state, stream, body, json }) {
   db.exec(
     'CREATE TABLE IF NOT EXISTS clip_subtitles(clip TEXT PRIMARY KEY REFERENCES artist_clips(id) ON DELETE CASCADE, subtitles TEXT NOT NULL)',
   )
+  db.exec('CREATE TABLE IF NOT EXISTS catalog_videos(work TEXT PRIMARY KEY REFERENCES media(id) ON DELETE CASCADE, clip TEXT UNIQUE NOT NULL REFERENCES artist_clips(id) ON DELETE CASCADE, version INTEGER NOT NULL, approved INTEGER NOT NULL)')
   const usage = new Map()
   let processing = false
   let rendering = false,

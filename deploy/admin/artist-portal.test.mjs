@@ -92,6 +92,17 @@ test('Artist signup, review, private video with audio and owner isolation',async
   if(state.job?.status!=='rendering')break
  }
  assert.deepEqual(state.clips[0].subtitles,sub)
+ const watch=()=>fetch(base+'/internal/catalog?watch='+work.id,{headers:{authorization:'Bearer '+process.env.AVIRA_ADMIN_BRIDGE,range:'bytes=0-15'}})
+ store.review(work.id,{version:3,status:'approved',rightsChecked:true,contentChecked:true,anonymityChecked:true},'test')
+ assert.equal((await watch()).status,404)
+ store.db.prepare('INSERT INTO catalog_videos VALUES(?,?,?,?)').run(work.id,state.clips[0].id,4,Date.now())
+ assert.deepEqual((await catalog())[0].subtitles,sub)
+ const stream=await watch()
+ assert.equal(stream.status,206)
+ assert.equal((await stream.arrayBuffer()).byteLength,16)
+ store.review(work.id,{version:4,status:'unpublished',reason:'test'},'test')
+ assert.equal((await watch()).status,404)
+ assert.deepEqual(await catalog(),[])
  assert.equal(Buffer.from(await (await call(null,'a',state.clips[0].id)).arrayBuffer()).includes('mp4a'),false)
  assert.equal((await (await call(null,'b')).json()).clips.length,0)
  assert.equal((await call({op:'remove',id:state.clips[0].id})).status,200)

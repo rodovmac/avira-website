@@ -7,6 +7,8 @@ type PublicWork = {
   description: string
   artist: string
   slug: string
+  video?: boolean
+  subtitles?: Record<string, string>
 }
 function parse(work: PublicWork) {
   const [size = '', medium = '', amount = ''] = work.description.split(' · ')
@@ -32,7 +34,10 @@ export function usePublished() {
           signal: controller.signal,
           cache: 'no-store',
         })
-        if (response.ok) set((await response.json()).map(parse))
+        if (response.ok) {
+          const rows = await response.json()
+          if (Array.isArray(rows)) set(rows.map(parse))
+        }
       } catch {}
     }
     refresh()
@@ -56,7 +61,7 @@ export function PublicTile({
       <a
         className="tile"
         style={{ display: 'block', color: 'inherit', textDecoration: 'none' }}
-        href={'/artists/' + encodeURIComponent(x.slug) + '/#painting-' + x.id}
+        href={'/?painting=' + x.id}
       >
         <img
           src={'/avira-media/' + x.id}
@@ -64,7 +69,10 @@ export function PublicTile({
           alt={x.title}
           loading="lazy"
         />
-        <strong dir="auto">{x.title}</strong>
+        <strong dir="auto">
+          {x.video ? '▶ ' : ''}
+          {x.title}
+        </strong>
         <span>
           <bdi>{x.artist}</bdi>
           {x.medium && (

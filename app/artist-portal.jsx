@@ -23,7 +23,7 @@ const videoTitle = 'Мои ролики|הסרטונים שלי|فيديوهات
 const studio = 'Создать ролик|יצירת סרטון|إنشاء فيديو|Create video'
 const add = 'Добавить картину|הוספת יצירה|إضافة لوحة|Add artwork'
 const privacy =
-  'Ролики видны только вам в кабинете AVIRA. Скачивание и отправка недоступны.|רק אתם יכולים לצפות בסרטונים בחשבון AVIRA. אין הורדה או שיתוף.|الفيديوهات متاحة لك فقط في حساب AVIRA دون تنزيل أو مشاركة.|Only you can watch these videos in AVIRA. No download or sharing.'
+  'Ролики приватны до отдельного разрешения на показ в каталоге. Скачивание и отправка недоступны.|הסרטונים פרטיים עד לאישור נפרד להצגה בקטלוג. אין הורדה או שיתוף.|الفيديوهات خاصة حتى الموافقة المنفصلة على عرضها في الكتالوج. لا تنزيل أو مشاركة.|Videos are private until separately approved for the catalog. No download or sharing.'
 async function request(body) {
   const res = await fetch(endpoint, {
     cache: 'no-store',
@@ -686,7 +686,14 @@ function Editor({ work, t, l, act, busy, back }) {
     </section>
   )
 }
-function PrivatePlayer({ id: base, versions = [], t, subtitles, l }) {
+export function PrivatePlayer({
+  id: base,
+  versions = [],
+  t,
+  subtitles,
+  l,
+  publicWork = false,
+}) {
   const [manual, pick] = useState(null)
   const selected = manual ?? Object.keys(languages)[l]
   const phrases =
@@ -773,6 +780,17 @@ function PrivatePlayer({ id: base, versions = [], t, subtitles, l }) {
       )}
       <div style={{ position: 'relative' }}>
         <video
+          style={
+            publicWork
+              ? {
+                  width: '100%',
+                  height: 'auto',
+                  maxHeight: '65vh',
+                  objectFit: 'contain',
+                }
+              : undefined
+          }
+          autoPlay={publicWork}
           ref={ref}
           playsInline
           controlsList="nodownload noremoteplayback"
@@ -780,7 +798,7 @@ function PrivatePlayer({ id: base, versions = [], t, subtitles, l }) {
           disablePictureInPicture
           draggable={false}
           preload="metadata"
-          src={media(id)}
+          src={publicWork ? '/api/catalog?watch=' + id : media(id)}
           onClick={toggle}
           onPlay={() => play(true)}
           onPause={() => play(false)}
@@ -1196,6 +1214,60 @@ export function ArtistPortal({ t, l, legacy, directUpload }) {
         )
       )}
       {error && <p role="alert">{t(error)}</p>}
+    </section>
+  )
+}
+
+export function PaintingDetail({ work, t, l }) {
+  const [watch, set] = useState(false)
+  if (!work)
+    return (
+      <p>
+        {t('Загрузка картины…|טוען יצירה…|جار تحميل اللوحة…|Loading artwork…')}
+      </p>
+    )
+  return (
+    <section className={css.portal}>
+      <h2 dir="auto">{work.title}</h2>
+      {work.video && (
+        <div className="row">
+          <button className={watch ? '' : 'primary'} onClick={() => set(false)}>
+            {t('Картина|יצירה|اللوحة|Painting')}
+          </button>
+          <button className={watch ? 'primary' : ''} onClick={() => set(true)}>
+            {t(
+              '▶ Смотреть ролик|▶ צפייה בסרטון|▶ مشاهدة الفيديو|▶ Watch video',
+            )}
+          </button>
+        </div>
+      )}
+      {watch && work.video ? (
+        <PrivatePlayer
+          publicWork
+          id={work.id}
+          t={t}
+          l={l}
+          subtitles={work.subtitles}
+        />
+      ) : (
+        <img
+          style={{ width: '100%', maxHeight: '68vh', objectFit: 'contain' }}
+          alt={work.title}
+          src={'/avira-media/' + work.id}
+        />
+      )}
+      <a
+        className="link"
+        href={'/artists/' + encodeURIComponent(work.slug) + '/'}
+      >
+        {work.artist}
+      </a>
+      <p
+        dir="auto"
+        style={{ whiteSpace: 'pre-line', overflowWrap: 'anywhere' }}
+      >
+        {work.description.replace(/^(\d+)Ч(\d+)/, '$1 × $2')}
+      </p>
     </section>
   )
 }
