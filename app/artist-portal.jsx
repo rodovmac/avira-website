@@ -695,6 +695,9 @@ export function PrivatePlayer({
   publicWork = false,
 }) {
   const [manual, pick] = useState(null)
+  useEffect(() => {
+    pick(null)
+  }, [l])
   const selected = manual ?? Object.keys(languages)[l]
   const phrases =
     subtitles?.[selected]?.match(/.{1,45}(?:\s+|$)|.{1,45}/gu) || []
@@ -1258,10 +1261,26 @@ export function PaintingDetail({ work, t, l }) {
       )}
       <a
         className="link"
-        href={'/artists/' + encodeURIComponent(work.slug) + '/'}
+        href={
+          '/artists/' +
+          encodeURIComponent(work.slug) +
+          '/?lang=' +
+          Object.keys(languages)[l]
+        }
       >
         {work.artist}
       </a>
+      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+        <a className="primary" href="/?contactSite=1">
+          {t('Написать в AVIRA|כתבו ל-AVIRA|راسل AVIRA|Message AVIRA')}
+        </a>
+        <a
+          className="primary"
+          href={'/?contactArtist=' + encodeURIComponent(work.slug)}
+        >
+          {t('Написать художнику|כתבו לאמן|راسل الفنان|Message the artist')}
+        </a>
+      </div>
       <p
         dir="auto"
         style={{ whiteSpace: 'pre-line', overflowWrap: 'anywhere' }}

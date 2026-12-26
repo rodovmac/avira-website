@@ -2,6 +2,7 @@ import { getDb } from '../../../db'
 import { isSameOriginWrite } from '../../auth'
 import {
   setupInbox,
+  artistChat,
   siteChat,
   inbox,
   answer,
@@ -47,6 +48,12 @@ export async function POST(req) {
       now = Date.now()
     if (now >= cleanup) {
       setupInbox(db)
+      db.prepare('DELETE FROM artist_notes WHERE created<?').run(
+        now - 7 * 86400000,
+      )
+      db.prepare(
+        "UPDATE artist_notes SET status='error' WHERE status IN ('queued','sending') AND created<?",
+      ).run(now - 86400000)
       db.prepare(
         "DELETE FROM tickets WHERE max(created,coalesce((SELECT updated FROM support_activity WHERE ticket=tickets.id),0))<=? AND NOT EXISTS(SELECT 1 FROM support_replies WHERE ticket=tickets.id AND status IN ('queued','sending'))",
       ).run(now - 90 * 86400000)
@@ -94,6 +101,28 @@ export async function POST(req) {
         return json({})
       }
       return denied()
+    }
+    if (x.op === 'artistRead' || x.op === 'artistSend') {
+      const key = process.env.AVIRA_ADMIN_BRIDGE
+      if (!key || key.length < 32) return denied()
+      const r = await fetch(
+        'http://127.0.0.1:' +
+          (process.env.AVIRA_ARTIST_PORT || '3011') +
+          '/internal/artist-contact?slug=' +
+          encodeURIComponent(clean(x.slug, 100)),
+        {
+          headers: { authorization: 'Bearer ' + key },
+          cache: 'no-store',
+          redirect: 'error',
+          signal: AbortSignal.timeout(5000),
+        },
+      )
+      if (!r.ok) return denied()
+      const contact = await r.json()
+      return json({
+        artist: contact.artist,
+        rows: artistChat(db, x, contact.phone),
+      })
     }
     if (x.op === 'siteSend' || x.op === 'siteRead') return json(siteChat(db, x))
     return denied()

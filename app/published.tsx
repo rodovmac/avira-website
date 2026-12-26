@@ -7,6 +7,7 @@ type PublicWork = {
   description: string
   artist: string
   slug: string
+  pending?: boolean
   video?: boolean
   subtitles?: Record<string, string>
 }
@@ -24,19 +25,29 @@ function parse(work: PublicWork) {
     cost,
   }
 }
-export function usePublished() {
+export function usePublished(l: number) {
   const [works, set] = useState<ReturnType<typeof parse>[]>([])
   useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>,
+      tries = 0
     const controller = new AbortController()
     async function refresh() {
       try {
-        const response = await fetch('/api/catalog', {
-          signal: controller.signal,
-          cache: 'no-store',
-        })
+        const response = await fetch(
+          '/api/catalog?lang=' + ['ru', 'he', 'ar', 'en'][l],
+          {
+            signal: controller.signal,
+            cache: 'no-store',
+          },
+        )
         if (response.ok) {
           const rows = await response.json()
-          if (Array.isArray(rows)) set(rows.map(parse))
+          if (Array.isArray(rows) && !controller.signal.aborted) {
+            set(rows.map(parse))
+            clearTimeout(timer)
+            if (rows.some((r) => r.pending) && tries++ < 20)
+              timer = setTimeout(refresh, 3000)
+          }
         }
       } catch {}
     }
@@ -44,9 +55,10 @@ export function usePublished() {
     window.addEventListener('focus', refresh)
     return () => {
       controller.abort()
+      clearTimeout(timer)
       window.removeEventListener('focus', refresh)
     }
-  }, [])
+  }, [l])
   return works
 }
 export function PublicTile({

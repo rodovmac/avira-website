@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { DatabaseSync } from 'node:sqlite'
 import { randomUUID } from 'node:crypto'
 import {
+  artistChat,
   siteChat,
   setupInbox,
   answer,
@@ -69,5 +70,37 @@ test('guest ticket: private history, one business notification and reply to orig
   )
   assert.notEqual(inbox(db, { support: true }).tickets[0].thread, first.thread)
   assert.equal(siteChat(db, { ...x, op: 'siteRead' }).length, 2)
+  db.close()
+})
+
+test('artist route uses the stored number, keeps messages out of support and requires consent', () => {
+  const db = new DatabaseSync(':memory:')
+  setupInbox(db)
+  const x = {
+    op: 'artistSend',
+    slug: 'abc',
+    id: randomUUID(),
+    key: 'a'.repeat(64),
+    body: 'hello',
+    phone: '0500000000',
+    address: business,
+    share: true,
+  }
+  const target = '972500000001'
+  assert.throws(() => artistChat(db, { ...x, share: false }, target))
+  assert.throws(() => artistChat(db, x, business))
+  const rows = artistChat(db, x, target)
+  assert.equal(rows[0].notice, 'queued')
+  assert.ok(!JSON.stringify(rows).includes(target))
+  assert.equal(artistChat(db, x, target).length, 1)
+  assert.deepEqual(artistChat(db, { ...x, op: 'artistRead', slug: 'xyz' }), [])
+  assert.deepEqual(siteChat(db, { ...x, op: 'siteRead' }), [])
+  assert.deepEqual(claim(db, false), {})
+  const job = claim(db, true)
+  assert.equal(job.address, '+' + target)
+  assert.match(job.reply, /972500000000/)
+  assert.deepEqual(claim(db, true), {})
+  receipt(db, true, { id: job.id, ok: true })
+  assert.equal(artistChat(db, { ...x, op: 'artistRead' })[0].notice, 'sent')
   db.close()
 })

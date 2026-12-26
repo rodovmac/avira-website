@@ -18,7 +18,12 @@ export async function GET(request) {
       'http://127.0.0.1:' +
         (process.env.AVIRA_ARTIST_PORT || '3011') +
         '/internal/catalog' +
-        (watch ? '?watch=' + watch : ''),
+        (watch
+          ? '?watch=' + watch
+          : '?lang=' +
+            encodeURIComponent(
+              new URL(request.url).searchParams.get('lang') || '',
+            )),
       {
         headers: {
           authorization: 'Bearer ' + key,

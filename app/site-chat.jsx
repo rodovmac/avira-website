@@ -14,6 +14,33 @@ import { whatsappNumber } from '../lib/whatsapp-number.mjs'
 import styles from './site-chat.module.css'
 
 export function SiteChat({ t, wa, auto = false }) {
+  const [slug, target] = useState('')
+  useEffect(() => {
+    if (!auto) return
+    const q = new URLSearchParams(location.search)
+    if (
+      q.has('contactArtist') ||
+      q.has('contactSite') ||
+      location.hash === '#support'
+    ) {
+      target(q.get('contactArtist') || 'support:')
+      history.replaceState(history.state, '', location.pathname)
+    }
+  }, [auto])
+  return (
+    <Chat
+      key={slug}
+      slug={slug === 'support:' ? '' : slug}
+      auto={!!slug}
+      reset={() => target('')}
+      t={t}
+      wa={wa}
+    />
+  )
+}
+function Chat({ slug, auto, reset, t, wa }) {
+  const [artist, name] = useState(''),
+    [share, consent] = useState(false)
   const dialog = useRef(null),
     key = useRef(''),
     nonce = useRef(''),
@@ -27,18 +54,27 @@ export function SiteChat({ t, wa, auto = false }) {
     [error, warn] = useState(false)
   const trigger = useRef(null)
   useEffect(() => {
-    if (auto && location.hash === '#support') trigger.current?.click()
+    if (auto) trigger.current?.click()
   }, [auto])
-  const label = t(
-    'Написать в WhatsApp|כתבו ב-WhatsApp|راسلنا عبر WhatsApp|Message us on WhatsApp',
-  )
+  const label = slug
+    ? t('Написать художнику|כתבו לאמן|راسل الفنان|Message the artist')
+    : t(
+        'Написать в WhatsApp|כתבו ב-WhatsApp|راسلنا عبر WhatsApp|Message us on WhatsApp',
+      )
   useEffect(() => {
     if (!open || busy) return
     let active = true
     async function refresh() {
       try {
-        const r = await post('siteRead', { key: key.current })
-        if (active) update(r)
+        const r = await post(slug ? 'artistRead' : 'siteRead', {
+          key: key.current,
+          slug,
+        })
+        if (active) {
+          if (slug) name(r.artist)
+          update(slug ? r.rows : r)
+          warn(false)
+        }
       } catch {
         if (active) warn(true)
       }
@@ -85,10 +121,15 @@ export function SiteChat({ t, wa, auto = false }) {
         ref={dialog}
         className={styles.panel}
         aria-label={label}
-        onClose={() => setOpen(false)}
+        onClose={() => {
+          setOpen(false)
+          if (auto) reset()
+        }}
       >
         <div className={styles.top}>
-          <strong>{label}</strong>
+          <strong>
+            {label} {artist && <bdi>· {artist}</bdi>}
+          </strong>
           <button
             type="button"
             aria-label={t('Закрыть|סגירה|إغلاق|Close')}
@@ -98,9 +139,13 @@ export function SiteChat({ t, wa, auto = false }) {
           </button>
         </div>
         <small>
-          {t(
-            'Сообщение сохранится в AVIRA. Ответ придёт в WhatsApp на указанный номер.|ההודעה תישמר ב-AVIRA. התשובה תישלח ב-WhatsApp למספר שהזנתם.|تُحفظ الرسالة لدى AVIRA ويصلك الرد عبر WhatsApp على الرقم المدخل.|AVIRA saves your message. We’ll reply on WhatsApp to the number you enter.',
-          )}
+          {slug
+            ? t(
+                'Сообщение поступит в WhatsApp художника. Для ответа он увидит ваш номер.|ההודעה תישלח לוואטסאפ של האמן עם המספר שלכם למענה.|ستصل الرسالة إلى واتساب الفنان وسيظهر رقمك للرد.|The artist will receive your message and reply number on WhatsApp.',
+              )
+            : t(
+                'Сообщение сохранится в AVIRA. Ответ придёт в WhatsApp на указанный номер.|ההודעה תישמר ב-AVIRA. התשובה תישלח ב-WhatsApp למספר שהזנתם.|تُحفظ الرسالة لدى AVIRA ويصلك الرد عبر WhatsApp على الرقم المدخل.|AVIRA saves your message. We’ll reply on WhatsApp to the number you enter.',
+              )}
         </small>
         <div className={styles.log} role="log" ref={log}>
           {items.map((r, i) => (
@@ -116,25 +161,37 @@ export function SiteChat({ t, wa, auto = false }) {
                 })}
               </small>
               <p dir="auto">{r.body}</p>
-              {r.notice && (
+              {slug ? (
                 <div className={styles.delivery} role="status">
-                  <strong>
-                    ✓{' '}
-                    {t(
-                      'Отправлено в AVIRA|נשלח ל-AVIRA|أُرسلت إلى AVIRA|Sent to AVIRA',
-                    )}
-                  </strong>
-                  <small>№ {r.id}</small>
-                  <small>
-                    {t(
-                      r.notice === 'sent'
-                        ? 'Копия отправлена в WhatsApp AVIRA|עותק נשלח ל-WhatsApp של AVIRA|أُرسلت نسخة إلى واتساب AVIRA|Copy sent to AVIRA WhatsApp'
-                        : r.notice === 'error'
-                          ? 'Копия в WhatsApp не подтверждена. Повторно отправлять не нужно.|שליחת העותק ב-WhatsApp לא אושרה. אין צורך לשלוח שוב.|لم يتأكد إرسال النسخة إلى واتساب. لا داعي لإعادة الإرسال.|WhatsApp copy unconfirmed. No need to resend.'
-                          : 'Отправляем копию в WhatsApp AVIRA…|שולחים עותק ל-WhatsApp של AVIRA…|جارٍ إرسال نسخة إلى واتساب AVIRA…|Sending copy to AVIRA WhatsApp…',
-                    )}
-                  </small>
+                  {t(
+                    r.notice === 'sent'
+                      ? 'Отправлено в WhatsApp художника|נשלח לוואטסאפ של האמן|أُرسل إلى واتساب الفنان|Sent to the artist’s WhatsApp'
+                      : r.notice === 'error'
+                        ? 'Отправка не подтверждена|השליחה לא אושרה|لم يتم تأكيد الإرسال|Sending not confirmed'
+                        : 'В очереди на отправку художнику|ממתין לשליחה לאמן|بانتظار الإرسال للفنان|Queued for the artist',
+                  )}
                 </div>
+              ) : (
+                r.notice && (
+                  <div className={styles.delivery} role="status">
+                    <strong>
+                      ✓{' '}
+                      {t(
+                        'Отправлено в AVIRA|נשלח ל-AVIRA|أُرسلت إلى AVIRA|Sent to AVIRA',
+                      )}
+                    </strong>
+                    <small>№ {r.id}</small>
+                    <small>
+                      {t(
+                        r.notice === 'sent'
+                          ? 'Копия отправлена в WhatsApp AVIRA|עותק נשלח ל-WhatsApp של AVIRA|أُرسلت نسخة إلى واتساب AVIRA|Copy sent to AVIRA WhatsApp'
+                          : r.notice === 'error'
+                            ? 'Копия в WhatsApp не подтверждена. Повторно отправлять не нужно.|שליחת העותק ב-WhatsApp לא אושרה. אין צורך לשלוח שוב.|لم يتأكد إرسال النسخة إلى واتساب. لا داعي لإعادة الإرسال.|WhatsApp copy unconfirmed. No need to resend.'
+                            : 'Отправляем копию в WhatsApp AVIRA…|שולחים עותק ל-WhatsApp של AVIRA…|جارٍ إرسال نسخة إلى واتساب AVIRA…|Sending copy to AVIRA WhatsApp…',
+                      )}
+                    </small>
+                  </div>
+                )
               )}
             </div>
           ))}
@@ -147,14 +204,15 @@ export function SiteChat({ t, wa, auto = false }) {
             warn(false)
             try {
               nonce.current ||= crypto.randomUUID()
-              update(
-                await post('siteSend', {
-                  key: key.current,
-                  id: nonce.current,
-                  body: text,
-                  phone: whatsappNumber(phone),
-                }),
-              )
+              const result = await post(slug ? 'artistSend' : 'siteSend', {
+                slug,
+                share,
+                key: key.current,
+                id: nonce.current,
+                body: text,
+                phone: whatsappNumber(phone),
+              })
+              update(slug ? result.rows : result)
               setSent(whatsappNumber(phone))
               set('')
               nonce.current = ''
@@ -215,7 +273,22 @@ export function SiteChat({ t, wa, auto = false }) {
               'Напишите сообщение…|כתבו הודעה…|اكتب رسالة…|Write a message…',
             )}
           />
-          {sent && (
+          {slug && (
+            <label>
+              <input
+                style={{ width: 'auto', display: 'inline' }}
+                type="checkbox"
+                required
+                disabled={busy}
+                checked={share}
+                onChange={(e) => consent(e.target.checked)}
+              />{' '}
+              {t(
+                'Разрешаю передать мой WhatsApp художнику для ответа|אני מסכים למסירת המספר שלי לאמן למענה|أوافق على مشاركة رقمي مع الفنان للرد|Share my WhatsApp number with the artist for a reply',
+              )}
+            </label>
+          )}
+          {!slug && sent && (
             <small role="status">
               {t(
                 'Отправлено в AVIRA. Ждите ответа в WhatsApp|ההודעה התקבלה. נענה ב-WhatsApp|تم استلام رسالتك. سنرد عبر WhatsApp|Message received. We’ll reply on WhatsApp',
@@ -232,12 +305,17 @@ export function SiteChat({ t, wa, auto = false }) {
           )}
           <button
             className="primary"
-            disabled={!text.trim() || !whatsappNumber(phone) || busy}
+            disabled={
+              (slug && (!share || !artist)) ||
+              !text.trim() ||
+              !whatsappNumber(phone) ||
+              busy
+            }
           >
             {t('Отправить|שליחה|إرسال|Send')}
           </button>
         </form>
-        {wa && (
+        {!slug && wa && (
           <a
             target="_blank"
             rel="noopener noreferrer"
