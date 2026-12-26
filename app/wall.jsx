@@ -21,7 +21,7 @@ async function post(op, key = '', body) {
     : response.json()
 }
 
-export function ReceiveWall({ t, onPhoto }) {
+export function ReceiveWall({ t, onPhoto, artwork = false }) {
   const [session, set] = useState(null),
     [busy, wait] = useState(false),
     [status, msg] = useState(''),
@@ -44,7 +44,11 @@ export function ReceiveWall({ t, onPhoto }) {
         const result = await post('poll', session.reader)
         if (!live) return
         if (result instanceof Blob) {
-          onPhoto(URL.createObjectURL(result))
+          onPhoto(
+            artwork
+              ? new File([result], 'artwork.jpg', { type: 'image/jpeg' })
+              : URL.createObjectURL(result),
+          )
           set(null)
           msg('Фото получено|התמונה התקבלה|تم استلام الصورة|Photo received')
         } else msg('')
@@ -71,7 +75,7 @@ export function ReceiveWall({ t, onPhoto }) {
       const qr = await import('qrcode')
       const { reader, writer } = await post('start')
       const image = await qr.default.toDataURL(
-        location.origin + '/#wall=' + writer,
+        location.origin + (artwork ? '/#art=' : '/#wall=') + writer,
         { width: 360, margin: 4 },
       )
       tick(600)
@@ -100,7 +104,9 @@ export function ReceiveWall({ t, onPhoto }) {
           </strong>
           <span>
             {t(
-              'Наведите камеру телефона на код. Откройте ссылку и отправьте снимок стены. Оставьте это окно открытым.|סרקו את הקוד בטלפון, פתחו את הקישור ושלחו תמונת קיר. השאירו חלון זה פתוח.|امسح الرمز بهاتفك وافتح الرابط وأرسل صورة الحائط. اترك النافذة مفتوحة.|Scan with your phone camera, open the link and send a wall photo. Keep this window open.',
+              artwork
+                ? 'Отсканируйте код телефоном. Сфотографируйте картину или выберите её из галереи и нажмите «Отправить на компьютер». Оставьте это окно открытым.|סרקו בטלפון, צלמו את היצירה או בחרו תמונה ושלחו למחשב. השאירו חלון זה פתוח.|امسح الرمز بهاتفك، صوّر اللوحة أو اختر صورتها وأرسلها إلى الكمبيوتر. اترك النافذة مفتوحة.|Scan with your phone. Take or select an artwork photo and tap Send to computer. Keep this window open.'
+                : 'Наведите камеру телефона на код. Откройте ссылку и отправьте снимок стены. Оставьте это окно открытым.|סרקו את הקוד בטלפון, פתחו את הקישור ושלחו תמונת קיר. השאירו חלון זה פתוח.|امسح الرمز بهاتفك وافتح الرابط وأرسل صورة الحائط. اترك النافذة مفتوحة.|Scan with your phone camera, open the link and send a wall photo. Keep this window open.',
             )}
           </span>
           <button type="button" onClick={() => set(null)}>
@@ -112,7 +118,65 @@ export function ReceiveWall({ t, onPhoto }) {
     </div>
   )
 }
-export function SendWall({ t, code, lang }) {
+export function ArtworkPhoto({ t, photo, onChange, busy }) {
+  const [preview, setPreview] = useState('')
+  useEffect(() => {
+    if (!photo) {
+      setPreview('')
+      return
+    }
+    const url = URL.createObjectURL(photo)
+    setPreview(url)
+    return () => URL.revokeObjectURL(url)
+  }, [photo])
+  const title = t('Фото картины|תמונת היצירה|صورة اللوحة|Artwork photo')
+  return (
+    <div className={css.artwork}>
+      <strong>{title}</strong>
+      {photo ? (
+        <>
+          <img src={preview || undefined} alt={title} />
+          <span role="status">
+            ✓{' '}
+            {t(
+              'Фото добавлено в форму|התמונה נוספה לטופס|أضيفت الصورة إلى النموذج|Photo added to form',
+            )}
+          </span>
+          <button
+            className="link"
+            type="button"
+            disabled={busy}
+            onClick={() => onChange(null)}
+          >
+            {t(
+              'Убрать и выбрать другое фото|הסרה ובחירת תמונה אחרת|إزالة واختيار صورة أخرى|Remove and choose another photo',
+            )}
+          </button>
+        </>
+      ) : (
+        <>
+          <ReceiveWall t={t} artwork onPhoto={onChange} />
+          <label>
+            {t(
+              'Или выберите файл на устройстве|או בחרו קובץ במכשיר|أو اختر ملفًا من الجهاز|Or choose a file on this device',
+            )}
+            <input
+              type="file"
+              accept="image/*"
+              required
+              disabled={busy}
+              onChange={(e) => {
+                const f = e.target.files?.[0]
+                if (f) onChange(f)
+              }}
+            />
+          </label>
+        </>
+      )}
+    </div>
+  )
+}
+export function SendWall({ t, code, lang, artwork = false }) {
   const [url, show] = useState(''),
     [busy, wait] = useState(false),
     [status, msg] = useState(''),
@@ -170,11 +234,19 @@ export function SendWall({ t, code, lang }) {
         <strong>AVIRA</strong>
         {lang}
       </div>
-      <h2>{t('Фото стены|תמונת הקיר|صورة الحائط|Wall photo')}</h2>
+      <h2>
+        {t(
+          artwork
+            ? 'Фото картины|תמונת היצירה|صورة اللوحة|Artwork photo'
+            : 'Фото стены|תמונת הקיר|صورة الحائط|Wall photo',
+        )}
+      </h2>
       {done ? (
         <p role="status">
           {t(
-            'Снимок отправлен. Вернитесь к примерке на компьютере.|התמונה נשלחה. חזרו למחשב.|تم إرسال الصورة. ارجع إلى الكمبيوتر.|Photo sent. Return to your computer.',
+            artwork
+              ? 'Фото отправлено. Вернитесь к форме художника на компьютере и проверьте снимок.|התמונה נשלחה. חזרו לטופס האמן במחשב ובדקו אותה.|أُرسلت الصورة. ارجع إلى نموذج الفنان على الكمبيوتر لمراجعتها.|Photo sent. Return to the artist form on your computer to check it.'
+              : 'Снимок отправлен. Вернитесь к примерке на компьютере.|התמונה נשלחה. חזרו למחשב.|تم إرسال الصورة. ارجع إلى الكمبيوتر.|Photo sent. Return to your computer.',
           )}
         </p>
       ) : (
@@ -186,7 +258,11 @@ export function SendWall({ t, code, lang }) {
           </p>
           <label>
             <Camera />
-            {t('Снять стену|צילום קיר|تصوير الحائط|Take photo')}
+            {t(
+              artwork
+                ? 'Сфотографировать картину|צילום היצירה|تصوير اللوحة|Photograph artwork'
+                : 'Снять стену|צילום קיר|تصوير الحائط|Take photo',
+            )}
             <input
               disabled={busy}
               type="file"

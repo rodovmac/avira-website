@@ -47,3 +47,25 @@
   max-height: 38vh;
   border-radius: 10px;
 }
+
+.artwork {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.artwork input {
+  display: block;
+  width: 100%;
+  min-width: 0;
+}
+.artwork img {
+  max-width: 100%;
+  height: auto;
+  max-height: 300px;
+  object-fit: contain;
+  justify-self: center;
+}
+.artwork span[role='status'] {
+  text-align: center;
+  color: #136449;
+}
