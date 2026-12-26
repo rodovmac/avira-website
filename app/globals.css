@@ -42,5 +42,16 @@ dialog{width:540px;max-width:96vw;max-height:94dvh;border:0;padding:0;border-rad
  .inside>.top .wallClear{order:1;flex-basis:100%}
 }
 
+.av-box summary{cursor:pointer;font-weight:600}
+.av-box :is(input:not([type=checkbox]),select,textarea,img,video){max-width:100%;display:block;margin-block:6px}
+.av-box video{width:100%;max-height:55vh;background:#142d2a}
+.av-box button,.av-box a{margin:6px;padding:9px;display:inline-flex;align-items:center}
+.av-box label{display:block}
+.av-box .av-mix{min-width:0;margin:14px 0;padding:12px;border:1px solid #b6c7bf;border-radius:12px;background:#fffdf8}
+.av-mix legend{font-weight:650;padding:0 5px}
+.av-mix input[type=range],.av-mix input[type=number]{width:100%;accent-color:#196258}
+.av-mix button.av-wave{display:block;width:100%;padding:6px;margin:6px 0 10px;background:#edf4ef;border:1px solid transparent;color:#174942;user-select:none;border-radius:8px}
+.av-mix button.av-wave[aria-pressed=true]{border-color:#24675f;background:#e4efe9}
+
 #catalog .catalog-more{margin-block-start:16px}
 .gallery-after-catalog{min-height:100dvh;background:#e9d9bd}
