@@ -1,3 +1,5 @@
+import { createConnection } from 'node:net'
+import { translate } from './translate.mjs'
 import { randomUUID } from 'node:crypto'
 import { readFile, writeFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -5,6 +7,28 @@ import sharp from 'sharp'
 import { Problem, clean } from './store.mjs'
 import { renderClip, lengths } from './artist-render.mjs'
 
+const langs = ['he', 'ru', 'ar', 'en']
+function speak(text) {
+  return new Promise((resolve, reject) => {
+    const sock = createConnection('/run/avira-voice.sock')
+    const chunks = []
+    let bytes = 0
+    sock.on('error', reject)
+    sock.setTimeout(55000, () => sock.destroy(Error('timeout')))
+    sock.on('data', (chunk) => {
+      bytes += chunk.length
+      if (bytes > 6000000) sock.destroy(Error('length'))
+      else chunks.push(chunk)
+    })
+    sock.on('end', () => {
+      const wav = Buffer.concat(chunks)
+      if (wav.length < 1000 || wav.toString('ascii', 0, 4) !== 'RIFF')
+        reject(Error('audio'))
+      else resolve(wav.toString('base64'))
+    })
+    sock.end(text.replace(/\s+/gu, ' ').trim() + '\n')
+  })
+}
 function check(ok, status = 400) {
   if (!ok) throw new Problem(status, 'Invalid request')
 }
@@ -15,6 +39,11 @@ export function createPortal({ store, state, stream, body, json }) {
   db.exec(
     'CREATE TABLE IF NOT EXISTS clip_versions(id TEXT PRIMARY KEY, clip TEXT NOT NULL REFERENCES artist_clips(id) ON DELETE CASCADE, lang TEXT NOT NULL, file_key TEXT NOT NULL, UNIQUE(clip,lang))',
   )
+  db.exec(
+    'CREATE TABLE IF NOT EXISTS clip_subtitles(clip TEXT PRIMARY KEY REFERENCES artist_clips(id) ON DELETE CASCADE, subtitles TEXT NOT NULL)',
+  )
+  const usage = new Map()
+  let processing = false
   let rendering = false,
     uploading = false
   function list(a) {
@@ -36,6 +65,12 @@ export function createPortal({ store, state, stream, body, json }) {
           'SELECT id,lang FROM clip_versions WHERE clip=? ORDER BY rowid',
         )
         .all(c.id)
+    for (const c of clips)
+      c.subtitles = JSON.parse(
+        db
+          .prepare('SELECT subtitles FROM clip_subtitles WHERE clip=?')
+          .get(c.id)?.subtitles || 'null',
+      )
     return {
       artist: {
         id,
@@ -86,6 +121,11 @@ export function createPortal({ store, state, stream, body, json }) {
             first.id,
             f.lang,
             f.key,
+          )
+        if (options.subtitles)
+          db.prepare('INSERT INTO clip_subtitles VALUES (?,?)').run(
+            first.id,
+            JSON.stringify(options.subtitles),
           )
         db.exec('COMMIT')
       } catch (e) {
@@ -160,6 +200,33 @@ export function createPortal({ store, state, stream, body, json }) {
       return json(res, 201, list(artist))
     }
     check(a, 403)
+    if (op === 'translateScript' || op === 'speak') {
+      const text = field('text', 1200),
+        from = field('from')
+      check(text && langs.includes(from))
+      check(!processing && !rendering, 429)
+      const now = Date.now()
+      for (const [id, item] of usage) if (item.until < now) usage.delete(id)
+      const item = usage.get(a.id) || { n: 0, until: now + 3600000 }
+      check(++item.n <= 30, 429)
+      usage.set(a.id, item)
+      processing = true
+      try {
+        if (op === 'speak') {
+          check(from === 'he' && /[א-ת]/u.test(text) && text.length <= 950)
+          return json(res, 200, { audio: await speak(text) })
+        }
+        const pairs = await Promise.all(
+          langs.map(async (to) => [
+            to,
+            clean((await translate({ text, from, to })).text, 1800),
+          ]),
+        )
+        return json(res, 200, { subtitles: Object.fromEntries(pairs) })
+      } finally {
+        processing = false
+      }
+    }
     const count = db
       .prepare('SELECT count(*) n FROM media WHERE artist_id=? AND created>?')
       .get(a.id, Date.now() - 86400000).n
@@ -220,7 +287,7 @@ export function createPortal({ store, state, stream, body, json }) {
         uploading = false
       }
     } else if (op === 'render') {
-      check(!rendering, 429)
+      check(!rendering && !processing, 429)
       const work = store.media(id)
       check(work.artist_id === a.id && work.kind === 'artwork_photo', 404)
       check(
@@ -259,11 +326,24 @@ export function createPortal({ store, state, stream, body, json }) {
           captions: field('captions_' + lang, 1200) || field('captions', 1200),
           voice: mix ? Buffer.from(await mix.arrayBuffer()) : null,
         })
-      check(!rendering, 429)
+      check(!rendering && !processing, 429)
+      let subtitles = null
+      if (field('subtitleMode') === 'yes') {
+        check(
+          versions.length === 1 &&
+            versions[0].lang === 'he' &&
+            versions[0].voice &&
+            !versions[0].captions,
+        )
+        subtitles = Object.fromEntries(
+          langs.map((k) => [k, field('sub_' + k, 1800)]),
+        )
+        check(Object.values(subtitles).every(Boolean))
+      }
       void generate(
         a,
         work,
-        { seconds, format, template, voiceVolume: 1 },
+        { seconds, format, template, voiceVolume: 1, subtitles },
         versions,
       )
     } else if (op === 'remove') {

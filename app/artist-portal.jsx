@@ -212,6 +212,11 @@ function compact(samples) {
 }
 function Editor({ work, t, l, act, busy, back }) {
   const [lang, selectLang] = useState(Object.keys(languages)[l] || 'he')
+  const [subMode, mode] = useState(false)
+  const [source, from] = useState(Object.keys(languages)[l] || 'he')
+  const [original, edit] = useState('')
+  const [subs, translated] = useState(null)
+  const [notice, notify] = useState('')
   const [tracks, saveTracks] = useState({})
   const [texts, write] = useState({})
   const [captions, caption] = useState({})
@@ -222,13 +227,19 @@ function Editor({ work, t, l, act, busy, back }) {
       return { ...old, music, [lang]: local }
     })
   }
-  const voices = Object.keys(tracks).filter(
+  const voices = (subMode ? ['he'] : Object.keys(tracks)).filter(
     (k) => k !== 'music' && voiced(tracks[k]),
   )
   const versions = voices.length ? voices : [lang]
-  const invalid = versions.some(
-    (k) => captions[k] && (texts[k]?.length || 0) > 1200,
-  )
+  const stale =
+    tracks.he?.narration?.generated &&
+    tracks.he.narration.generated !== subs?.he
+  const invalid = subMode
+    ? !subs ||
+      stale ||
+      !voices.length ||
+      Object.values(subs).some((v) => !v.trim())
+    : versions.some((k) => captions[k] && (texts[k]?.length || 0) > 1200)
   const [recording, record] = useState(false),
     [loading, prepare] = useState(false)
   const [x, update] = useState({
@@ -239,11 +250,98 @@ function Editor({ work, t, l, act, busy, back }) {
   })
   const set = (patch) => update((old) => ({ ...old, ...patch }))
   const blocked = busy || loading || recording
+  async function processScript(op) {
+    const voice = op === 'speak'
+    const text = voice ? subs?.he : original
+    if (!text?.trim() || text.length > (voice ? 950 : 1200)) {
+      alert(
+        t(
+          'Загрузите TXT или вставьте текст. Лимит знаков|העלו TXT או הדביקו טקסט. מגבלת תווים|ارفع TXT أو ألصق النص. الحد|Upload TXT or paste text. Character limit',
+        ) +
+          ' ' +
+          (voice ? 950 : 1200),
+      )
+      return
+    }
+    if (
+      !voice &&
+      !confirm(
+        t(
+          'Отправить только введённый текст в Google для перевода? Аудио не передаётся.|לשלוח רק את הטקסט לתרגום בגוגל? הקול לא יישלח.|إرسال النص فقط إلى Google للترجمة؟ لن يتم إرسال الصوت.|Send only this text to Google for translation? Audio stays private.',
+        ),
+      )
+    )
+      return
+    if (
+      voice &&
+      voiced(tracks.he) &&
+      !confirm(
+        t(
+          'Заменить текущие голосовые дорожки на иврите?|להחליף את ההקלטות בעברית?|استبدال الصوت العبري الحالي؟|Replace current Hebrew voice tracks?',
+        ),
+      )
+    )
+      return
+    prepare(true)
+    notify(t('Подождите…|נא להמתין…|يرجى الانتظار…|Please wait…'))
+    try {
+      const form = new FormData()
+      form.set('op', op)
+      form.set('from', voice ? 'he' : source)
+      form.set('text', text)
+      const data = await request(form)
+      if (voice) {
+        const bytes = Uint8Array.from(atob(data.audio), (c) => c.charCodeAt(0))
+        const file = new File([bytes], 'Noa.wav', { type: 'audio/wav' })
+        const ctx = new OfflineAudioContext(1, 1, 22050)
+        const samples = (
+          await ctx.decodeAudioData(bytes.buffer)
+        ).getChannelData(0)
+        const n = Math.ceil(samples.length / 22050)
+        if (n > 60) {
+          notify(
+            t(
+              'Озвучка длиннее минуты. Сократите текст.|הקריינות ארוכה מדקה. קצרו את הטקסט.|التسجيل أطول من دقيقة. اختصر النص.|Voice exceeds one minute. Shorten the text.',
+            ),
+          )
+          return
+        }
+        if (n > x.seconds)
+          set({ seconds: [5, 7, 10, 15, 20, 30, 45, 60].find((v) => v >= n) })
+        saveTracks((old) => ({
+          ...old,
+          he: {
+            narration: {
+              file,
+              samples,
+              gain: 1,
+              start: 0,
+              regions: [],
+              generated: text,
+            },
+          },
+        }))
+      } else {
+        if (!data.subtitles) throw Error()
+        translated(data.subtitles)
+      }
+      notify('')
+    } catch {
+      notify(
+        t(
+          'Не получилось. Проверьте текст и повторите позже.|בדקו את הטקסט ונסו מאוחר יותר.|تحقق من النص وحاول لاحقًا.|Check the text and try again later.',
+        ),
+      )
+    } finally {
+      prepare(false)
+    }
+  }
   function render() {
     const missing = Object.keys(texts).filter(
       (k) => texts[k]?.trim() && !voiced(tracks[k]),
     )
     if (
+      !subMode &&
       missing.length &&
       !confirm(
         missing.map((k) => languages[k]).join(', ') +
@@ -257,10 +355,14 @@ function Editor({ work, t, l, act, busy, back }) {
     const form = new FormData()
     form.set('id', work.id)
     form.set('lang', versions[0])
+    if (subMode) {
+      form.set('subtitleMode', 'yes')
+      for (const [k, v] of Object.entries(subs)) form.set('sub_' + k, v)
+    }
     for (const [k, v] of Object.entries(x))
       if (v != null) form.set(k, String(v))
     for (const k of versions) {
-      if (captions[k]) form.set('captions_' + k, texts[k] || '')
+      if (!subMode && captions[k]) form.set('captions_' + k, texts[k] || '')
       if (voices.length || tracks.music) {
         const pcm = mixSamples({ ...tracks[k], music: tracks.music }, x.seconds)
         form.set('mix_' + k, new Blob([compact(pcm)]), 'audio.ulaw')
@@ -315,51 +417,174 @@ function Editor({ work, t, l, act, busy, back }) {
           </select>
         </label>
       </div>
-      <h4>{t('Озвучка|קריינות|التعليق الصوتي|Narration')}</h4>
-      <p>
-        {t(
-          'Начните с любого языка. Запишите голос или загрузите озвучку, затем выберите другой язык и повторите. Музыка общая. Все записанные версии войдут в один ролик.|התחילו בכל שפה. הקליטו או העלו קריינות, ואז בחרו שפה נוספת. המוזיקה משותפת. כל ההקלטות ייכללו בסרטון אחד.|ابدأ بأي لغة. سجّل صوتك أو ارفع التسجيل ثم اختر لغة إضافية. الموسيقى مشتركة وجميع التسجيلات في فيديو واحد.|Start in any language. Record or upload narration, then choose another language. All recorded versions share the music and appear in one video.',
-        )}
-      </p>
-      <div className="row">
-        {Object.entries(languages).map(([k, name]) => (
-          <button
-            type="button"
-            data-voice={k}
-            key={k}
-            disabled={blocked}
-            aria-pressed={k === lang}
-            className={k === lang ? 'primary' : ''}
-            onClick={() => selectLang(k)}
-          >
-            {name}
-            {voiced(tracks[k]) ? ' ✓' : ''}
-          </button>
-        ))}
-      </div>
+      <button
+        type="button"
+        data-submode
+        disabled={blocked}
+        aria-pressed={subMode}
+        className={subMode ? 'primary' : ''}
+        onClick={() => {
+          if (!subMode) {
+            alert(
+              t(
+                'Для субтитров загрузите текст сопровождения в TXT или вставьте его в поле. Речь не расшифровывается. Выберите язык текста и нажмите «Перевести». Звук останется на иврите.|לכתוביות העלו קובץ TXT או הדביקו טקסט. אין תמלול של הקול. בחרו את שפת המקור ולחצו על תרגום. הקול נשאר בעברית.|للترجمة ارفع ملف TXT أو ألصق النص. لن يتم تفريغ الصوت. اختر لغة النص واضغط ترجمة. يبقى الصوت بالعبرية.|Upload a TXT script or paste text for subtitles. Speech is not transcribed. Choose the source language and press Translate. Audio stays in Hebrew.',
+              ),
+            )
+            if (!original) {
+              from(lang)
+              edit(texts[lang] || '')
+            }
+            selectLang('he')
+          }
+          notify('')
+          mode(!subMode)
+        }}
+      >
+        {subMode
+          ? t(
+              'Вернуться к записи на разных языках|חזרה להקלטות בשפות שונות|العودة لتسجيل اللغات|Back to separate voice tracks',
+            )
+          : t(
+              'Бесплатная озвучка на иврите и перевод субтитров|קריינות חינם בעברית ותרגום כתוביות|تعليق عبري مجاني وترجمة العناوين|Free Hebrew voice and translated subtitles',
+            )}
+      </button>
+      {subMode ? (
+        <section>
+          <p>
+            {t(
+              'Только иврит в звуке. Для титров нужен текст, речь не расшифровывается. Время показа фраз рассчитывается по длительности ролика.|הקול בעברית בלבד. כתוביות נוצרות מטקסט בלבד, ללא תמלול, לפי משך הסרטון.|الصوت بالعبرية فقط. الترجمة من النص فقط دون تفريغ، وتوقيتها حسب مدة الفيديو.|Hebrew audio only. Subtitles use the supplied text, never transcription. Timing follows clip length.',
+            )}
+          </p>
+          <label>
+            {t('Язык исходного текста|שפת המקור|لغة النص|Script language')}
+            <select
+              data-source
+              disabled={blocked}
+              value={source}
+              onChange={(e) => {
+                from(e.target.value)
+                translated(null)
+              }}
+            >
+              {Object.entries(languages).map(([k, name]) => (
+                <option key={k} value={k}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </label>
+        </section>
+      ) : (
+        <>
+          <h4>{t('Озвучка|קריינות|التعليق الصوتي|Narration')}</h4>
+          <p>
+            {t(
+              'Начните с любого языка. Запишите голос или загрузите озвучку, затем выберите другой язык и повторите. Музыка общая. Все записанные версии войдут в один ролик.|התחילו בכל שפה. הקליטו או העלו קריינות, ואז בחרו שפה נוספת. המוזיקה משותפת. כל ההקלטות ייכללו בסרטון אחד.|ابدأ بأي لغة. سجّل صوتك أو ارفع التسجيل ثم اختر لغة إضافية. الموسيقى مشتركة وجميع التسجيلات في فيديو واحد.|Start in any language. Record or upload narration, then choose another language. All recorded versions share the music and appear in one video.',
+            )}
+          </p>
+          <div className="row">
+            {Object.entries(languages).map(([k, name]) => (
+              <button
+                type="button"
+                data-voice={k}
+                key={k}
+                disabled={blocked}
+                aria-pressed={k === lang}
+                className={k === lang ? 'primary' : ''}
+                onClick={() => selectLang(k)}
+              >
+                {name}
+                {voiced(tracks[k]) ? ' ✓' : ''}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
       <strong>
-        {languages[lang]} ·{' '}
+        {subMode
+          ? t('Звук на иврите|קול בעברית|الصوت عبري|Hebrew audio')
+          : languages[lang]}{' '}
+        ·{' '}
         {voiced(tracks[lang])
           ? t('Голос записан|הוקלט|تم التسجيل|Recorded')
           : t('Добавьте голос|הוסיפו קריינות|أضف صوتًا|Add voice')}
       </strong>
-      {Object.keys(texts)
-        .filter((k) => k !== lang && texts[k])
-        .map((k) => (
-          <details key={k}>
-            <summary>{languages[k]}</summary>
-            <p
-              dir="auto"
-              style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}
-            >
-              {texts[k]}
-            </p>
-          </details>
-        ))}
+      {!subMode &&
+        Object.keys(texts)
+          .filter((k) => k !== lang && texts[k])
+          .map((k) => (
+            <details key={k}>
+              <summary>{languages[k]}</summary>
+              <p
+                dir="auto"
+                style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}
+              >
+                {texts[k]}
+              </p>
+            </details>
+          ))}
       <SoundPanel
-        key={lang}
-        script={texts[lang] || ''}
-        write={(value) => write((prev) => ({ ...prev, [lang]: value }))}
+        key={subMode ? 'subtitle' : lang}
+        subMode={subMode}
+        script={subMode ? original : texts[lang] || ''}
+        controls={
+          subMode && (
+            <>
+              <button
+                type="button"
+                data-translate
+                disabled={blocked}
+                onClick={() => processScript('translateScript')}
+              >
+                {t('Перевести|תרגום|ترجمة|Translate')}
+              </button>
+              {notice && <p role="status">{notice}</p>}
+              {subs && (
+                <>
+                  {Object.entries(subs).map(([k, value]) => (
+                    <label key={k}>
+                      {languages[k]}
+                      <textarea
+                        data-sub={k}
+                        maxLength={1800}
+                        dir="auto"
+                        disabled={blocked}
+                        value={value}
+                        onChange={(e) =>
+                          translated({ ...subs, [k]: e.target.value })
+                        }
+                      />
+                    </label>
+                  ))}
+                  <button
+                    type="button"
+                    disabled={blocked}
+                    data-speak
+                    onClick={() => processScript('speak')}
+                  >
+                    {t(
+                      'Озвучить бесплатно на иврите|יצירת קריינות חינם בעברית|إنشاء تعليق بالعبرية مجانًا|Generate free Hebrew narration',
+                    )}
+                  </button>
+                  <small>
+                    Noa · thewh1teagle · CC BY 4.0 ·
+                    huggingface.co/thewh1teagle/piper-he-noa
+                  </small>
+                  <p>
+                    {t(
+                      'Или запишите голос на иврите ниже. В ролике останутся только иврит и музыка.|או הקליטו למטה בעברית. הסרטון יכלול עברית ומוזיקה בלבד.|أو سجّل بالعبرية أدناه. سيبقى الصوت العبري والموسيقى فقط.|Or record Hebrew below. Only Hebrew and music are used.',
+                    )}
+                  </p>
+                </>
+              )}
+            </>
+          )
+        }
+        write={(value) =>
+          subMode
+            ? (edit(value), translated(null))
+            : write((prev) => ({ ...prev, [lang]: value }))
+        }
         caption={(v) => caption((prev) => ({ ...prev, [lang]: v }))}
         enabled={!!captions[lang]}
         {...{
@@ -388,10 +613,27 @@ function Editor({ work, t, l, act, busy, back }) {
           ? voices.map((k) => languages[k]).join(' · ')
           : t('Без речи|ללא קריינות|بدون تعليق|No narration')}
       </p>
-      {invalid && (
+      {invalid && !subMode && (
         <p role="alert">
           {t(
             'Сократите субтитры до 1200 знаков|קצרו כתוביות ל־1200 תווים|اختصر الترجمة إلى 1200 حرف|Shorten captions to 1200 characters',
+          )}
+        </p>
+      )}
+      {subMode &&
+        subs &&
+        tracks.he?.narration?.generated &&
+        tracks.he.narration.samples.length > x.seconds * 22050 && (
+          <p role="alert">
+            {t(
+              'Озвучка будет обрезана. Увеличьте длительность ролика.|הקריינות תיחתך. האריכו את הסרטון.|سيتم قص الصوت. زد مدة الفيديو.|Voice will be cut. Increase video length.',
+            )}
+          </p>
+        )}
+      {subMode && stale && (
+        <p role="alert">
+          {t(
+            'Текст изменён. Обновите озвучку.|הטקסט השתנה. עדכנו קריינות.|تم تغيير النص. حدد الصوت مجددًا.|Text changed. Regenerate the narration.',
           )}
         </p>
       )}
@@ -405,7 +647,11 @@ function Editor({ work, t, l, act, busy, back }) {
     </section>
   )
 }
-function PrivatePlayer({ id: base, versions = [], t }) {
+function PrivatePlayer({ id: base, versions = [], t, subtitles, l }) {
+  const [manual, pick] = useState(null)
+  const selected = manual ?? (l === 1 ? 'off' : Object.keys(languages)[l])
+  const phrases =
+    subtitles?.[selected]?.match(/.{1,45}(?:\s+|$)|.{1,45}/gu) || []
   const [id, choose] = useState(base)
   const ref = useRef(null)
   const [playing, play] = useState(false),
@@ -413,6 +659,13 @@ function PrivatePlayer({ id: base, versions = [], t }) {
     [time, seek] = useState(0),
     [duration, length] = useState(0),
     [failed, fail] = useState(false)
+  const line =
+    phrases[
+      Math.min(
+        phrases.length - 1,
+        Math.floor((time / (duration || 1)) * phrases.length),
+      )
+    ]
   const toggle = () => {
     const v = ref.current
     if (v.paused) v.play().catch(() => fail(true))
@@ -422,7 +675,28 @@ function PrivatePlayer({ id: base, versions = [], t }) {
     Math.floor(n / 60) + ':' + String(Math.floor(n % 60)).padStart(2, '0')
   return (
     <div className={css.player} onContextMenu={(e) => e.preventDefault()}>
-      {versions.length > 0 && (
+      {subtitles && (
+        <label>
+          {t(
+            'Субтитры · звук на иврите|כתוביות · קול בעברית|الترجمة · صوت عبري|Subtitles · Hebrew audio',
+          )}
+          <select
+            data-subtitles
+            value={selected}
+            onChange={(e) => pick(e.target.value)}
+          >
+            {Object.entries(languages).map(([k, v]) => (
+              <option key={k} value={k}>
+                {v}
+              </option>
+            ))}
+            <option value="off">
+              {t('Без титров|ללא כתוביות|بلا ترجمة|Off')}
+            </option>
+          </select>
+        </label>
+      )}
+      {!subtitles && versions.length > 0 && (
         <label>
           {t('Версия ролика|גרסת הסרטון|نسخة الفيديو|Video version')}
           <select
@@ -445,22 +719,46 @@ function PrivatePlayer({ id: base, versions = [], t }) {
           </select>
         </label>
       )}
-      <video
-        ref={ref}
-        playsInline
-        controlsList="nodownload noremoteplayback"
-        disableRemotePlayback
-        disablePictureInPicture
-        draggable={false}
-        preload="metadata"
-        src={media(id)}
-        onClick={toggle}
-        onPlay={() => play(true)}
-        onPause={() => play(false)}
-        onTimeUpdate={(e) => seek(e.currentTarget.currentTime)}
-        onError={() => fail(true)}
-        onLoadedMetadata={(e) => length(e.currentTarget.duration)}
-      />
+      <div style={{ position: 'relative' }}>
+        <video
+          ref={ref}
+          playsInline
+          controlsList="nodownload noremoteplayback"
+          disableRemotePlayback
+          disablePictureInPicture
+          draggable={false}
+          preload="metadata"
+          src={media(id)}
+          onClick={toggle}
+          onPlay={() => play(true)}
+          onPause={() => play(false)}
+          onTimeUpdate={(e) => seek(e.currentTarget.currentTime)}
+          onError={() => fail(true)}
+          onLoadedMetadata={(e) => length(e.currentTarget.duration)}
+        />
+        {line && (
+          <span
+            data-line
+            dir="auto"
+            style={{
+              position: 'absolute',
+              bottom: '24%',
+              left: '6%',
+              width: '88%',
+              textAlign: 'center',
+              background: '#101b1de6',
+              color: 'white',
+              fontSize: 'clamp(14px,2vw,19px)',
+              lineHeight: 1.3,
+              overflowWrap: 'anywhere',
+              padding: '4px',
+              pointerEvents: 'none',
+            }}
+          >
+            {line}
+          </span>
+        )}
+      </div>
       <input
         type="range"
         dir="ltr"
@@ -686,6 +984,8 @@ export function ArtistPortal({ t, l, legacy }) {
                             t={t}
                             id={c.id}
                             versions={c.versions}
+                            subtitles={c.subtitles}
+                            l={l}
                           />
                           <strong>
                             {data.works.find((w) => w.id === c.work)?.title}

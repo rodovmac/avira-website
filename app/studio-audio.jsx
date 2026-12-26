@@ -28,6 +28,8 @@ function Listen({ file, level }) {
 }
 
 export function SoundPanel({
+  subMode,
+  controls,
   script,
   write,
   enabled,
@@ -186,28 +188,45 @@ export function SoundPanel({
           rows={5}
           dir="auto"
           style={{ width: '100%' }}
-          maxLength={8000}
+          disabled={busy || loading || recording}
+          maxLength={subMode ? 1200 : 8000}
           value={script}
           onChange={(e) => updateScript(e.target.value)}
         />
       </label>
-      <label>
-        <input
-          type="checkbox"
-          checked={enabled}
-          disabled={busy || recording}
-          onChange={(e) => caption(e.target.checked)}
-        />
-        {t(
-          'Показать текст на видео по фразам · до 1200 знаков|הצגת כתוביות עד 1200 תווים|عرض النص حتى 1200 حرف|Show captions · up to 1200 characters',
-        )}
-      </label>
-      {enabled && <p>{script.length} / 1200</p>}
-      <small>
-        {t(
-          'Читайте текст при записи или загрузите его озвучку. Сам текст не слышен.|קראו בהקלטה או העלו קריינות. הטקסט אינו שמע.|اقرأ النص أو حمّل التعليق الصوتي.|Read while recording or upload narration. Text alone is silent.',
-        )}
-      </small>
+      {subMode ? (
+        controls
+      ) : (
+        <>
+          <label>
+            <input
+              type="checkbox"
+              checked={enabled}
+              disabled={busy || recording}
+              onChange={(e) => {
+                if (e.target.checked && !script.trim()) {
+                  alert(
+                    t(
+                      'Загрузите TXT или вставьте текст для субтитров. Голос не расшифровывается.|העלו TXT או הדביקו טקסט לכתוביות. אין תמלול קול.|ارفع TXT أو ألصق النص. لن يُفرغ الصوت.|Upload TXT or paste text. Speech is not transcribed.',
+                    ),
+                  )
+                  return
+                }
+                caption(e.target.checked)
+              }}
+            />
+            {t(
+              'Показать текст на видео по фразам · до 1200 знаков|הצגת כתוביות עד 1200 תווים|عرض النص حتى 1200 حرف|Show captions · up to 1200 characters',
+            )}
+          </label>
+          {enabled && <p>{script.length} / 1200</p>}
+          <small>
+            {t(
+              'Читайте текст при записи или загрузите его озвучку. Сам текст не слышен.|קראו בהקלטה או העלו קריינות. הטקסט אינו שמע.|اقرأ النص أو حمّل التعليق الصوتي.|Read while recording or upload narration. Text alone is silent.',
+            )}
+          </small>
+        </>
+      )}
       {['mic', 'narration', 'music', 'voice'].map((name) => {
         const track = files[name],
           title = t(names[name])

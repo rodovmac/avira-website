@@ -1,0 +1,10 @@
+[Unit]
+Description=AVIRA private Hebrew synthesis socket
+[Socket]
+ListenStream=/run/avira-voice.sock
+SocketMode=0600
+SocketUser=avira-admin
+Accept=yes
+MaxConnections=1
+[Install]
+WantedBy=sockets.target

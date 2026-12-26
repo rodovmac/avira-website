@@ -1,0 +1,17 @@
+[Unit]
+Description=AVIRA Hebrew narration
+[Service]
+WorkingDirectory=/opt/avira-voice
+ExecStart=/opt/avira-voice/v/bin/python -m piper -m he_IL-noa-medium.onnx -f -
+DynamicUser=yes
+PrivateNetwork=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+RuntimeMaxSec=55
+MemoryMax=620M
+Environment=OPENBLAS_NUM_THREADS=1
