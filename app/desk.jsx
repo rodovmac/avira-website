@@ -2,6 +2,8 @@
 import { useState, useEffect, useRef } from 'react'
 import {
   types,
+  spokenLanguages,
+  portfolioLabel,
   states,
   fields,
   flags,
@@ -144,6 +146,22 @@ export function PublicDesk({ card: c, t, l, previewOnly = false }) {
       )}
       {v.description && <p>{v.description}</p>}
       {v.bio && <p>{v.bio}</p>}
+      {!!c.portfolio?.length && (
+        <section>
+          <h3>{t(portfolioLabel)}</h3>
+          <div className={css.works}>
+            {c.portfolio.map((src, i) => (
+              <a key={src} href={src} target="_blank" rel="noopener">
+                <img
+                  loading="lazy"
+                  src={src}
+                  alt={t(portfolioLabel) + ' ' + (i + 1)}
+                />
+              </a>
+            ))}
+          </div>
+        </section>
+      )}
       <dl>
         {fields(c.kind)
           .filter(
@@ -296,6 +314,44 @@ export function Desk({ t, l, picture }) {
           : field === 'phone'
             ? 'tel'
             : 'text'
+    if (field === 'languages') {
+      if (loc) return null
+      const selected = doc.spoken || []
+      return (
+        <fieldset key={field} className={css.spoken}>
+          <legend>{label}</legend>
+          {doc.v.languages && !selected.length && (
+            <small>
+              {t('Ранее указано|בעבר|سابقاً|Previously listed')} ·{' '}
+              {doc.v.languages}
+            </small>
+          )}
+          <div>
+            {Object.entries(spokenLanguages).map(([code, names]) => (
+              <label key={code}>
+                <input
+                  type="checkbox"
+                  checked={selected.includes(code)}
+                  onChange={(e) => {
+                    const d = structuredClone(doc)
+                    d.spoken = e.target.checked
+                      ? [...selected, code]
+                      : selected.filter((x) => x !== code)
+                    delete d.v.languages
+                    for (const key of langs) {
+                      delete d.tr[key]?.languages
+                      delete d.manual[key]?.languages
+                    }
+                    edit(d)
+                  }}
+                />
+                {t(names)}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      )
+    }
     const value = loc ? doc.tr[loc]?.[field] : doc.v[field]
     const props = {
       value: value || '',
@@ -361,7 +417,7 @@ export function Desk({ t, l, picture }) {
       top()
     })
   }
-  function upload(files, video = false, generated = false) {
+  function upload(files, video = false, generated = false, past = false) {
     return run(async () => {
       scan(false)
       if (video) {
@@ -387,12 +443,15 @@ export function Desk({ t, l, picture }) {
           const r = await api({ op: 'image', file: await picture(file) })
           edit((old) => ({
             ...old,
-            photos: profile ? [r.file] : [...old.photos, r.file],
+            ...(past
+              ? { portfolio: [...(old.portfolio || []), r.file] }
+              : { photos: profile ? [r.file] : [...old.photos, r.file] }),
           }))
         }
       }
     })
   }
+  const portfolio = doc?.portfolio || []
   const list = data?.items.filter((x) => x.kind === kind) || []
   const loc = doc && local(doc, langs[l])
   const anonymousName = doc?.alias || t(k === 'resale' ? seller : anonymous)
@@ -432,7 +491,7 @@ export function Desk({ t, l, picture }) {
                 {t(types[key])}
                 <small>
                   {key === 'profile'
-                    ? '›'
+                    ? t(portfolioLabel) + ' ›'
                     : data.items.filter((x) => x.kind === key).length}
                 </small>
               </button>
@@ -532,6 +591,7 @@ export function Desk({ t, l, picture }) {
                           : loc.author,
                     },
                     photos: doc.photos.map(url),
+                    portfolio: portfolio.map(url),
                     video: doc.video && url(doc.video),
                     seller: doc.anon ? anonymousName : a.name,
                   }}
@@ -664,6 +724,105 @@ export function Desk({ t, l, picture }) {
                       </div>
                     </>
                   )}
+                  {profile && (
+                    <section className={css.desk}>
+                      <h3>
+                        {t(portfolioLabel)} · {portfolio.length}/24
+                      </h3>
+                      <small>
+                        {t(
+                          'Прошлые работы появятся на странице художника после одобрения профиля. Они не выставляются на продажу.|עבודות קודמות יוצגו בדף האמן לאחר אישור הפרופיל, ללא הצעה למכירה.|تظهر الأعمال السابقة بعد اعتماد الملف دون عرضها للبيع.|Past work appears on your artist page after profile approval. These images are not for sale.',
+                        )}
+                      </small>
+                      <div className={css.works}>
+                        {portfolio.map((id, i) => (
+                          <div key={id}>
+                            <img
+                              src={url(id)}
+                              alt={t(portfolioLabel) + ' ' + (i + 1)}
+                            />
+                            <div className={css.row}>
+                              {[-1, 1].map((n) => (
+                                <button
+                                  key={n}
+                                  type="button"
+                                  className="secondary"
+                                  aria-label={t(
+                                    n < 0
+                                      ? 'Раньше|קודם|قبل|Earlier'
+                                      : 'Позже|הבא|بعد|Later',
+                                  )}
+                                  disabled={!portfolio[i + n]}
+                                  onClick={() => {
+                                    const next = portfolio.slice()
+                                    next.splice(i, 1)
+                                    next.splice(i + n, 0, id)
+                                    patch({ portfolio: next })
+                                  }}
+                                >
+                                  {n === -1 ? '↑' : '↓'}
+                                </button>
+                              ))}
+                              <button
+                                type="button"
+                                className="link"
+                                onClick={() =>
+                                  patch({
+                                    portfolio: portfolio.filter(
+                                      (x) => x !== id,
+                                    ),
+                                  })
+                                }
+                              >
+                                {t('Убрать|הסרה|إزالة|Remove')}
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                      {portfolio.length < 24 && (
+                        <>
+                          <label>
+                            {t(
+                              'Добавить работы в портфолио|הוספת עבודות לתיק|إضافة أعمال للمعرض|Add works to portfolio',
+                            )}
+                            <input
+                              type="file"
+                              multiple
+                              accept="image/*"
+                              onChange={(e) => {
+                                const files = Array.from(e.target.files)
+                                e.target.value = ''
+                                if (files.length > 24 - portfolio.length)
+                                  return warn(
+                                    'В портфолио помещается до 24 работ.|עד 24 עבודות|حتى 24 عملاً|Up to 24 works.',
+                                  )
+                                if (files.length)
+                                  upload(files, false, false, true)
+                              }}
+                            />
+                          </label>
+                          <button
+                            type="button"
+                            className="secondary"
+                            onClick={() =>
+                              scan(qr === 'portfolio' ? false : 'portfolio')
+                            }
+                          >
+                            {t(portfolioLabel)} · QR
+                          </button>
+                          {qr === 'portfolio' && (
+                            <ReceiveWall
+                              key={'portfolio' + doc.id}
+                              t={t}
+                              artwork
+                              onPhoto={(f) => upload([f], false, false, true)}
+                            />
+                          )}
+                        </>
+                      )}
+                    </section>
+                  )}
                   <h3>
                     {t(
                       profile
@@ -734,12 +893,15 @@ export function Desk({ t, l, picture }) {
                           }}
                         />
                       </label>
-                      <button className="secondary" onClick={() => scan(!qr)}>
+                      <button
+                        className="secondary"
+                        onClick={() => scan(qr !== true)}
+                      >
                         {t(
                           'С телефона по QR|מהטלפון ב-QR|من الهاتف عبر QR|From phone via QR',
                         )}
                       </button>
-                      {qr && (
+                      {qr === true && (
                         <ReceiveWall
                           key={doc.id || k}
                           t={t}

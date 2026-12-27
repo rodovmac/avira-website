@@ -1,4 +1,23 @@
 export const langs = ['ru', 'he', 'ar', 'en']
+export const spokenLanguages = {
+  he: 'Иврит|עברית|العبرية|Hebrew',
+  ru: 'Русский|רוסית|الروسية|Russian',
+  ar: 'Арабский|ערבית|العربية|Arabic',
+  en: 'Английский|אנגלית|الإنجليزية|English',
+  fr: 'Французский|צרפתית|الفرنسية|French',
+  es: 'Испанский|ספרדית|الإسبانية|Spanish',
+  de: 'Немецкий|גרמנית|الألمانية|German',
+  it: 'Итальянский|איטלקית|الإيطالية|Italian',
+  am: 'Амхарский|אמהרית|الأمهرية|Amharic',
+  yi: 'Идиш|יידיש|اليديشية|Yiddish',
+  pt: 'Португальский|פורטוגזית|البرتغالية|Portuguese',
+  fa: 'Персидский|פרסית|الفارسية|Persian',
+  tr: 'Турецкий|טורקית|التركية|Turkish',
+  ro: 'Румынский|רומנית|الرومانية|Romanian',
+  pl: 'Польский|פולנית|البولندية|Polish',
+  ka: 'Грузинский|גאורגית|الجورجية|Georgian',
+}
+export const portfolioLabel = 'Портфолио|תיק עבודות|معرض الأعمال|Portfolio'
 export const types = {
   profile:
     'Мой профиль / Настройки|הפרופיל שלי / הגדרות|ملفي / الإعدادات|My profile / Settings',
@@ -96,8 +115,22 @@ export const fields = (k) =>
       ]
 export const translatable = (k) =>
   ![...flags, ...numbers, 'currency', 'phone'].includes(k)
-export const local = (d, l) => ({ ...d.v, ...d.tr?.[l] })
-export const refs = (d) => [...d.photos, ...(d.video ? [d.video] : [])]
+export const local = (d, l) => ({
+  ...d.v,
+  ...d.tr?.[l],
+  ...(d.spoken?.length
+    ? {
+        languages: d.spoken
+          .map((code) => spokenLanguages[code].split('|')[langs.indexOf(l)])
+          .join(', '),
+      }
+    : {}),
+})
+export const refs = (d) => [
+  ...d.photos,
+  ...(d.video ? [d.video] : []),
+  ...(d.portfolio || []),
+]
 export const anonymous =
   'Анонимный художник|אמן אנונימי|فنان مجهول|Anonymous artist'
 export const seller =

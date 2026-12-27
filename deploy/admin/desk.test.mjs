@@ -127,6 +127,9 @@ test('workspace ownership, media, all listing types, privacy and review', async 
     const d = {
       kind,
       v,
+      ...(kind === 'profile'
+        ? { portfolio: [second], spoken: ['he', 'ru'] }
+        : {}),
       photos: kind === 'project' ? [] : kind === 'profile' ? [f] : [second, f],
       video,
       anon: ['resale', 'project'].includes(kind),
@@ -134,6 +137,13 @@ test('workspace ownership, media, all listing types, privacy and review', async 
       state: 'sale',
       rights: true,
       tr,
+    }
+    if (kind === 'profile') {
+      assert.equal((await save({ ...d, spoken: ['zzz'] }, 'draft')).status, 400)
+      assert.equal(
+        (await save({ ...d, portfolio: [video] }, 'draft')).status,
+        400,
+      )
     }
     const r = await save(d, 'draft')
     assert.equal(r.status, 200)
@@ -155,7 +165,24 @@ test('workspace ownership, media, all listing types, privacy and review', async 
       (await call(null, '', '?card=' + row.publicId + '&file=0')).status,
       200,
     )
-    if (kind === 'profile') continue
+    if (kind === 'profile') {
+      const profile = desk.profile(a.id, 'en')
+      assert.equal(profile.v.languages, 'Hebrew, Russian')
+      assert.equal(desk.profile(a.id, 'he').v.languages, 'עברית, רוסית')
+      assert.equal(profile.portfolio.length, 1)
+      assert(!profile.portfolio[0].includes(second))
+      assert.equal(
+        (
+          await call(
+            null,
+            '',
+            new URL(profile.portfolio[0], 'https://example.org').search,
+          )
+        ).status,
+        200,
+      )
+      continue
+    }
     for (const lang of langs) {
       const item = desk.catalog(lang).find((w) => w.id === row.publicId)
       const raw = JSON.stringify(item)

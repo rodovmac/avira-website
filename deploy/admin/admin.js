@@ -34,6 +34,9 @@ async function mountDesk(){
  const file=id=>'/admin/api/desk?file='+encodeURIComponent(id)
  return `<article class="card"><div class="card-body"><h3>${e(d.v.title||d.artist)}</h3><p>${e(d.artist)} · ${e(d.kind)} · ${d.anon?'Анонимно · '+e(d.alias):'Именной режим'} · ${badge(d.status)}</p>
  ${d.photos.map(p=>`<a href="${file(p)}" target="_blank" rel="noopener"><img width="160" src="${file(p)}"></a>`).join('')}
+ ${d.spoken?.length ? '<p>Языки: '+e(d.spoken.join(', '))+'</p>' : ''}
+ ${d.portfolio?.length ? '<h4>Портфолио</h4>' : ''}
+ ${(d.portfolio||[]).map(p=>`<a href="${file(p)}" target="_blank" rel="noopener"><img width="160" src="${file(p)}"></a>`).join('')}
  ${d.video?`<video controls width="300" preload="metadata" src="${file(d.video)}"></video>`:''}
  <div>${Object.entries(d.v).filter(([k])=>k!=='phone').map(([k,v])=>'<p>'+e(k)+' · '+e(v)+'</p>').join('')}</div>
  <details><summary>Переводы</summary>${e(JSON.stringify(d.tr))}</details>

@@ -23,6 +23,7 @@ export const cities = [
 ]
 export function cityKey(city: string) {
   const clean = (value: string) => value.toLowerCase().trim().replace(/[\s-]+/g, '')
+  if (clean(city) === 'תלאביביפו') return cities[0]
   return cities.find(labels => labels.split('|').some(name => clean(name) === clean(city))) ?? city
 }
 export function ParcelDimensions({ parcel, t }: { parcel: Parcel; t: Translate }) {
@@ -33,6 +34,58 @@ export function ParcelDimensions({ parcel, t }: { parcel: Parcel; t: Translate }
   </small>
 }
 
+const aliases: Record<string,string> = {
+  'תל אביב - יפו':cities[0]+' Yafo Яффо יפו', 'יבנה':cities[1], 'פתח תקווה':cities[2], 'חיפה':cities[3],
+  'ירושלים':'Иерусалим Jerusalem القدس', 'אשדוד':'Ашдод Ashdod أسدود', 'אשקלון':'Ашкелон Ashkelon عسقلان',
+  'ראשון לציון':'Ришон-ле-Цион Rishon LeZion ريشون لتسيون', 'רחובות':'Реховот Rehovot رحوفوت',
+  'נתניה':'Нетания Нетанья Netanya نتانيا', 'בת ים':'Бат-Ям Bat Yam بات يام', 'חולון':'Холон Holon حولون',
+  'באר שבע':'Беэр-Шева Beer Sheva بئر السبع', 'רמת גן':'Рамат-Ган Ramat Gan رمات غان',
+  'אילת':'Эйлат Eilat إيلات', 'הרצליה':'Герцлия Herzliya هرتسليا', 'מודיעין-מכבים-רעות':'Модиин Modiin موديعين',
+}
+type Registry = Record<string,string[]>
+const normalize = (s:string) => s.toLowerCase().replace(/[\s'"־-]/g,'')
+function Directory({t,address,update}:{t:Translate,address:DeliveryAddress,update:(city:string,street:string)=>void}) {
+  const [index,setIndex]=useState<Registry|null>(null)
+  const [failed,setFailed]=useState(false)
+  const [cityQuery,searchCity]=useState('')
+  const [streetQuery,searchStreet]=useState('')
+  useEffect(()=>{
+    const controller=new AbortController()
+    fetch('/il-streets.json',{signal:controller.signal}).then(res=>{
+      if(!res.ok) throw Error()
+      return res.json() as Promise<Registry>
+    }).then(setIndex).catch(()=>{if(!controller.signal.aborted)setFailed(true)})
+    return ()=>controller.abort()
+  },[])
+  if (!index) return <small>{t(failed?'Справочник недоступен. Введите адрес вручную.|המדריך לא זמין. הזינו ידנית.|الدليل غير متاح. أدخل العنوان يدوياً.|Directory unavailable. Enter the address manually.':'Загрузка справочника…|טוען רשימה…|تحميل الدليل…|Loading directory…')}</small>
+  const towns=Object.keys(index)
+  const city=towns.find(c=>normalize(c)===normalize(address.city) || aliases[c]?.split('|').some(x=>normalize(x)===normalize(address.city))) || ''
+  const streets=index[city] || []
+  const choose=(isCity:boolean,options:string[],query:string,search:(s:string)=>void,value:string)=>{
+    const label=t(isCity?'Выберите населённый пункт|בחירת יישוב|اختر البلدة|Choose locality':'Выберите улицу|בחירת רחוב|اختر الشارع|Choose street')
+    const matching=options.filter(x=>normalize(x+' '+(isCity?aliases[x]||'':'')).includes(normalize(query)))
+    return <label>{label}
+      <input type="search" dir="auto" aria-label={label} placeholder={t('Поиск|חיפוש|بحث|Search')} value={query} onChange={e=>search(e.target.value)}/>
+      <select dir="auto" style={{width:'100%',padding:10}} aria-label={label} value={matching.includes(value)?value:''} onChange={e=>{
+        const name=e.target.value
+        if (!name) return
+        if(isCity) {update(name,name===city?address.street:'');searchStreet('')}
+        else update(city,name)
+        search('')
+      }}>
+        <option value="">{matching.length ? label : t('Нет совпадений|אין תוצאות|لا توجد نتائج|No results')}</option>
+        {matching.map(name=><option key={name} value={name}>{name}</option>)}
+      </select>
+    </label>
+  }
+  return <div style={{display:'grid',gap:10,padding:14,background:'#f6f3ed',borderRadius:12,minWidth:0}}>
+    <strong>{t('Справочник адресов Израиля|מאגר כתובות ישראל|دليل عناوين إسرائيل|Israeli address directory')}</strong>
+    <small>{t('Названия на иврите. Адрес можно также ввести вручную ниже.|שמות בעברית. אפשר גם להזין ידנית למטה.|الأسماء بالعبرية. يمكنك أيضاً إدخال العنوان يدوياً أدناه.|Names are in Hebrew. You can also type your address below.')}</small>
+    {choose(true,towns,cityQuery,searchCity,city)}
+    {!!streets.length && choose(false,streets,streetQuery,searchStreet,address.street)}
+    <a href="https://data.gov.il/datasets/population_authority/321/9ad3862c-8391-4b2f-84a4-2d4c68625f4b" target="_blank" rel="noopener noreferrer">data.gov.il · רשות האוכלוסין וההגירה</a>
+  </div>
+}
 export function AddressEditor({ role, t, onSaved }: {
   role: AddressRole
   t: Translate
@@ -90,6 +143,7 @@ export function AddressEditor({ role, t, onSaved }: {
   </p>
   return <form onSubmit={submit}>
     <small>{t('Адрес хранится в вашем кабинете и скрыт в каталоге.|הכתובת נשמרת בחשבון ואינה מוצגת בקטלוג.|يُحفظ العنوان في حسابك ولا يظهر في الكتالوج.|Your address is stored in your account and hidden from the catalogue.')}</small>
+    <Directory t={t} address={address} update={(city,street)=>setAddress(prev=>({...prev,city,street}))}/>
     {(Object.keys(fields) as (keyof DeliveryAddress)[]).map(key => <label key={key}>
       {t(fields[key])}
       <input

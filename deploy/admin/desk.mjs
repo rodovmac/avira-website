@@ -7,6 +7,7 @@ import { normalizeVideo, createUploads } from './ready-video.mjs'
 import { translate } from './translate.mjs'
 import {
   langs,
+  spokenLanguages,
   fields,
   flags,
   numbers,
@@ -39,6 +40,8 @@ function sanitize(d, a) {
     anon,
     alias: anon ? clean(d.alias || '', 80) : '',
     photos: d.photos,
+    portfolio: profile ? (d.portfolio ?? []) : [],
+    spoken: profile ? (d.spoken ?? []) : [],
     video: d.video || '',
     generated: langs.includes(d.generated) ? d.generated : false,
     v: {},
@@ -47,7 +50,16 @@ function sanitize(d, a) {
     unknown: d.kind === 'resale' && !!d.unknown,
   }
   ok(
-    Array.isArray(out.photos) &&
+    Array.isArray(out.spoken) &&
+      out.spoken.length <= Object.keys(spokenLanguages).length &&
+      out.spoken.every(
+        (x) => typeof x === 'string' && Object.hasOwn(spokenLanguages, x),
+      ) &&
+      new Set(out.spoken).size === out.spoken.length &&
+      Array.isArray(out.portfolio) &&
+      out.portfolio.length <= 24 &&
+      Array.isArray(out.photos) &&
+      new Set(refs(out)).size === refs(out).length &&
       out.photos.length <= (profile ? 1 : 12) &&
       refs(out).every((x) => typeof x === 'string' && idPattern.test(x)),
   )
@@ -57,6 +69,7 @@ function sanitize(d, a) {
       (out.unknown && k === 'author')
     )
       continue
+    if (k === 'languages' && out.spoken.length) continue
     const val = d.v[k]
     if (flags.includes(k)) {
       if (val === true) out.v[k] = true
@@ -192,6 +205,7 @@ export function createDesk({ store, state, stream, body, json }) {
       anon: d.anon,
       seller: name,
       photos: d.photos.map(url),
+      portfolio: (d.portfolio || []).map(url),
       video: d.video ? url(d.video) : '',
       generated: d.generated,
       ...(d.anon || d.kind === 'profile'

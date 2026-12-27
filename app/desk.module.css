@@ -1,3 +1,25 @@
+.spoken {
+  grid-column: 1 / -1;
+  min-width: 0;
+  border: 1px solid #cdc8bd;
+  border-radius: 12px;
+  padding: 12px;
+}
+.spoken div,
+.works {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(158px, 100%), 1fr));
+  gap: 12px;
+}
+.spoken legend {
+  padding: 0 6px;
+}
+.works img {
+  width: 100%;
+  height: 185px;
+  object-fit: contain;
+  background: #f6f3ed;
+}
 .desk {
   display: grid;
   gap: 14px;
