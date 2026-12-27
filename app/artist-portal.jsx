@@ -1,5 +1,6 @@
 'use client'
 import { useMemo, useEffect, useState, useRef } from 'react'
+import { Desk, PublicDesk } from './desk'
 import { Login } from './account'
 import { ArtworkPhoto } from './wall'
 import { ArtistCamera } from './artist-camera'
@@ -1428,7 +1429,7 @@ export function ArtistPortal({ t, l, legacy, directUpload, resale }) {
           {t(message)}
         </p>
       )}
-      {data && !data.login && !work && !photo && (
+      {data && !a && !data.login && !work && !photo && (
         <button className="secondary" disabled={busy} onClick={resale}>
           {t(resaleLabel)}
         </button>
@@ -1475,6 +1476,17 @@ export function ArtistPortal({ t, l, legacy, directUpload, resale }) {
               </>
             ) : (
               <>
+                <Desk t={t} l={l} picture={picture} />
+                <button className="link" onClick={resale}>
+                  {t(
+                    'Прежние объявления перепродажи|מודעות מכירה חוזרת קודמות|إعلانات إعادة البيع السابقة|Earlier resale listings',
+                  )}
+                </button>
+                <h3>
+                  {t(
+                    'Прежние работы и видеостудия|יצירות קודמות ואולפן וידאו|الأعمال السابقة واستوديو الفيديو|Previous works and video studio',
+                  )}
+                </h3>
                 {a.status === 'active' && (
                   <a className="link" href={'/artists/' + a.id + '/'}>
                     {t('Открыть профиль|פתיחת פרופיל|عرض الملف|Open profile')}
@@ -1653,6 +1665,7 @@ export function ArtistPortal({ t, l, legacy, directUpload, resale }) {
 
 export function PaintingDetail({ work, t, l }) {
   const [watch, set] = useState(false)
+  if (work?.card) return <PublicDesk card={work.card} t={t} l={l} />
   if (!work)
     return (
       <p>

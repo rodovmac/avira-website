@@ -38,7 +38,14 @@ export async function normalizeVideo(input, output, format) {
     { ...options, timeout: 15000 },
   )
   const d = probe.stderr.match(/^\s*Duration: (\d+):(\d+):([\d.]+)/m)
-  check(d && Number(d[1]) * 3600 + Number(d[2]) * 60 + Number(d[3]) <= 90, 422)
+  // Browser MediaRecorder can produce streaming WebM without a duration header.
+  // The capped transcode and measured output time below still enforce 90 seconds.
+  check(
+    d
+      ? Number(d[1]) * 3600 + Number(d[2]) * 60 + Number(d[3]) <= 90
+      : format === 'matroska',
+    422,
+  )
   const { stdout } = await run(
     ffmpeg,
     [

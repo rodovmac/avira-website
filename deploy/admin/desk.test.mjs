@@ -1,0 +1,187 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { randomBytes } from 'node:crypto'
+import { mkdtemp, rm, readFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import sharp from 'sharp'
+import { execFileSync } from 'node:child_process'
+import ffmpeg from 'ffmpeg-static'
+import { createDesk, translated } from './desk.mjs'
+import { langs, translatable } from './desk-fields.mjs'
+test('manual translations survive automatic updates', async () => {
+  const d = {
+    src: 'ru',
+    v: { title: 'Дом', description: 'Пример', phone: '12345678' },
+    tr: { he: { title: 'בית' } },
+  }
+  const result = await translated(d, async ({ text, to }) => ({
+    text: text.replace('Дом', 'House').replace('Пример', to),
+  }))
+  assert.equal(result.tr.he.title, 'בית')
+  assert.equal(result.tr.en.title, 'House')
+  assert.equal(result.tr.ar.description, 'ar')
+  assert(!result.tr.en.phone)
+})
+test('workspace ownership, media, all listing types, privacy and review', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'desk-test-'))
+  process.env.NODE_ENV = 'test'
+  process.env.AVIRA_ADMIN_STATE = root
+  process.env.AVIRA_ADMIN_BRIDGE = randomBytes(32).toString('hex')
+  const { server, store } = await import('./server.mjs')
+  await new Promise((r) => server.listen(0, '127.0.0.1', r))
+  t.after(async () => {
+    await new Promise((r) => server.close(r))
+    store.close()
+    await rm(root, { recursive: true, force: true, maxRetries: 3 })
+  })
+  const base = 'http://127.0.0.1:' + server.address().port + '/internal/desk'
+  const desk = createDesk({ store, state: root })
+  async function call(data, owner = 'a', query = '') {
+    const body = new FormData()
+    for (const [k, v] of Object.entries(data || {})) body.append(k, v)
+    return fetch(base + query, {
+      headers: {
+        authorization: 'Bearer ' + process.env.AVIRA_ADMIN_BRIDGE,
+        ...(owner ? { 'x-owner': owner.repeat(64) } : {}),
+      },
+      ...(data ? { method: 'POST', body } : {}),
+    })
+  }
+  const a = store.addArtist(
+    {
+      name: 'Secret Painter',
+      phone: '972500000000',
+      mode: 'named',
+      bio: 'Private bio',
+    },
+    'test',
+    'a'.repeat(64),
+  )
+  store.addArtist(
+    { name: 'Other User', phone: '972500000002', mode: 'named', bio: '' },
+    'test',
+    'b'.repeat(64),
+  )
+  store.updateArtist(a.id, { version: 1, status: 'active' }, 'test')
+  const image = await sharp({
+    create: { width: 320, height: 240, channels: 3, background: 'blue' },
+  })
+    .jpeg()
+    .toBuffer()
+  const photo = async () =>
+    (await (await call({ op: 'image', file: new Blob([image]) })).json()).file
+  const f = await photo(),
+    second = await photo()
+  assert(f && second)
+  assert.equal((await call(null, 'b', '?file=' + f)).status, 404)
+  const path = join(root, 'test.mp4')
+  execFileSync(ffmpeg, [
+    '-loglevel',
+    'error',
+    '-f',
+    'lavfi',
+    '-i',
+    'color=s=320x240:d=1',
+    '-c:v',
+    'libx264',
+    path,
+  ])
+  const part = new Blob([await readFile(path)])
+  const { file: video } = await (
+    await call({ op: 'video', id: 'test', part, offset: 0, size: part.size })
+  ).json()
+  assert(video)
+  const save = (data, op = 'submit', who = 'a') =>
+    call({ op, data: JSON.stringify(data), id: data.id || '' }, who)
+  for (const kind of ['profile', 'art', 'resale', 'project']) {
+    const v =
+      kind === 'profile'
+        ? {
+            first: 'Secret',
+            last: 'Painter',
+            phone: '972500000000',
+            bio: 'Example',
+          }
+        : {
+            title: 'House',
+            author: kind === 'resale' ? 'Known' : 'Secret Painter',
+            description: 'Sea',
+            price: '950',
+            currency: 'ILS',
+            ready: 'Today',
+            duration: '5 days',
+            pickup: true,
+            israel: true,
+          }
+    const tr = Object.fromEntries(
+      langs
+        .slice(1)
+        .map((lang) => [
+          lang,
+          Object.fromEntries(
+            Object.entries(v).filter(([k]) => translatable(k)),
+          ),
+        ]),
+    )
+    const d = {
+      kind,
+      v,
+      photos: kind === 'project' ? [] : kind === 'profile' ? [f] : [second, f],
+      video,
+      anon: ['resale', 'project'].includes(kind),
+      src: 'ru',
+      state: 'sale',
+      rights: true,
+      tr,
+    }
+    const r = await save(d, 'draft')
+    assert.equal(r.status, 200)
+    const draft = await r.json()
+    assert.equal(
+      (await save({ ...draft, rights: true }, 'submit', 'b')).status,
+      409,
+    )
+    const sent = await save({ ...draft, rights: true })
+    assert.equal(sent.status, 200)
+    const row = await sent.json()
+    assert.equal((await save(draft, 'hide')).status, 409)
+    assert.equal(
+      (await call(null, '', '?card=' + row.publicId + '&file=0')).status,
+      404,
+    )
+    desk.review({ ...row, status: 'approved' }, 'moderator')
+    assert.equal(
+      (await call(null, '', '?card=' + row.publicId + '&file=0')).status,
+      200,
+    )
+    if (kind === 'profile') continue
+    for (const lang of langs) {
+      const item = desk.catalog(lang).find((w) => w.id === row.publicId)
+      const raw = JSON.stringify(item)
+      assert(
+        !raw.includes('972500000000') &&
+          !raw.includes(f) &&
+          !raw.includes(video),
+      )
+      if (d.anon) {
+        assert(
+          !raw.includes('Secret') && !raw.includes(a.id) && !item.card.profile,
+        )
+        if (kind === 'resale') assert.equal(item.artist, 'Known')
+      } else assert(item.card.profile)
+    }
+    assert.equal(
+      (await save({ ...row, revision: row.revision + 1 }, 'hide')).status,
+      200,
+    )
+    assert.equal(
+      (await call(null, '', '?card=' + row.publicId + '&file=0')).status,
+      404,
+    )
+    assert.equal(
+      (await save({ ...row, revision: row.revision + 2 }, 'delete')).status,
+      200,
+    )
+  }
+})

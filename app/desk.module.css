@@ -1,0 +1,157 @@
+.desk {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.desk button,
+.desk a {
+  white-space: normal;
+  line-height: 1.35;
+}
+.desk h3 {
+  font:
+    1.45rem Georgia,
+    serif;
+}
+.desk label {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+  font-size: 14px;
+  min-width: 0;
+}
+.desk label:has(input[type='checkbox']) {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.desk input:not([type='checkbox']),
+.desk textarea,
+.desk select {
+  min-width: 0;
+  width: 100%;
+  padding: 11px;
+  border: 1px solid #cdc8bd;
+  background: #fff;
+  border-radius: 9px;
+}
+.desk textarea {
+  min-height: 102px;
+  resize: vertical;
+}
+.desk img,
+.desk video,
+.desk canvas {
+  width: 100%;
+  max-height: 55vh;
+  object-fit: contain;
+  border-radius: 10px;
+}
+.desk video {
+  background: #152924;
+}
+.box,
+.list {
+  display: grid;
+  gap: 12px;
+  align-content: start;
+  padding: 16px;
+  border-radius: 15px;
+  background: #f7f3ec;
+}
+.list {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+}
+.list label:has(textarea) {
+  grid-column: 1/-1;
+}
+.row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.row button,
+.box button {
+  padding: 9px 13px;
+}
+.row img {
+  width: 74px;
+  height: 68px;
+}
+.menu {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+}
+.menu button {
+  padding: 15px;
+  border: 1px solid #d6ccbb;
+  border-radius: 12px;
+  justify-content: space-between;
+  text-align: start;
+}
+.menu button[aria-pressed='true'],
+.menu button:hover {
+  background: #28483f;
+  color: white;
+}
+.desk summary {
+  cursor: pointer;
+  color: #8d3e24;
+  padding: 8px 0;
+}
+.desk p {
+  white-space: pre-line;
+}
+.desk small {
+  font-size: 13px;
+}
+.desk [role='status'] {
+  padding: 10px;
+  background: #e3eee5;
+  color: #12402d;
+  border-radius: 9px;
+}
+.desk [role='alert'] {
+  color: #932f18;
+}
+.desk dl {
+  margin: 0;
+}
+.desk dl div {
+  display: grid;
+  grid-template-columns: 1fr 1.5fr;
+  gap: 12px;
+  padding: 9px 0;
+  border-bottom: 1px solid #ded7c9;
+}
+.desk dd {
+  margin: 0;
+  white-space: pre-line;
+}
+.desk dt {
+  color: #645e57;
+}
+.mine {
+  background: #e1eee5;
+  padding: 12px;
+  border-radius: 12px;
+  margin-inline-start: 8%;
+}
+.media {
+  position: relative;
+}
+.media p {
+  position: absolute;
+  bottom: 9%;
+  inset-inline: 5%;
+  text-align: center;
+  background: #000b;
+  color: white;
+  padding: 5px;
+  pointer-events: none;
+}

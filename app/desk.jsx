@@ -1,0 +1,884 @@
+'use client'
+import { useState, useEffect, useRef } from 'react'
+import {
+  types,
+  states,
+  fields,
+  flags,
+  numbers,
+  shipping,
+  translatable,
+  langs,
+  labels,
+  local,
+  anonymous,
+  seller,
+  unknown,
+} from '../deploy/admin/desk-fields.mjs'
+import { whatsappNumber } from '../lib/whatsapp-number.mjs'
+import { ReceiveWall } from './wall'
+import { DeskMovie } from './desk-movie'
+import { DeskMessages, Contact } from './desk-messages'
+import css from './desk.module.css'
+const status = {
+  draft: 'Черновик|טיוטה|مسودة|Draft',
+  pending: 'На проверке|בבדיקה|قيد المراجعة|Under review',
+  approved: 'Опубликовано|פורסם|منشور|Published',
+  hidden: 'Скрыто|מוסתר|مخفي|Hidden',
+  rejected: 'Отклонено|נדחה|مرفوض|Rejected',
+}
+const draft = 'Сохранить черновик|שמירת טיוטה|حفظ مسودة|Save draft'
+const publish =
+  'На модерацию для публикации|שליחה לאישור פרסום|إرسال للمراجعة والنشر|Submit for publication'
+const failed =
+  'Не удалось сохранить. Проверьте поля, размер файла и соединение.|השמירה נכשלה. בדקו את השדות, גודל הקובץ והחיבור.|تعذر الحفظ. تحقق من الحقول وحجم الملف والاتصال.|Could not save. Check fields, file size and connection.'
+const pending = 'Обработка…|בעיבוד…|جارٍ المعالجة…|Processing…'
+const remove = 'Удалить|מחיקה|حذف|Delete'
+const preview = 'Предпросмотр|תצוגה מקדימה|معاينة|Preview'
+const back = 'Назад|חזרה|رجوع|Back'
+const url = (id) => '/api/desk?file=' + id
+async function api(data) {
+  const form = new FormData()
+  if (data) for (const [k, v] of Object.entries(data)) form.append(k, v)
+  const r = await fetch('/api/desk', {
+    cache: 'no-store',
+    ...(data
+      ? { method: 'POST', headers: { 'x-avira': '1' }, body: form }
+      : {}),
+  })
+  if (!r.ok) throw r.status
+  return r.json()
+}
+export function PublicDesk({ card: c, t, l, previewOnly = false }) {
+  const [index, choose] = useState(0),
+    [line, sub] = useState(0)
+  const v = c.v,
+    profile = c.kind === 'profile',
+    lines = v.caption?.match(/.{1,65}(?:\s|$)|\S{1,65}/gu) || []
+  return (
+    <section className={css.desk} dir={l === 1 || l === 2 ? 'rtl' : 'ltr'}>
+      <h2 dir="auto">{profile ? [v.first, v.last].join(' ') : v.title}</h2>
+      {!profile && (
+        <div>
+          {t(states[c.state])} · <bdi>{c.seller}</bdi>{' '}
+          {v.price && (
+            <bdi>
+              {v.price} {v.currency}
+            </bdi>
+          )}
+        </div>
+      )}
+      {c.photos.length > 0 && (
+        <img src={c.photos[index] || c.photos[0]} alt={v.title || ''} />
+      )}
+      {c.photos.length > 1 && (
+        <div className={css.row}>
+          {c.photos.map((p, i) => (
+            <button key={p} onClick={() => choose(i)}>
+              <img src={p} alt={String(i + 1)} />
+            </button>
+          ))}
+        </div>
+      )}
+      {c.video && (
+        <div
+          className={css.media}
+          style={
+            c.generated
+              ? {
+                  aspectRatio: '3 / 4',
+                  width: 'min(100%,41.25vh)',
+                  margin: 'auto',
+                }
+              : {}
+          }
+        >
+          <video
+            playsInline
+            controls
+            controlsList={previewOnly ? '' : 'nodownload'}
+            preload="metadata"
+            src={c.video}
+            onTimeUpdate={(e) => {
+              const el = e.currentTarget
+              sub(el.currentTime / el.duration || 0)
+            }}
+          />
+          {c.generated && c.generated !== langs[l] && (
+            <p
+              style={{
+                bottom: 0,
+                insetInline: 0,
+                background: '#151e1d',
+                minHeight: '17%',
+                fontSize: 'clamp(12px,1.55vh,18px)',
+              }}
+            >
+              <strong>{v.title}</strong>
+              <br />
+              {[
+                v.technique,
+                v.materials,
+                v.height && v.width ? v.height + ' × ' + v.width : '',
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+              <br />
+              {
+                lines[
+                  Math.min(lines.length - 1, Math.floor(line * lines.length))
+                ]
+              }
+            </p>
+          )}
+          {!c.generated && !!lines.length && (
+            <p>
+              {
+                lines[
+                  Math.min(lines.length - 1, Math.floor(line * lines.length))
+                ]
+              }
+            </p>
+          )}
+        </div>
+      )}
+      {v.description && <p>{v.description}</p>}
+      {v.bio && <p>{v.bio}</p>}
+      <dl>
+        {fields(c.kind)
+          .filter(
+            (k) =>
+              ![
+                'phone',
+                'caption',
+                'title',
+                'description',
+                'first',
+                'last',
+                'bio',
+              ].includes(k) && v[k],
+          )
+          .map((k) => (
+            <div key={k}>
+              <dt>{t(labels[k])}</dt>
+              <dd dir="auto">{v[k] === true ? t('Да|כן|نعم|Yes') : v[k]}</dd>
+            </div>
+          ))}
+      </dl>
+      {!c.anon && c.profile && (
+        <details>
+          <summary>
+            {t('Профиль продавца|פרופיל המוכר|ملف البائع|Seller profile')}
+          </summary>
+          <PublicDesk card={c.profile} t={t} l={l} previewOnly />
+        </details>
+      )}
+      {!c.anon && c.slug && (
+        <a className="link" href={'/artists/' + c.slug + '/?lang=' + langs[l]}>
+          {c.seller}
+        </a>
+      )}
+      {!previewOnly && !profile && <Contact card={c} t={t} l={l} />}
+    </section>
+  )
+}
+function fresh(kind, src, a) {
+  const [first, ...rest] = a.name.split(' ')
+  return {
+    kind,
+    src,
+    photos: [],
+    state: 'sale',
+    video: '',
+    tr: {},
+    manual: {},
+    v:
+      kind === 'profile'
+        ? {
+            first,
+            last: rest.join(' '),
+            bio: a.bio,
+            phone: a.phone,
+            alias: a.alias,
+          }
+        : { currency: 'ILS', author: kind === 'resale' ? '' : a.name },
+  }
+}
+export function Desk({ t, l, picture }) {
+  const [data, set] = useState(),
+    [kind, tab] = useState(''),
+    [doc, edit] = useState(),
+    [err, warn] = useState(''),
+    [busy, wait] = useState(false),
+    [notice, msg] = useState(''),
+    [show, view] = useState(false),
+    [language, lang] = useState(''),
+    [qr, scan] = useState(false)
+  const root = useRef(),
+    lock = useRef(false)
+  async function load() {
+    set(await api())
+  }
+  useEffect(() => {
+    load().catch(() => warn(failed))
+  }, [])
+  const a = data?.identity,
+    k = doc?.kind,
+    profile = k === 'profile'
+  function top() {
+    requestAnimationFrame(() =>
+      root.current?.scrollIntoView({ block: 'start' }),
+    )
+  }
+  function open(d) {
+    edit(d)
+    view(false)
+    scan(false)
+    warn('')
+    msg('')
+    lang('')
+    top()
+  }
+  function leave() {
+    return (
+      !doc ||
+      confirm(
+        t(
+          'Закрыть редактор? Несохранённые изменения будут потеряны.|לסגור ללא שמירת השינויים?|إغلاق دون حفظ التغييرات؟|Discard unsaved changes?',
+        ),
+      )
+    )
+  }
+  async function run(fn) {
+    if (lock.current) return
+    lock.current = true
+    wait(true)
+    warn('')
+    msg('')
+    try {
+      await fn()
+    } catch (e) {
+      warn(
+        {
+          409: 'Карточка изменилась. Откройте её заново.|הכרטיס השתנה. פתחו שוב.|تم التغيير، أعد الفتح.|Card changed. Reopen it.',
+          422: 'Проверьте анонимность и длительность видео.|בדקו אנונימיות ואורך סרטון.|تحقق من الخصوصية ومدة الفيديو.|Check anonymity and video length.',
+          429: 'Лимит достигнут. Повторите позже.|נסו שוב מאוחר יותר.|حاول لاحقًا.|Try again later.',
+          503: 'Перевод временно недоступен. Сохраните черновик.|תרגום לא זמין. שמרו טיוטה.|الترجمة غير متاحة. احفظ مسودة.|Translation unavailable. Save a draft.',
+        }[e] || failed,
+      )
+      top()
+    } finally {
+      lock.current = false
+      wait(false)
+    }
+  }
+  function patch(x) {
+    edit((old) => ({ ...old, ...x }))
+  }
+  function change(field, value, loc = '') {
+    const d = structuredClone(doc)
+    if (loc) {
+      ;(d.tr[loc] ??= {})[field] = value
+      ;(d.manual[loc] ??= {})[field] = !!value
+    } else {
+      d.v[field] = value
+      for (const key of langs)
+        if (!d.manual[key]?.[field] || !value) delete d.tr[key]?.[field]
+    }
+    edit(d)
+  }
+  function input(field, loc = '') {
+    const label = t(labels[field]),
+      type = flags.includes(field)
+        ? 'checkbox'
+        : numbers.includes(field)
+          ? 'number'
+          : field === 'phone'
+            ? 'tel'
+            : 'text'
+    const value = loc ? doc.tr[loc]?.[field] : doc.v[field]
+    const props = {
+      value: value || '',
+      onChange: (e) => change(field, e.target.value, loc),
+      dir: 'auto',
+      maxLength: ['bio', 'description', 'caption'].includes(field) ? 3000 : 260,
+    }
+    return (
+      <label key={field}>
+        {label}
+        {type === 'checkbox' ? (
+          <input
+            type="checkbox"
+            checked={!!value}
+            onChange={(e) => change(field, e.target.checked)}
+          />
+        ) : field === 'currency' ? (
+          <select {...props}>
+            {['ILS', 'USD', 'EUR', 'GBP'].map((x) => (
+              <option key={x}>{x}</option>
+            ))}
+          </select>
+        ) : ['description', 'caption', 'bio', 'terms'].includes(field) ? (
+          <textarea {...props} />
+        ) : (
+          <input {...props} type={type} step="any" min="0" />
+        )}
+      </label>
+    )
+  }
+  function save(op, d = doc) {
+    run(async () => {
+      const payload = structuredClone(d)
+      if (payload.v.phone)
+        payload.v.phone =
+          whatsappNumber(
+            payload.v.phone.startsWith('972')
+              ? '+' + payload.v.phone
+              : payload.v.phone,
+          )?.replace('+', '') || 'invalid'
+      const res = await api({
+        op,
+        id: d.id || '',
+        data: JSON.stringify(payload),
+      })
+      if (op === 'translate') {
+        patch(res)
+        lang(langs.find((x) => x !== d.src))
+        return
+      }
+      await load()
+      if (op === 'draft') {
+        edit(res)
+        scan(false)
+      } else open(null)
+      msg(
+        op === 'draft'
+          ? status.draft
+          : op === 'submit'
+            ? status.pending
+            : 'Готово|בוצע|تم|Done',
+      )
+      top()
+    })
+  }
+  function upload(files, video = false, generated = false) {
+    return run(async () => {
+      scan(false)
+      if (video) {
+        const file = files[0]
+        if (!file || file.size > 104857600) throw 413
+        let token = '',
+          result
+        for (let offset = 0; offset < file.size; offset += 3000000) {
+          result = await api({
+            op: 'video',
+            id: doc.id || doc.kind,
+            size: file.size,
+            token,
+            offset,
+            part: file.slice(offset, offset + 3000000),
+          })
+          token = result.token || ''
+        }
+        if (!result.file) throw 400
+        patch({ video: result.file, generated })
+      } else {
+        for (const file of files) {
+          const r = await api({ op: 'image', file: await picture(file) })
+          edit((old) => ({
+            ...old,
+            photos: profile ? [r.file] : [...old.photos, r.file],
+          }))
+        }
+      }
+    })
+  }
+  const list = data?.items.filter((x) => x.kind === kind) || []
+  const loc = doc && local(doc, langs[l])
+  const anonymousName = doc?.alias || t(k === 'resale' ? seller : anonymous)
+  const note = (
+    <>
+      {busy && <p role="status">{t(pending)}</p>}
+      {err && <p role="alert">{t(err)}</p>}
+      {notice && <p role="status">{t(notice)}</p>}
+    </>
+  )
+  return (
+    <section
+      ref={root}
+      className={css.desk}
+      dir={l === 1 || l === 2 ? 'rtl' : 'ltr'}
+    >
+      {note}
+      {data && (
+        <>
+          <div className={css.menu}>
+            {Object.keys(types).map((key) => (
+              <button
+                disabled={busy}
+                key={key}
+                aria-pressed={kind === key}
+                onClick={() => {
+                  if (!leave()) return
+                  tab(key)
+                  open(
+                    key === 'profile'
+                      ? data.items.find((x) => x.kind === key) ||
+                          fresh(key, langs[l], a)
+                      : null,
+                  )
+                }}
+              >
+                {t(types[key])}
+                <small>
+                  {key === 'profile'
+                    ? '›'
+                    : data.items.filter((x) => x.kind === key).length}
+                </small>
+              </button>
+            ))}
+          </div>
+          {!doc && <DeskMessages t={t} l={l} />}
+          {kind && !doc && (
+            <>
+              <button
+                className="primary"
+                onClick={() => open(fresh(kind, langs[l], a))}
+              >
+                {t(
+                  kind === 'profile'
+                    ? types.profile
+                    : '＋ Новое объявление|＋ מודעה חדשה|＋ إعلان جديد|＋ New listing',
+                )}
+              </button>
+              {list.map((d) => (
+                <article className={css.box} key={d.id}>
+                  <div className={css.row}>
+                    {d.photos[0] && <img src={url(d.photos[0])} alt="" />}
+                    <strong>
+                      {local(d, langs[l]).title || d.v.first || t(types[kind])}
+                    </strong>
+                  </div>
+                  <small>
+                    {t(status[d.status])} · {t(states[d.state])}
+                  </small>
+                  <div className={css.row}>
+                    <button
+                      disabled={busy}
+                      className="secondary"
+                      onClick={() => open(d)}
+                    >
+                      {t('Редактировать|עריכה|تعديل|Edit')}
+                    </button>
+                    {d.status === 'approved' && kind !== 'profile' && (
+                      <a href={'/?painting=' + d.publicId}>
+                        {t('Открыть|פתיחה|فتح|Open')}
+                      </a>
+                    )}
+                    {['pending', 'approved'].includes(d.status) && (
+                      <button disabled={busy} onClick={() => save('hide', d)}>
+                        {t('Скрыть|הסתרה|إخفاء|Hide')}
+                      </button>
+                    )}
+                    <button
+                      disabled={busy}
+                      onClick={() =>
+                        confirm(
+                          t(
+                            'Удалить карточку?|למחוק כרטיס?|حذف البطاقة؟|Delete card?',
+                          ),
+                        ) && save('delete', d)
+                      }
+                    >
+                      {t(remove)}
+                    </button>
+                  </div>
+                </article>
+              ))}
+            </>
+          )}
+          {doc && (
+            <div key={kind} className={css.desk}>
+              <div className={css.row}>
+                <button
+                  disabled={busy}
+                  className="link"
+                  onClick={() => leave() && open(null)}
+                >
+                  × {t(back)}
+                </button>
+                <strong>{t(types[k])}</strong>
+                <button
+                  className="secondary"
+                  disabled={busy}
+                  onClick={() => {
+                    view(!show)
+                    top()
+                  }}
+                >
+                  {t(show ? 'Редактировать|עריכה|تعديل|Edit' : preview)}
+                </button>
+              </div>
+              {show ? (
+                <PublicDesk
+                  card={{
+                    ...doc,
+                    v: {
+                      ...loc,
+                      author: doc.unknown
+                        ? t(unknown)
+                        : doc.anon && k !== 'resale'
+                          ? anonymousName
+                          : loc.author,
+                    },
+                    photos: doc.photos.map(url),
+                    video: doc.video && url(doc.video),
+                    seller: doc.anon ? anonymousName : a.name,
+                  }}
+                  t={t}
+                  l={l}
+                  previewOnly
+                />
+              ) : (
+                <fieldset
+                  disabled={busy}
+                  style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}
+                  className={css.desk}
+                >
+                  <label>
+                    {t(
+                      'Язык оригинала|שפת המקור|اللغة الأصلية|Original language',
+                    )}
+                    <select
+                      value={doc.src}
+                      onChange={(e) => {
+                        if (!Object.keys(doc.tr).length) {
+                          patch({ src: e.target.value })
+                          lang('')
+                        }
+                      }}
+                      disabled={!!Object.keys(doc.tr).length}
+                    >
+                      {langs.map((x) => (
+                        <option key={x} value={x}>
+                          {x.toUpperCase()}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  {!profile && (
+                    <>
+                      <label>
+                        {t('Статус|מצב|الحالة|Status')}
+                        <select
+                          value={doc.state}
+                          onChange={(e) => patch({ state: e.target.value })}
+                        >
+                          {Object.entries(states).map(([s, label]) => (
+                            <option key={s} value={s}>
+                              {t(label)}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={!!doc.anon}
+                          onChange={(e) =>
+                            patch({
+                              anon: e.target.checked,
+                              video: '',
+                              rights: false,
+                            })
+                          }
+                        />
+                        {t(
+                          'Анонимное объявление|מודעה אנונימית|إعلان مجهول|Anonymous listing',
+                        )}
+                      </label>
+                      {!doc.anon && (
+                        <small>
+                          {t(
+                            'Именное объявление · посетители увидят профиль продавца|מודעה בשם המוכר · הפרופיל גלוי|إعلان بالاسم · ملف البائع ظاهر|Named listing · seller profile visible',
+                          )}{' '}
+                          · {a.name}
+                        </small>
+                      )}
+                      {doc.anon && (
+                        <>
+                          <label>
+                            {t(labels.alias)}
+                            <input
+                              value={doc.alias || ''}
+                              maxLength={80}
+                              placeholder={t(
+                                k === 'resale' ? seller : anonymous,
+                              )}
+                              onChange={(e) => patch({ alias: e.target.value })}
+                            />
+                          </label>
+                          <small>
+                            {t(
+                              'Уберите лицо, подписи, контакты и личные сведения из фото, видео и текста. При смене режима выберите видео заново.|הסירו פנים, חתימות ופרטים מזהים. בהחלפת מצב בחרו סרטון מחדש.|احذف الوجوه والتوقيعات والبيانات الشخصية وأعد اختيار الفيديو بعد تغيير الوضع.|Remove faces, signatures and identifying details. Reselect video after changing privacy.',
+                            )}
+                          </small>
+                        </>
+                      )}
+                      {k === 'resale' && (
+                        <label>
+                          <input
+                            type="checkbox"
+                            checked={!!doc.unknown}
+                            onChange={(e) =>
+                              patch({ unknown: e.target.checked })
+                            }
+                          />
+                          {t(unknown)}
+                        </label>
+                      )}
+                    </>
+                  )}
+                  <div className={css.list}>
+                    {fields(k)
+                      .filter(
+                        (f) =>
+                          !shipping.includes(f) &&
+                          f !== 'caption' &&
+                          !(
+                            f === 'author' &&
+                            (doc.unknown || (doc.anon && k !== 'resale'))
+                          ),
+                      )
+                      .map((f) => input(f))}
+                  </div>
+                  {!profile && (
+                    <>
+                      <h3>
+                        {t(
+                          'Получение работы|קבלת היצירה|استلام العمل|Delivery options',
+                        )}
+                      </h3>
+                      <div className={css.list}>
+                        {shipping.map((f) => input(f))}
+                      </div>
+                    </>
+                  )}
+                  <h3>
+                    {t(
+                      profile
+                        ? 'Фото и видеопрезентация|תמונה וסרטון היכרות|الصورة والفيديو التعريفي|Portrait and introduction'
+                        : 'Фото и видео|תמונות וסרטון|صور وفيديو|Photos and video',
+                    )}
+                  </h3>
+                  {doc.photos.map((id, i) => (
+                    <div key={id} className={css.row}>
+                      <img src={url(id)} alt={String(i + 1)} />
+                      {!profile && (
+                        <>
+                          <button
+                            className="secondary"
+                            onClick={() =>
+                              patch({
+                                photos: [
+                                  id,
+                                  ...doc.photos.filter((x) => x !== id),
+                                ],
+                              })
+                            }
+                          >
+                            {i ? '☆' : '★'} {t('Главное|ראשי|رئيسية|Cover')}
+                          </button>
+                          {[-1, 1].map((n) => (
+                            <button
+                              key={n}
+                              className="secondary"
+                              disabled={!doc.photos[i + n]}
+                              onClick={() => {
+                                const photos = doc.photos.slice()
+                                photos.splice(i, 1)
+                                photos.splice(i + n, 0, id)
+                                patch({ photos })
+                              }}
+                            >
+                              {n === 1 ? '↓' : '↑'}
+                            </button>
+                          ))}
+                        </>
+                      )}
+                      <button
+                        className="link"
+                        onClick={() =>
+                          patch({ photos: doc.photos.filter((x) => x !== id) })
+                        }
+                      >
+                        {t(remove)}
+                      </button>
+                    </div>
+                  ))}
+                  {doc.photos.length < 12 && (
+                    <>
+                      <label>
+                        {t(
+                          'Добавить фото с устройства|הוספת תמונות מהמכשיר|إضافة صور من الجهاز|Add photos from device',
+                        )}
+                        <input
+                          type="file"
+                          accept="image/*"
+                          multiple={!profile}
+                          onChange={(e) => {
+                            const files = [...e.target.files]
+                            if (files.length)
+                              upload(files.slice(0, 12 - doc.photos.length))
+                            e.target.value = ''
+                          }}
+                        />
+                      </label>
+                      <button className="secondary" onClick={() => scan(!qr)}>
+                        {t(
+                          'С телефона по QR|מהטלפון ב-QR|من الهاتف عبر QR|From phone via QR',
+                        )}
+                      </button>
+                      {qr && (
+                        <ReceiveWall
+                          key={doc.id || k}
+                          t={t}
+                          artwork
+                          onPhoto={(f) => upload([f])}
+                        />
+                      )}
+                    </>
+                  )}
+                  <label>
+                    {t(
+                      'Готовое видео · до 90 с, 100 МБ|סרטון עד 90 שניות, 100 MB|فيديو حتى 90 ثانية، 100 MB|Ready video · up to 90 s, 100 MB',
+                    )}
+                    <input
+                      type="file"
+                      accept="video/mp4,video/quicktime,video/webm"
+                      onChange={(e) => {
+                        if (e.target.files[0]) upload([e.target.files[0]], true)
+                        e.target.value = ''
+                      }}
+                    />
+                  </label>
+                  {doc.video && (
+                    <>
+                      <video controls playsInline src={url(doc.video)} />
+                      <div className={css.row}>
+                        <a
+                          className="link"
+                          download="AVIRA.mp4"
+                          href={url(doc.video)}
+                        >
+                          {t('Скачать|הורדה|تنزيل|Download')}
+                        </a>
+                        <button onClick={() => patch({ video: '' })}>
+                          {t(remove)}
+                        </button>
+                      </div>
+                    </>
+                  )}
+                  {input('caption')}
+                  {!profile && (
+                    <DeskMovie
+                      key={String(!!doc.anon)}
+                      t={t}
+                      doc={doc}
+                      l={l}
+                      upload={(file, language) =>
+                        upload([file], true, language)
+                      }
+                    />
+                  )}
+                  <h3>{t('Переводы|תרגומים|الترجمات|Translations')}</h3>
+                  <small>
+                    {t(
+                      'При отправке переведём текст автоматически. Ручные правки сохраняются. Очистите перевод поля для обновления.|תרגום אוטומטי בשליחה. עריכות נשמרות. נקו שדה לתרגום מחדש.|ترجمة تلقائية عند الإرسال. تبقى التعديلات اليدوية. امسح الترجمة لتحديثها.|Auto-translate on submission. Manual edits are preserved. Clear a translation to refresh it.',
+                    )}
+                  </small>
+                  <div className={css.row}>
+                    <button
+                      className="secondary"
+                      onClick={() => save('translate')}
+                    >
+                      {t(
+                        'Перевести сейчас|תרגום עכשיו|ترجم الآن|Translate now',
+                      )}
+                    </button>
+                    {langs
+                      .filter((x) => x !== doc.src)
+                      .map((x) => (
+                        <button
+                          key={x}
+                          className={language === x ? 'primary' : 'secondary'}
+                          onClick={() => lang(x)}
+                        >
+                          {x.toUpperCase()}
+                        </button>
+                      ))}
+                  </div>
+                  {language && (
+                    <div className={css.list}>
+                      {fields(k)
+                        .filter(
+                          (f) =>
+                            doc.v[f] &&
+                            translatable(f) &&
+                            !(
+                              f === 'author' &&
+                              (doc.unknown || (doc.anon && k !== 'resale'))
+                            ),
+                        )
+                        .map((f) => input(f, language))}
+                    </div>
+                  )}
+                </fieldset>
+              )}
+              <small>
+                {t(
+                  profile
+                    ? 'Укажите имя, фамилию и WhatsApp с кодом страны.|ציינו שם מלא ו-WhatsApp בינלאומי.|أدخل الاسم الكامل وواتساب دولي.|Enter full name and international WhatsApp.'
+                    : 'Нужны название, срок готовности, способ получения и фото. Для проекта достаточно описания и срока выполнения.|נדרשים שם, מועד מסירה, אופן קבלה ותמונה. לפרויקט אפשר תיאור ומשך ביצוע במקום תמונה.|يلزم العنوان والموعد وطريقة التسليم والصورة. للمشروع يمكن وصف ومدة بدل الصورة.|Enter title, readiness, delivery and a photo. Projects may use a description and production time instead of a photo.',
+                )}
+              </small>
+              {doc.status === 'approved' && (
+                <p>
+                  {t(
+                    'Сохранение изменений снимет текущую версию с публикации до повторного одобрения.|שמירה תסיר את הפרסום עד אישור מחדש.|سيتم إخفاء الإعلان حتى الموافقة مجددًا.|Saving removes this version from display until reapproved.',
+                  )}
+                </p>
+              )}
+              <label>
+                <input
+                  type="checkbox"
+                  checked={!!doc.rights}
+                  onChange={(e) => patch({ rights: e.target.checked })}
+                />
+                {t(
+                  'Подтверждаю права на публикацию, видео, музыку и продажу|יש לי זכויות לפרסום, לסרטון, למוזיקה ולמכירה|أؤكد حقوق النشر والفيديو والموسيقى والبيع|I have publication, video, music and sale rights',
+                )}
+              </label>
+              <div className={css.row}>
+                <button
+                  className="secondary"
+                  disabled={busy}
+                  onClick={() => save('draft')}
+                >
+                  {t(draft)}
+                </button>
+                <button
+                  className="primary"
+                  disabled={busy || !doc.rights}
+                  onClick={() => save('submit')}
+                >
+                  {t(publish)}
+                </button>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+    </section>
+  )
+}

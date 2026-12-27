@@ -1,0 +1,519 @@
+import { randomUUID } from 'node:crypto'
+import { join } from 'node:path'
+import { rm } from 'node:fs/promises'
+import sharp from 'sharp'
+import { Problem, clean } from './store.mjs'
+import { normalizeVideo, createUploads } from './ready-video.mjs'
+import { translate } from './translate.mjs'
+import {
+  langs,
+  fields,
+  flags,
+  numbers,
+  types,
+  states,
+  local,
+  refs,
+  translatable,
+  unknown,
+  anonymous,
+  seller,
+} from './desk-fields.mjs'
+function ok(value, status = 400) {
+  if (!value) throw new Problem(status, 'Проверьте данные карточки')
+}
+const idPattern = /^[a-f0-9-]{36}$/
+const contacts = /@|https?:|www\.|wa\.me|(?:\p{Nd}[\s()+.-]*){7}/iu
+function sanitize(d, a) {
+  ok(
+    Object.hasOwn(types, d.kind) &&
+      langs.includes(d.src) &&
+      Object.hasOwn(states, d.state),
+  )
+  const profile = d.kind === 'profile',
+    anon = !profile && !!d.anon
+  const out = {
+    kind: d.kind,
+    src: d.src,
+    state: d.state,
+    anon,
+    alias: anon ? clean(d.alias || '', 80) : '',
+    photos: d.photos,
+    video: d.video || '',
+    generated: langs.includes(d.generated) ? d.generated : false,
+    v: {},
+    tr: {},
+    manual: {},
+    unknown: d.kind === 'resale' && !!d.unknown,
+  }
+  ok(
+    Array.isArray(out.photos) &&
+      out.photos.length <= (profile ? 1 : 12) &&
+      refs(out).every((x) => typeof x === 'string' && idPattern.test(x)),
+  )
+  for (const k of fields(d.kind)) {
+    if (
+      (anon && k === 'author' && d.kind !== 'resale') ||
+      (out.unknown && k === 'author')
+    )
+      continue
+    const val = d.v[k]
+    if (flags.includes(k)) {
+      if (val === true) out.v[k] = true
+      continue
+    }
+    if (!val) continue
+    const max = ['description', 'caption', 'bio'].includes(k) ? 3000 : 260
+    const value = clean(val, max)
+    if (!value) continue
+    if (numbers.includes(k)) ok(/^\d{1,9}(\.\d{1,2})?$/.test(value))
+    if (k === 'currency') ok(['ILS', 'USD', 'EUR', 'GBP'].includes(value))
+    if (k === 'phone') ok(/^[1-9]\d{7,14}$/.test(value))
+    out.v[k] = value
+    for (const l of langs)
+      if (l !== d.src && translatable(k) && d.tr?.[l]?.[k]) {
+        ;(out.tr[l] ??= {})[k] = clean(d.tr[l][k], max * 2)
+        if (d.manual?.[l]?.[k] === true) (out.manual[l] ??= {})[k] = true
+      }
+  }
+  if (profile)
+    for (const values of [out.v, ...Object.values(out.tr)])
+      for (const [k, val] of Object.entries(values))
+        if (k !== 'phone') ok(!contacts.test(val), 422)
+  if (anon) {
+    const values = [
+      out.alias,
+      ...Object.values(out.v),
+      ...Object.values(out.tr).flatMap(Object.values),
+    ].filter((x) => typeof x === 'string')
+    const names = a.name
+      .toLowerCase()
+      .split(/\s+/)
+      .filter((x) => x.length >= 3)
+    for (const value of values)
+      ok(
+        !contacts.test(value.normalize('NFKC')) &&
+          !names.some((n) => value.toLowerCase().includes(n)),
+        422,
+      )
+  }
+  return out
+}
+export async function translated(d, fn = translate) {
+  const keys = Object.keys(d.v).filter(translatable)
+  await Promise.all(
+    langs
+      .filter((l) => l !== d.src)
+      .map(async (l) => {
+        const target = (d.tr[l] ??= {})
+        let batch = []
+        async function flush() {
+          if (!batch.length) return
+          const text = batch.map((k) => d.v[k]).join('\n|||\n')
+          const parts = (await fn({ text, from: d.src, to: l })).text.split(
+            /\s*\|\s*\|\s*\|\s*/,
+          )
+          if (parts.length !== batch.length || parts.some((p) => !p.trim()))
+            throw new Problem(503, 'Перевод недоступен')
+          batch.forEach((k, i) => (target[k] = parts[i].trim()))
+          batch = []
+        }
+        for (const k of keys)
+          if (!target[k]) {
+            if (
+              batch.reduce((n, j) => n + d.v[j].length + 6, 0) + d.v[k].length >
+              4100
+            )
+              await flush()
+            batch.push(k)
+          }
+        await flush()
+      }),
+  )
+  return d
+}
+export function createDesk({ store, state, stream, body, json }) {
+  const db = store.db
+  db.exec(`CREATE TABLE IF NOT EXISTS desk(id TEXT PRIMARY KEY,artist TEXT NOT NULL,kind TEXT NOT NULL,revision INTEGER NOT NULL,status TEXT NOT NULL,payload TEXT NOT NULL,updated INTEGER NOT NULL,public_id TEXT NOT NULL UNIQUE);
+ CREATE INDEX IF NOT EXISTS desk_artist ON desk(artist);
+ CREATE TABLE IF NOT EXISTS desk_files(id TEXT PRIMARY KEY,artist TEXT NOT NULL,file_key TEXT NOT NULL,mime TEXT NOT NULL,created INTEGER NOT NULL);
+ CREATE TABLE IF NOT EXISTS desk_reviews(id TEXT,revision INTEGER,actor TEXT,decision TEXT,created INTEGER);`)
+  const uploads = createUploads()
+  let converting = false
+  const get = (id) => db.prepare('SELECT * FROM desk WHERE id=?').get(id)
+  const own = (row) => ({
+    ...JSON.parse(row.payload),
+    id: row.id,
+    revision: row.revision,
+    status: row.status,
+    publicId: row.public_id,
+  })
+  const profile = (id) =>
+    db
+      .prepare(
+        "SELECT * FROM desk WHERE artist=? AND kind='profile' AND status='approved'",
+      )
+      .get(id)
+  db.exec(`CREATE TRIGGER IF NOT EXISTS desk_unpublish AFTER UPDATE ON artists
+ WHEN NEW.status!='active' OR NEW.mode<>OLD.mode OR NEW.name<>OLD.name
+ BEGIN UPDATE desk SET status='hidden', revision=revision+1 WHERE artist=NEW.id AND status IN ('pending','approved'); END;`)
+  const active = `SELECT d.*,a.name,a.mode,a.phone,a.pseudonym FROM desk d JOIN artists a ON a.id=d.artist WHERE a.status='active' AND d.status='approved'`
+  function publicCard(row, lang) {
+    const d = JSON.parse(row.payload),
+      l = langs.includes(lang) ? lang : 'ru',
+      t = (s) => s.split('|')[langs.indexOf(l)]
+    const v = local(d, l)
+    delete v.phone
+    const p = !d.anon && d.kind !== 'profile' && profile(row.artist)
+    const person = p && local(JSON.parse(p.payload), l)
+    const name = d.anon
+      ? d.alias || t(d.kind === 'resale' ? seller : anonymous)
+      : person
+        ? [person.first, person.last].join(' ')
+        : row.mode === 'anonymous'
+          ? row.pseudonym
+          : row.name
+    if (d.kind !== 'profile')
+      v.author =
+        d.kind === 'resale'
+          ? d.unknown
+            ? t(unknown)
+            : v.author
+          : d.anon
+            ? name
+            : v.author || name
+    const url = (id) =>
+      '/api/desk?card=' + row.public_id + '&file=' + refs(d).indexOf(id)
+    return {
+      id: row.public_id,
+      kind: d.kind,
+      v,
+      state: d.state,
+      anon: d.anon,
+      seller: name,
+      photos: d.photos.map(url),
+      video: d.video ? url(d.video) : '',
+      generated: d.generated,
+      ...(d.anon || d.kind === 'profile'
+        ? {}
+        : p
+          ? { profile: publicCard({ ...p, name: '' }, l), slug: row.artist }
+          : { slug: row.artist }),
+    }
+  }
+  function catalog(lang) {
+    return db
+      .prepare(active + " AND d.kind<>'profile' ORDER BY d.updated DESC")
+      .all()
+      .map((row) => {
+        const card = publicCard(row, lang),
+          v = card.v
+        return {
+          id: card.id,
+          title: v.title,
+          artist: v.author,
+          slug: card.slug || '',
+          resale: card.kind === 'resale' ? 1 : 0,
+          description: v.description || '',
+          video: !!card.video,
+          card,
+        }
+      })
+  }
+  function review(x, user) {
+    const r = get(x.id)
+    ok(
+      r &&
+        r.revision === x.revision &&
+        ['approved', 'rejected', 'hidden'].includes(x.status),
+      409,
+    )
+    ok(
+      x.status === 'hidden' ? r.status === 'approved' : r.status === 'pending',
+      409,
+    )
+    ok(
+      x.status !== 'approved' || store.artist(r.artist).status === 'active',
+      409,
+    )
+    db.prepare('UPDATE desk SET status=?,revision=revision+1 WHERE id=?').run(
+      x.status,
+      r.id,
+    )
+    db.prepare('INSERT INTO desk_reviews VALUES(?,?,?,?,?)').run(
+      r.id,
+      r.revision,
+      user,
+      x.status,
+      Date.now(),
+    )
+    return { ok: true }
+  }
+  const meters = new Map()
+  function limit(key, max) {
+    const old = meters.get(key)
+    const m =
+      old && old.until > Date.now()
+        ? old
+        : { n: 0, until: Date.now() + 3600000 }
+    ok(++m.n <= max, 429)
+    meters.set(key, m)
+  }
+  async function handle(req, res, url, admin = false) {
+    const q = url.searchParams,
+      owner = req.headers['x-owner']
+    if (!admin)
+      ok(
+        process.env.AVIRA_ADMIN_BRIDGE?.length >= 32 &&
+          req.headers.authorization ===
+            'Bearer ' + process.env.AVIRA_ADMIN_BRIDGE,
+        403,
+      )
+    const a =
+      owner &&
+      db
+        .prepare(
+          "SELECT a.* FROM artists a JOIN artist_accounts x ON a.id=x.artist_id WHERE x.owner=? AND a.status<>'suspended'",
+        )
+        .get(owner)
+    const file = q.get('file')
+    if (file) {
+      let key = file
+      if (!admin && q.has('card')) {
+        const r = db.prepare(active + ' AND d.public_id=?').get(q.get('card'))
+        ok(r && /^\d+$/.test(file), 404)
+        key = refs(JSON.parse(r.payload))[+file]
+        ok(key, 404)
+      }
+      const f = db.prepare('SELECT * FROM desk_files WHERE id=?').get(key)
+      ok(f, 404)
+      if (!admin && f.artist !== a?.id) {
+        const r = db
+          .prepare(active + ' AND d.public_id=?')
+          .get(q.get('card') || '')
+        ok(
+          r &&
+            r.artist === f.artist &&
+            refs(JSON.parse(r.payload)).includes(key),
+          404,
+        )
+      }
+      return stream(req, res, f)
+    }
+    if (admin)
+      return json(
+        res,
+        200,
+        db
+          .prepare(
+            "SELECT * FROM desk WHERE status IN ('pending','approved') ORDER BY status DESC,updated DESC LIMIT 300",
+          )
+          .all()
+          .map((r) => {
+            const d = own(r)
+            delete d.v.phone
+            return { ...d, artist: store.artist(r.artist).name }
+          }),
+      )
+    if (q.has('identity')) return json(res, 200, { artist: a?.id || null })
+    if (q.has('route')) {
+      const row = db
+        .prepare(active + " AND d.kind<>'profile' AND d.public_id=?")
+        .get(q.get('route'))
+      ok(row, 404)
+      const p = profile(row.artist)
+      return json(res, 200, {
+        card: publicCard(row, q.get('lang')),
+        artist: row.artist,
+        phone: (p && JSON.parse(p.payload).v.phone) || row.phone,
+      })
+    }
+    if (q.has('text')) {
+      ok(owner, 401)
+      limit(owner, 100)
+      const x = JSON.parse((await body(req, 20000)).toString())
+      return json(res, 200, await translate({ text: x.text, to: x.to }))
+    }
+    ok(a, 403)
+    if (req.method === 'GET')
+      return json(res, 200, {
+        identity: {
+          name: a.name,
+          phone: a.phone,
+          bio: a.bio,
+          alias: a.pseudonym,
+          artist: a.id,
+        },
+        items: db
+          .prepare('SELECT * FROM desk WHERE artist=? ORDER BY updated DESC')
+          .all(a.id)
+          .map(own),
+      })
+    const buffer = await body(req, 6000000)
+    const form = await new Request('http://localhost', {
+      method: 'POST',
+      headers: { 'content-type': req.headers['content-type'] },
+      body: buffer,
+    }).formData()
+    const op = form.get('op'),
+      id = form.get('id')
+    if (op === 'image' || op === 'video') {
+      ok(!converting, 429)
+      ok(
+        db
+          .prepare(
+            'SELECT count(*) n FROM desk_files WHERE artist=? AND created>?',
+          )
+          .get(a.id, Date.now() - 86400000).n < 60,
+        429,
+      )
+      const video = op === 'video',
+        fid = randomUUID(),
+        key = fid + (video ? '.mp4' : '.jpg'),
+        path = join(state, 'media', key)
+      const source = video ? await uploads(a.id, id, form) : null
+      if (source?.token) return json(res, 200, source)
+      if (converting) {
+        await source?.dispose()
+        ok(false, 429)
+      }
+      converting = true
+      try {
+        if (video) await normalizeVideo(source.input, path, source.format)
+        else
+          await sharp(Buffer.from(await form.get('file').arrayBuffer()), {
+            limitInputPixels: 36000000,
+          })
+            .rotate()
+            .resize({
+              width: 2400,
+              height: 2400,
+              fit: 'inside',
+              withoutEnlargement: true,
+            })
+            .jpeg({ quality: 92 })
+            .toFile(path)
+        db.prepare('INSERT INTO desk_files VALUES(?,?,?,?,?)').run(
+          fid,
+          a.id,
+          key,
+          video ? 'video/mp4' : 'image/jpeg',
+          Date.now(),
+        )
+        return json(res, 200, { file: fid })
+      } catch (e) {
+        await rm(path, { force: true })
+        throw e
+      } finally {
+        converting = false
+        await source?.dispose()
+      }
+    }
+    const raw = JSON.parse(clean(form.get('data'), 120000))
+    const before = id ? get(id) : null
+    if (id)
+      ok(
+        before &&
+          before.artist === a.id &&
+          before.revision === raw.revision &&
+          before.kind === raw.kind,
+        409,
+      )
+    if (op === 'delete' || op === 'hide') {
+      ok(before, 404)
+      if (op === 'delete') db.prepare('DELETE FROM desk WHERE id=?').run(id)
+      else
+        db.prepare(
+          "UPDATE desk SET status='hidden',revision=revision+1 WHERE id=?",
+        ).run(id)
+      return json(res, 200, { ok: true })
+    }
+    ok(['draft', 'submit', 'translate'].includes(op))
+    let d = sanitize(raw, a)
+    if (!id)
+      ok(
+        db.prepare('SELECT count(*) n FROM desk WHERE artist=?').get(a.id).n <
+          200,
+        429,
+      )
+    for (const f of refs(d))
+      ok(
+        db
+          .prepare(
+            'SELECT 1 FROM desk_files WHERE artist=? AND id=? AND mime=?',
+          )
+          .get(a.id, f, d.video === f ? 'video/mp4' : 'image/jpeg'),
+        403,
+      )
+    if (op === 'submit') {
+      ok(raw.rights === true)
+      if (d.kind === 'profile') {
+        ok(d.v.first && d.v.last && d.v.phone)
+        for (const values of [d.v, ...Object.values(d.tr)])
+          for (const [key, val] of Object.entries(values))
+            if (key !== 'phone') ok(!contacts.test(val), 422)
+      } else
+        ok(
+          d.v.title &&
+            d.v.ready &&
+            ['pickup', 'courier', 'israel', 'world'].some((k) => d.v[k]) &&
+            (d.photos.length || (d.kind === 'project' && d.v.description)) &&
+            (d.kind !== 'resale' || d.unknown || d.v.author) &&
+            (d.kind !== 'project' || d.v.duration),
+        )
+    }
+    if (op !== 'draft') {
+      limit(owner, 50)
+      try {
+        d = sanitize(await translated(d), a)
+      } catch (e) {
+        if (e instanceof Problem) throw e
+        throw new Problem(503, 'Перевод недоступен')
+      }
+      if (op === 'translate') return json(res, 200, d)
+    }
+    const rid = id || randomUUID(),
+      status = op === 'draft' ? 'draft' : 'pending'
+    if (id) {
+      const prev = JSON.parse(before.payload)
+      const pub = prev.anon === d.anon ? before.public_id : randomUUID()
+      ok(
+        db
+          .prepare(
+            'UPDATE desk SET status=?,revision=revision+1,payload=?,updated=?,public_id=? WHERE id=? AND revision=?',
+          )
+          .run(status, JSON.stringify(d), Date.now(), pub, id, raw.revision)
+          .changes,
+        409,
+      )
+    } else {
+      if (d.kind === 'profile')
+        ok(
+          !db
+            .prepare("SELECT id FROM desk WHERE artist=? AND kind='profile'")
+            .get(a.id),
+          409,
+        )
+      db.prepare('INSERT INTO desk VALUES(?,?,?,1,?,?,?,?)').run(
+        rid,
+        a.id,
+        d.kind,
+        status,
+        JSON.stringify(d),
+        Date.now(),
+        randomUUID(),
+      )
+    }
+    return json(res, 200, own(get(rid)))
+  }
+  return {
+    catalog,
+    handle,
+    review,
+    profile: (id, lang) => {
+      const r = profile(id)
+      return r && publicCard({ ...r, name: '' }, lang)
+    },
+    publicCard,
+  }
+}

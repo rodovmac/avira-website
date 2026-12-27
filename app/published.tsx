@@ -2,6 +2,14 @@
 import { useState, useEffect } from 'react'
 
 type PublicWork = {
+  card?: {
+    kind: string
+    anon: boolean
+    photos: string[]
+    seller: string
+    state: string
+    v: Record<string, string>
+  }
   id: string
   title: string
   description: string
@@ -14,6 +22,16 @@ type PublicWork = {
   subtitles?: Record<string, string>
 }
 function parse(work: PublicWork) {
+  if (work.card) {
+    const v = work.card.v
+    return {
+      ...work,
+      size: v.height && v.width ? v.height + ' × ' + v.width : null,
+      width: Number(v.width) || 0,
+      medium: v.technique || v.materials || '',
+      cost: v.currency === 'ILS' && v.price ? Number(v.price) : null,
+    }
+  }
   const [size = '', medium = '', amount = ''] = work.description.split(' · ')
   const dims = size.match(
     /^(\d+(?:[.,]\d+)?)\s*[xX×хХчЧ*]\s*(\d+(?:[.,]\d+)?)(?:\s*(?:см|cm))?$/i,
@@ -79,12 +97,35 @@ export function PublicTile({
         style={{ display: 'block', color: 'inherit', textDecoration: 'none' }}
         href={'/?painting=' + x.id}
       >
-        <img
-          src={'/avira-media/' + x.id}
-          style={{ objectFit: 'contain' }}
-          alt={x.title}
-          loading="lazy"
-        />
+        {x.card && !x.card.photos.length ? (
+          <div
+            style={{
+              aspectRatio: '1',
+              background: '#f4ede1',
+              display: 'grid',
+              placeItems: 'center',
+              padding: 22,
+              overflow: 'hidden',
+            }}
+          >
+            {x.description.slice(0, 110)}
+          </div>
+        ) : (
+          <img
+            src={x.card?.photos[0] || '/avira-media/' + x.id}
+            style={{ objectFit: 'contain' }}
+            alt={x.title}
+            loading="lazy"
+          />
+        )}
+        {x.card?.kind === 'project' && (
+          <small>{t('Проект|פרויקט|مشروع|Project')}</small>
+        )}
+        {x.card?.v.price && x.card.v.currency !== 'ILS' && (
+          <bdi>
+            {x.card.v.price} {x.card.v.currency}
+          </bdi>
+        )}
         <strong dir="auto">
           {x.video ? '▶ ' : ''}
           {x.title}

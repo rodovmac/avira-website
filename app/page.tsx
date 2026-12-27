@@ -1,4 +1,5 @@
 'use client'
+import {DeskMessages} from './desk-messages'
 import {Cabinet,HeaderAccount} from './account'
 import {usePublished,PublicTile} from './published'
 import {ArtistPortal,PaintingDetail,Resale,resaleLabel} from './artist-portal'
@@ -75,7 +76,7 @@ export default function Gallery(){
  const matchesQuery=(value:string)=>q.trim().toLowerCase().split(/\s+/).every(word=>value.toLowerCase().includes(word))
  const publicResults=published.filter(x=>{
    const tech=media.find(m=>m.split('|').some(name=>x.medium.toLowerCase().includes(name.toLowerCase())))
-   return (!tab||tab===1)&&(!max||(x.cost!==null&&x.cost<=+max))&&(!wide||(x.width>0&&x.width<=+wide))&&check(tech||'',media)&&check('',styles)&&matchesQuery([x.title,x.artist,x.medium,tech].join(' '))
+   return (!tab||tab===(x.card?.kind==="project"?2:1))&&(!max||(x.cost!==null&&x.cost<=+max))&&(!wide||(x.width>0&&x.width<=+wide))&&check(tech||'',media)&&check('',styles)&&matchesQuery([x.title,x.artist,x.medium,tech].join(' '))
  })
  function grid(list:(typeof items[number]&{j?:number})[],extra:typeof published=[]){
    const cards=[...extra.map(x=>({cost:x.cost,card:<PublicTile key={x.id} work={x} cm={t(cm)} t={t}/>})),...list.map(x=>({cost:price(x.variants[x.j||0].net),card:sample(x)}))]
@@ -174,7 +175,7 @@ export default function Gallery(){
  {panel==='menu'&&<div className="stack">{nav}<SiteChat t={t} wa="+972552988733"/><button onClick={()=>P('portal')}>{t(sell)}</button></div>}
  {panel==='filter'&&<>{filterFields()}<button className="primary" onClick={catalog}>{t(cat)} · {results.length+publicResults.length}</button><button onClick={reset}>{t('Сбросить|איפוס|إعادة ضبط|Reset')}</button></>}
  {panel==='likes'&&grid(items.filter(x=>likes.includes(x.id)))}
- {panel==='artists'&&<><div className="chips">{Array.from(new Set([...published.filter(x=>!x.resale).map(x=>x.slug),...artists])).map(x=><button key={x} className={artist===x?'active':''} onClick={()=>A(x===artist?'':x)}>{displayArtist(x)}</button>)}</div>{grid(items.filter(x=>!artist||x.artist===artist),published.filter(x=>!x.resale&&(!artist||x.slug===artist)))}{artist&&<button className="primary" onClick={()=>P('order')}>{t(order)} · {displayArtist(artist)}</button>}<small>{t(demo)}</small></>}
+ {panel==='artists'&&<><div className="chips">{Array.from(new Set([...published.filter(x=>!x.resale&&x.slug).map(x=>x.slug),...artists])).map(x=><button key={x} className={artist===x?'active':''} onClick={()=>A(x===artist?'':x)}>{displayArtist(x)}</button>)}</div>{grid(items.filter(x=>!artist||x.artist===artist),published.filter(x=>!x.resale&&!x.card?.anon&&(!artist||x.slug===artist)))}{artist&&<button className="primary" onClick={()=>P('order')}>{t(order)} · {displayArtist(artist)}</button>}<small>{t(demo)}</small></>}
  {panel==='zoom'&&<button onClick={()=>P('detail')}><img style={{width:'100%'}} src={'/'+id+'.webp'} alt={t(work.title)}/></button>}
  {panel==='detail'&&<><article>{heart(id)}<button className="display" onClick={()=>P('zoom')}><img style={artStyle} src={'/'+id+'.webp'} alt={t(work.title)}/><Expand size={20}/></button></article><h2>{t(work.title)}</h2><button className="link" onClick={()=>{A(work.artist);P('artists')}}>{displayArtist(work.artist)}</button><span>{t(work.style)} · {t(work.tech)} · {t('Эскиз ИИ|סקיצת AI|رسم بالذكاء الاصطناعي|AI concept')}</span>{chooser}
  {physical&&<ParcelDimensions parcel={sampleParcel(variant.width,variant.height,Boolean(f))} t={t}/>}
@@ -295,12 +296,12 @@ export default function Gallery(){
   }}
  />}
  {panel==='messages'&&<ChatConsole t={t} initialInvite={chatInvite}/>}
- {panel==='account'&&<Cabinet heading={cabinetHeading} panel={panel} t={t} l={l}>
+ {panel==='account'&&<Cabinet heading={cabinetHeading} panel={panel} t={t} l={l}><DeskMessages t={t} l={l}/>
  <button className="secondary" onClick={()=>P('resale')}>{t(resaleLabel)}</button>
  <button className="primary" onClick={()=>{setDirectUpload(true);P('portal')}}>{t('Я художник · Добавить картину|אזור האמן · הוספת יצירה|أنا فنان · إضافة لوحة|Artist · Add artwork')}</button>
  {returnNote&&<p>{t('Вернитесь во вкладку с фото и нажмите «Сохранить в личном кабинете».|חזרו ללשונית עם התמונה ולחצו על שמירה באזור האישי.|ارجع إلى تبويب الصورة واضغط حفظ في حسابي.|Return to the tab with your photo and click Save to my account.')}</p>}
  {interiors(true)}<div className="chips">
- <button onClick={()=>{setChatInvite('');P('messages')}}>{t(messagesLabel)}</button>
+ <button onClick={()=>{setChatInvite('');P('messages')}}>{t('Прежние диалоги|שיחות קודמות|محادثات سابقة|Earlier chats')}</button>
  <button onClick={()=>openAddress('buyer')}>{t(addressLabels.buyer)}</button>
  <button onClick={()=>openAddress('artist')}>{t(addressLabels.artist)}</button><button onClick={()=>P('portal')}>{t(sell)}</button><button onClick={()=>P('order')}>{t(order)}</button></div><h4>{t('Мои черновики|הטיוטות שלי|مسوداتي|My drafts')} · {records.length}</h4>{records.map(r=>{let [a,b,c]=JSON.parse(r.payload);return <details key={r.id}><summary>{t(headings[r.kind])} · {a.title||a.description?.slice(0,28)||b} · {new Date(r.created).toLocaleDateString()}</summary><p>{b}</p><p>{[a.author,a.title,a.description,a.size,a.date,a.price&&'₪'+a.price,a.style&&t(styles[a.style]),a.medium&&t(media[a.medium])].filter(Boolean).join(' · ')}</p>{c&&<img width="190" src={'/api?id='+r.id} alt=""/>}
  {r.kind==='listing'&&<details><summary>{t('Пригласить покупателя в чат|הזמנת קונה לצ׳אט|ادعُ المشتري للدردشة|Invite buyer to chat')}</summary><ChatInviteCreator listingId={r.id} t={t}/></details>}
