@@ -1,4 +1,5 @@
 'use client'
+import {Cabinet} from './account'
 import {usePublished,PublicTile} from './published'
 import {ArtistPortal,PaintingDetail,Resale,resaleLabel} from './artist-portal'
 import {Interiors} from './interiors'
@@ -52,10 +53,10 @@ export default function Gallery(){
  const dialog=useRef<HTMLDialogElement>(null),file=useRef<HTMLInputElement>(null),stage=useRef<HTMLDivElement>(null)
  const t=(s:string)=>s.split('|')[l]||s.split('|')[0],rtl=l===1||l===2
  const lang=<label className="lang"><Globe size={18}/>{languages[l].toUpperCase()}<ChevronDown size={14}/><select aria-label="Language" value={l} onChange={e=>{L(+e.target.value);localStorage.lang=e.target.value}}>{names.map((x,i)=><option key={x} value={i}>{x}</option>)}</select></label>
- useEffect(()=>{const i=languages.indexOf(navigator.language.slice(0,2));L(+(localStorage.lang??(i<0?1:i)));if(/^#(wall|art)=[a-f0-9]{64}$/.test(location.hash)){setPhoneCode(location.hash.slice(1));return}H(read('likes',[]));K(read('basket',[]));D(read('forms',{}));N(+(sessionStorage.seed ||= String(Math.random())));const query=new URLSearchParams(location.search);if(query.has('contactArtist')||query.has('contactSite')||location.hash==='#support')return;if(query.has('resale')){P('resale');history.replaceState(history.state,'',location.pathname);return}if(query.has('painting')){P('painting');return}if(query.get('artist')==='1'){setDirectUpload(query.has('upload'));P('portal');history.replaceState(history.state,'',location.pathname);return}if(query.has('interiors')){P('account');setReturnNote(query.get('interiors')==='return');history.replaceState(history.state,'',location.pathname);return}const invite=query.get('chatInvite');if(invite||query.has('messages')){setChatInvite(invite||'');P('messages');history.replaceState(history.state,'',location.pathname);return}const state=read('view',{});if(state.panel){P(state.panel);I(state.id);V(state.v);F(state.f);A(state.artist||'')}} ,[])
+ useEffect(()=>{const i=languages.indexOf(navigator.language.slice(0,2));L(+(localStorage.lang??(i<0?1:i)));if(/^#(wall|art)=[a-f0-9]{64}$/.test(location.hash)){setPhoneCode(location.hash.slice(1));return}H(read('likes',[]));K(read('basket',[]));D(read('forms',{}));N(+(sessionStorage.seed ||= String(Math.random())));const query=new URLSearchParams(location.search);if(query.has('contactArtist')||query.has('contactSite')||location.hash==='#support')return;if(query.has('resale')){P('resale');history.replaceState(history.state,'',location.pathname);return}if(query.has('painting')){P('painting');return}if(query.get('artist')==='1'){setDirectUpload(query.has('upload'));P('portal');history.replaceState(history.state,'',location.pathname);return}if(query.has('interiors')){P('account');setReturnNote(query.get('interiors')==='return');history.replaceState(history.state,'',location.pathname);return}const invite=query.get('chatInvite');if(invite||query.has('messages')){setChatInvite(invite||'');P('messages');history.replaceState(history.state,'',location.pathname);return}const state=read('view',{});if(state.panel&&!['account','portal','resale'].includes(state.panel)){P(state.panel);I(state.id);V(state.v);F(state.f);A(state.artist||'')}} ,[])
  useEffect(()=>{document.documentElement.lang=languages[l];document.documentElement.dir=rtl?'rtl':'ltr'},[l])
- useEffect(()=>{if(seed)localStorage.view=JSON.stringify({panel:panel==='painting'?'':panel==='fit'?'detail':panel,id,v,f,artist})},[panel,id,v,f,artist,seed])
- useEffect(()=>{if(panel){dialog.current?.showModal();dialog.current?.scrollTo(0,0)}else dialog.current?.close();document.body.style.overflow=panel?'hidden':'';E(false);if(panel==='account')fetch('/api').then(r=>r.status===401?[]:r.ok?r.json():Promise.reject()).then(rows=>{if(Array.isArray(rows))R(rows);else E(true)}).catch(()=>E(true))},[panel])
+ useEffect(()=>{if(seed)localStorage.view=JSON.stringify({panel:['painting','account','portal','resale'].includes(panel)?'':panel==='fit'?'detail':panel,id,v,f,artist})},[panel,id,v,f,artist,seed])
+ useEffect(()=>{if(panel){dialog.current?.showModal();dialog.current?.scrollTo(0,0)}else dialog.current?.close();document.body.style.overflow=panel?'hidden':'';E(false);if(panel==='account')R([]);if(panel==='account')fetch('/api').then(r=>r.status===401?[]:r.ok?r.json():Promise.reject()).then(rows=>{if(Array.isArray(rows))R(rows);else E(true)}).catch(()=>E(true))},[panel])
  function like(i:number){const a=likes.includes(i)?likes.filter(x=>x!==i):[...likes,i];H(a);localStorage.likes=JSON.stringify(a)}
  const heart=(i:number)=><button aria-label={t(fav)} aria-pressed={likes.includes(i)} className="heart" onClick={()=>like(i)}><Heart size={20} fill={likes.includes(i)?'#a7472b':'none'}/></button>
  const show=(i:number,j=0,k=0)=>{I(i);V(j);F(k);P('detail')}
@@ -167,8 +168,8 @@ export default function Gallery(){
   {t(wallCleared?'Вернуть картину|החזרת הציור|إعادة اللوحة|Restore painting':'Очистить|ניקוי|مسح|Clear')}
  </button>}{lang}<button aria-label={t('Закрыть|סגירה|إغلاق|Close')} onClick={()=>P('')}><X/></button></div>
  {panel==='painting'&&<PaintingDetail work={published.find(x=>x.id===new URLSearchParams(location.search).get('painting'))} t={t} l={l}/>}
- {panel==='resale'&&<Resale t={t} back={()=>P('account')}/>}
- {panel==='portal'&&<ArtistPortal resale={()=>P('resale')} directUpload={directUpload} t={t} l={l} legacy={()=>P('listing')}/>}
+ {panel==='resale'&&<Cabinet panel={panel} t={t} l={l}><Resale t={t} back={()=>P('account')}/></Cabinet>}
+ {panel==='portal'&&<Cabinet panel={panel} t={t} l={l}><ArtistPortal resale={()=>P('resale')} directUpload={directUpload} t={t} l={l} legacy={()=>P('listing')}/></Cabinet>}
  {panel==='menu'&&<div className="stack">{nav}<SiteChat t={t} wa="+972552988733"/><button onClick={()=>P('portal')}>{t(sell)}</button></div>}
  {panel==='filter'&&<>{filterFields()}<button className="primary" onClick={catalog}>{t(cat)} · {results.length+publicResults.length}</button><button onClick={reset}>{t('Сбросить|איפוס|إعادة ضبط|Reset')}</button></>}
  {panel==='likes'&&grid(items.filter(x=>likes.includes(x.id)))}
@@ -293,17 +294,15 @@ export default function Gallery(){
   }}
  />}
  {panel==='messages'&&<ChatConsole t={t} initialInvite={chatInvite}/>}
- {panel==='account'&&<>
+ {panel==='account'&&<Cabinet panel={panel} t={t} l={l}>
  <button className="secondary" onClick={()=>P('resale')}>{t(resaleLabel)}</button>
  <button className="primary" onClick={()=>{setDirectUpload(true);P('portal')}}>{t('Я художник · Добавить картину|אזור האמן · הוספת יצירה|أنا فنان · إضافة لوحة|Artist · Add artwork')}</button>
  {returnNote&&<p>{t('Вернитесь во вкладку с фото и нажмите «Сохранить в личном кабинете».|חזרו ללשונית עם התמונה ולחצו על שמירה באזור האישי.|ارجع إلى تبويب الصورة واضغط حفظ في حسابي.|Return to the tab with your photo and click Save to my account.')}</p>}
  {interiors(true)}<div className="chips">
-
- <form method="post" action="/auth/sign-out"><button className="link">{t('Выйти|יציאה|تسجيل الخروج|Sign out')}</button></form>
  <button onClick={()=>{setChatInvite('');P('messages')}}>{t(messagesLabel)}</button>
  <button onClick={()=>openAddress('buyer')}>{t(addressLabels.buyer)}</button>
  <button onClick={()=>openAddress('artist')}>{t(addressLabels.artist)}</button><button onClick={()=>P('portal')}>{t(sell)}</button><button onClick={()=>P('order')}>{t(order)}</button></div><h4>{t('Мои черновики|הטיוטות שלי|مسوداتي|My drafts')} · {records.length}</h4>{records.map(r=>{let [a,b,c]=JSON.parse(r.payload);return <details key={r.id}><summary>{t(headings[r.kind])} · {a.title||a.description?.slice(0,28)||b} · {new Date(r.created).toLocaleDateString()}</summary><p>{b}</p><p>{[a.author,a.title,a.description,a.size,a.date,a.price&&'₪'+a.price,a.style&&t(styles[a.style]),a.medium&&t(media[a.medium])].filter(Boolean).join(' · ')}</p>{c&&<img width="190" src={'/api?id='+r.id} alt=""/>}
  {r.kind==='listing'&&<details><summary>{t('Пригласить покупателя в чат|הזמנת קונה לצ׳אט|ادعُ المشتري للدردشة|Invite buyer to chat')}</summary><ChatInviteCreator listingId={r.id} t={t}/></details>}
- {!!Object.keys(a).filter(k=>k!=='selection').length&&<button className="secondary" onClick={()=>{if(a.selection){I(a.selection.id);V(a.selection.v);F(a.selection.f)}if(r.kind==='order')A(b);const d={...data,[r.kind]:a};D(d);localStorage.forms=JSON.stringify(d);P(r.kind)}}>{t('Создать копию без фото|שכפול ללא תמונה|نسخ بدون صورة|Duplicate without image')}</button>}</details>})}<small>{t(privateNote)}</small></>}
+ {!!Object.keys(a).filter(k=>k!=='selection').length&&<button className="secondary" onClick={()=>{if(a.selection){I(a.selection.id);V(a.selection.v);F(a.selection.f)}if(r.kind==='order')A(b);const d={...data,[r.kind]:a};D(d);localStorage.forms=JSON.stringify(d);P(r.kind)}}>{t('Создать копию без фото|שכפול ללא תמונה|نسخ بدون صورة|Duplicate without image')}</button>}</details>})}<small>{t(privateNote)}</small></Cabinet>}
  {error&&<p role="alert">{t('Хранилище недоступно. Повторите позже.|אין גישה לאחסון. נסו שוב.|التخزين غير متاح. حاول لاحقاً.|Storage unavailable. Try again later.')}</p>}</section></dialog></>
 }

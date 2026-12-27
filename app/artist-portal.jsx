@@ -1,5 +1,6 @@
 'use client'
 import { useMemo, useEffect, useState, useRef } from 'react'
+import { Login } from './account'
 import { ArtworkPhoto } from './wall'
 import { ArtistCamera } from './artist-camera'
 import { SoundPanel } from './studio-audio'
@@ -1303,28 +1304,27 @@ export function ArtistPortal({ t, l, legacy, directUpload, resale }) {
   async function signIn(e) {
     if (!photo) return
     e.preventDefault()
-    if (busy) return
     const url = e.currentTarget.href
-    wait(true)
     try {
-      const jpeg = await picture(photo)
-      const encoded = await new Promise((resolve, reject) => {
-        const reader = new FileReader()
-        reader.onload = () => resolve(reader.result)
-        reader.onerror = reject
-        reader.readAsDataURL(jpeg)
-      })
-      sessionStorage.setItem(
-        pendingKey,
-        JSON.stringify({ expires: Date.now() + 900000, encoded }),
-      )
+      await savePhoto()
       location.assign(url)
     } catch {
-      warn(
-        'Фото не удалось сохранить для входа. Уберите фото, войдите и загрузите снова.|הסירו את התמונה, היכנסו והעלו שוב.|أزل الصورة وسجّل الدخول ثم ارفعها مجددًا.|Remove the photo, sign in and upload again.',
-      )
-      wait(false)
+      warn(errorText)
     }
+  }
+  async function savePhoto() {
+    if (!photo) return
+    const jpeg = await picture(photo)
+    const encoded = await new Promise((resolve, reject) => {
+      const reader = new FileReader()
+      reader.onload = () => resolve(reader.result)
+      reader.onerror = reject
+      reader.readAsDataURL(jpeg)
+    })
+    sessionStorage.setItem(
+      pendingKey,
+      JSON.stringify({ expires: Date.now() + 900000, encoded }),
+    )
   }
   const upload = (
     <div>
@@ -1491,11 +1491,6 @@ export function ArtistPortal({ t, l, legacy, directUpload, resale }) {
           <h2>
             {t('Кабинет художника|אזור האמן|حساب الفنان|Artist workspace')}
           </h2>
-          <p>
-            {t(
-              'Войдите через Google, чтобы создать профиль, загрузить фотографию картины и смонтировать ролик.|היכנסו עם Google כדי ליצור פרופיל, להעלות תמונה ולערוך סרטון.|سجّل عبر Google لإنشاء ملف ورفع لوحة وإعداد فيديو.|Sign in with Google to register, upload a painting and edit a video.',
-            )}
-          </p>
           {upload}
           {uploading && (
             <small>
@@ -1504,15 +1499,12 @@ export function ArtistPortal({ t, l, legacy, directUpload, resale }) {
               )}
             </small>
           )}
-          <a
-            onClick={signIn}
-            className="primary"
-            href="/auth/sign-in?return_to=%2F%3Fartist%3D1"
-          >
-            {t(
-              'Войти или зарегистрироваться через Google|כניסה או הרשמה עם Google|الدخول أو التسجيل عبر Google|Continue with Google',
-            )}
-          </a>
+          <Login
+            panel="portal"
+            t={t}
+            onGoogle={signIn}
+            beforeLogin={savePhoto}
+          />
           <button className="link" onClick={legacy}>
             {t(
               'Открыть старую форму черновика|טופס הטיוטה הקודם|نموذج المسودة السابق|Open legacy draft form',
@@ -1525,7 +1517,13 @@ export function ArtistPortal({ t, l, legacy, directUpload, resale }) {
         a && (
           <>
             <div className="between">
-              <strong>{a.name}</strong>
+              <strong>
+                {a.mode === 'anonymous'
+                  ? a.name
+                  : t(
+                      'Кабинет художника|אזור האמן|حساب الفنان|Artist workspace',
+                    )}
+              </strong>
               <small>{t(captions[a.status])}</small>
             </div>
             {work ? (

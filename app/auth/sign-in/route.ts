@@ -16,7 +16,8 @@ export async function GET(req: Request) {
     }
     const location = oidc.buildAuthorizationUrl(config, {
       redirect_uri: getOrigin() + '/auth/callback',
-      scope: 'openid',
+      scope: 'openid profile',
+      prompt: 'select_account',
       response_type: 'code',
       code_challenge: await oidc.calculatePKCECodeChallenge(verifier),
       code_challenge_method: 'S256',
