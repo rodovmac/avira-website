@@ -247,7 +247,8 @@ export function Cabinet({ panel, t, l, children, heading }) {
   const [user, show] = useState(undefined),
     [error, warn] = useState(''),
     [busy, wait] = useState(false),
-    [edit, setEdit] = useState(false)
+    [edit, setEdit] = useState(false),
+    [settings, setSettings] = useState(false)
   useEffect(() => {
     const controller = new AbortController()
     let session
@@ -361,24 +362,37 @@ export function Cabinet({ panel, t, l, children, heading }) {
             {busy ? '…' : t('Выйти|יציאה|تسجيل الخروج|Sign out')}
           </button>
         </div>
-        <div className={css.line}>
-          {name && (
-            <button
-              type="button"
-              className="link"
-              onClick={() => setEdit(!edit)}
-            >
-              {t(
-                'Изменить написание имени|עריכת איות השם|تعديل كتابة الاسم|Edit name spelling',
-              )}
-            </button>
-          )}
-          {user.login && (
-            <small>
-              {t('Логин|שם משתמש|المستخدم|Username')} · <bdi>{user.login}</bdi>
-            </small>
-          )}
-        </div>
+        <button
+          className="secondary"
+          type="button"
+          aria-expanded={settings}
+          onClick={() => {
+            setEdit(false)
+            setSettings(!settings)
+          }}
+        >
+          {t('Настройки|הגדרות|الإعدادات|Settings')}
+        </button>
+        {settings && (
+          <div className={css.line}>
+            {name && (
+              <button
+                type="button"
+                className="link"
+                onClick={() => setEdit(!edit)}
+              >
+                {t(
+                  'Изменить написание имени|עריכת איות השם|تعديل كتابة الاسم|Edit name spelling',
+                )}
+              </button>
+            )}
+            {user.login && (
+              <small>
+                {t('Логин|שם משתמש|المستخدم|Username')} · <bdi>{user.login}</bdi>
+              </small>
+            )}
+          </div>
+        )}
         {(edit || !name) && (
           <form key={l} onSubmit={save}>
             <label>
@@ -395,9 +409,14 @@ export function Cabinet({ panel, t, l, children, heading }) {
           </form>
         )}
         {error && <p role="alert">{t(error)}</p>}
-        {!user.login && (
-          <details open={user.recent || undefined}>
+        {settings && !user.login && (
+          <details>
             <summary>{t(titles.setup)}</summary>
+            <p>
+              {t(
+                'Пароль нужен только для входа без Google. Вы можете продолжать входить через Google.|סיסמה נדרשת רק לכניסה ללא Google. אפשר להמשיך להיכנס דרך Google.|تحتاج إلى كلمة مرور فقط للدخول دون Google. يمكنك مواصلة الدخول عبر Google.|A password is only needed to sign in without Google. You can keep signing in with Google.',
+              )}
+            </p>
             {user.recent ? (
               <Login setup t={t} panel={panel} />
             ) : (
