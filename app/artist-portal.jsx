@@ -135,15 +135,176 @@ function Registration({ t, act, busy, upload }) {
     </form>
   )
 }
-function Painting({ t, act, busy, anonymous, photo, setPhoto }) {
+export const resaleLabel =
+  'Перепродать картину|מכירה חוזרת של יצירה|إعادة بيع لوحة|Resell a painting'
+const unknownLabel =
+  'Автор неизвестен|אמן לא ידוע|الفنان غير معروف|Unknown artist'
+export function Resale({ t, back }) {
+  const [data, show] = useState(null),
+    [photo, setPhoto] = useState(null),
+    [busy, wait] = useState(false),
+    [error, warn] = useState(false),
+    [adding, addNew] = useState(false)
+  useEffect(() => {
+    request()
+      .then(show)
+      .catch(() => warn(true))
+  }, [])
+  async function act(op, form, file) {
+    if (busy) return
+    wait(true)
+    warn(false)
+    try {
+      form.set('op', op)
+      if (file) form.set('file', await picture(file), 'painting.jpg')
+      const result = await request(form)
+      show(result)
+      if (op === 'resale') {
+        setPhoto(null)
+        addNew(false)
+      }
+    } catch {
+      warn(true)
+    } finally {
+      wait(false)
+    }
+  }
+  return (
+    <section className={css.portal}>
+      <button className="link" onClick={back} disabled={busy}>
+        {t('В личный кабинет|לאזור האישי|إلى حسابي|My account')}
+      </button>
+      <p>
+        {t(
+          'Продайте картину другого автора. Регистрация художника не нужна. Объявление появится после проверки. Ваш номер не публикуется.|אפשר למכור יצירה של אמן אחר ללא הרשמה כאמן. המודעה תפורסם לאחר בדיקה. המספר שלכם לא יפורסם.|بع لوحة لفنان آخر دون التسجيل كفنان. يظهر الإعلان بعد المراجعة ولن ننشر رقمك.|Sell another artist’s painting without an artist profile. Listings are reviewed before publication. Your number stays private.',
+        )}
+      </p>
+      {data?.login ? (
+        <a className="primary" href="/auth/sign-in?return_to=%2F%3Fresale%3D1">
+          {t(
+            'Войти через Google|כניסה עם Google|الدخول عبر Google|Sign in with Google',
+          )}
+        </a>
+      ) : (
+        data && (
+          <>
+            {adding || !data.resales?.length ? (
+              <Painting resale {...{ t, act, busy, photo, setPhoto }} />
+            ) : (
+              <button className="primary" onClick={() => addNew(true)}>
+                {t(resaleLabel)}
+              </button>
+            )}
+            {data.resales?.map((w) => (
+              <article key={w.id} className={css.note}>
+                <strong dir="auto">{w.title}</strong> ·{' '}
+                <bdi>{w.author || t(unknownLabel)}</bdi>
+                <p role="status">{t(captions[w.status])}</p>
+                {w.status === 'approved' && (
+                  <a href={'/?painting=' + w.id}>
+                    {t(
+                      'Открыть в каталоге|הצגה בקטלוג|عرض في الكتالوج|View in catalogue',
+                    )}
+                  </a>
+                )}
+                {['approved', 'pending'].includes(w.status) && (
+                  <button
+                    disabled={busy}
+                    className="link"
+                    onClick={() => {
+                      if (
+                        !confirm(
+                          t(
+                            'Снять объявление с продажи?|להסיר את המודעה?|إزالة الإعلان؟|Withdraw this listing?',
+                          ),
+                        )
+                      )
+                        return
+                      const f = new FormData()
+                      f.set('id', w.id)
+                      act('withdrawResale', f)
+                    }}
+                  >
+                    {t(
+                      'Снять с продажи|הסרה מהמכירה|سحب من البيع|Withdraw listing',
+                    )}
+                  </button>
+                )}
+              </article>
+            ))}
+          </>
+        )
+      )}
+      {busy && <p role="status">…</p>}
+      {error && <p role="alert">{t(errorText)}</p>}
+    </section>
+  )
+}
+function Painting({
+  t,
+  act,
+  busy,
+  anonymous,
+  photo,
+  setPhoto,
+  resale = false,
+}) {
+  const [unknown, setUnknown] = useState(false)
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault()
-        act('photo', new FormData(e.currentTarget), photo)
+        const form = new FormData(e.currentTarget)
+        if (resale) form.set('phone', whatsappNumber(form.get('phone')))
+        act(resale ? 'resale' : 'photo', form, photo)
       }}
     >
-      <h3>{t(add)}</h3>
+      {resale ? (
+        <>
+          <label>
+            {t('Автор картины|שם האמן|اسم الفنان|Artist name')}
+            <input
+              name="author"
+              maxLength={120}
+              disabled={unknown}
+              required={!unknown}
+            />
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              name="unknown"
+              value="yes"
+              checked={unknown}
+              onChange={(e) => setUnknown(e.target.checked)}
+            />{' '}
+            {t(unknownLabel)}
+          </label>
+          <label>
+            {t(
+              'WhatsApp продавца|WhatsApp של המוכר|واتساب البائع|Seller WhatsApp',
+            )}
+            <input
+              type="tel"
+              name="phone"
+              required
+              maxLength={30}
+              placeholder="05X XXX XXXX / +972…"
+              onChange={(e) =>
+                e.target.setCustomValidity(
+                  whatsappNumber(e.target.value)
+                    ? ''
+                    : t(
+                        'Проверьте номер WhatsApp|בדקו את המספר|تحقق من الرقم|Check WhatsApp number',
+                      ),
+                )
+              }
+            />
+          </label>
+        </>
+      ) : (
+        <h3>{t(add)}</h3>
+      )}
       <ArtworkPhoto t={t} photo={photo} onChange={setPhoto} busy={busy} />
       <label>
         {t('Название картины|שם היצירה|عنوان اللوحة|Artwork title')}
@@ -165,9 +326,17 @@ function Painting({ t, act, busy, anonymous, photo, setPhoto }) {
         </label>
         <label>
           {t(
-            'Цена, ₪ · необязательно|מחיר ₪ · לא חובה|السعر ₪ · اختياري|Price ₪ · optional',
+            resale
+              ? 'Цена, ₪|מחיר ₪|السعر ₪|Price ₪'
+              : 'Цена, ₪ · необязательно|מחיר ₪ · לא חובה|السعر ₪ · اختياري|Price ₪ · optional',
           )}
-          <input name="price" type="number" min="1" max="999999999" />
+          <input
+            required={resale}
+            name="price"
+            type="number"
+            min="1"
+            max="999999999"
+          />
         </label>
       </div>
       <label>
@@ -180,6 +349,14 @@ function Painting({ t, act, busy, anonymous, photo, setPhoto }) {
             'Не добавляйте лицо, имя и контакты в работу и описание.|אין לכלול פנים, שם או פרטי קשר.|لا تضف وجهك أو اسمك أو بيانات الاتصال.|Omit your face, name and contact details.',
           )}
         </small>
+      )}
+      {resale && (
+        <label>
+          <input name="permission" type="checkbox" value="yes" required />{' '}
+          {t(
+            'Я владелец картины или имею разрешение на её продажу|היצירה בבעלותי או שיש לי אישור למכור אותה|أملك اللوحة أو لدي إذن ببيعها|I own the painting or have permission to sell it',
+          )}
+        </label>
       )}
       <label>
         <input name="rights" type="checkbox" value="yes" required />{' '}
@@ -1092,7 +1269,7 @@ export function PrivatePlayer({
   )
 }
 
-export function ArtistPortal({ t, l, legacy, directUpload }) {
+export function ArtistPortal({ t, l, legacy, directUpload, resale }) {
   const [data, show] = useState(null),
     [busy, wait] = useState(false),
     [error, warn] = useState(''),
@@ -1302,6 +1479,11 @@ export function ArtistPortal({ t, l, legacy, directUpload }) {
         <p className={css.note} role="status">
           {t(message)}
         </p>
+      )}
+      {!work && !photo && (
+        <button className="secondary" disabled={busy} onClick={resale}>
+          {t(resaleLabel)}
+        </button>
       )}
       {!data && !error && <p>…</p>}
       {data?.login ? (
@@ -1585,17 +1767,26 @@ export function PaintingDetail({ work, t, l }) {
           src={'/avira-media/' + work.id}
         />
       )}
-      <a
-        className="link"
-        href={
-          '/artists/' +
-          encodeURIComponent(work.slug) +
-          '/?lang=' +
-          Object.keys(languages)[l]
-        }
-      >
-        {work.artist}
-      </a>
+      {work.resale ? (
+        <p>
+          <bdi>{work.artist || t(unknownLabel)}</bdi> ·{' '}
+          {t(
+            'Перепродажа · от владельца|מכירה חוזרת · מהבעלים|إعادة بيع · من المالك|Resale · by owner',
+          )}
+        </p>
+      ) : (
+        <a
+          className="link"
+          href={
+            '/artists/' +
+            encodeURIComponent(work.slug) +
+            '/?lang=' +
+            Object.keys(languages)[l]
+          }
+        >
+          {work.artist}
+        </a>
+      )}
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
         <a className="primary" href="/?contactSite=1">
           {t('Написать в AVIRA|כתבו ל-AVIRA|راسل AVIRA|Message AVIRA')}
@@ -1604,7 +1795,9 @@ export function PaintingDetail({ work, t, l }) {
           className="primary"
           href={'/?contactArtist=' + encodeURIComponent(work.slug)}
         >
-          {t('Написать художнику|כתבו לאמן|راسل الفنان|Message the artist')}
+          {work.resale
+            ? t('Написать продавцу|כתבו למוכר|راسل البائع|Message seller')
+            : t('Написать художнику|כתבו לאמן|راسل الفنان|Message the artist')}
         </a>
       </div>
       <p

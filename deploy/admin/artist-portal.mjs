@@ -204,9 +204,16 @@ export function createPortal({ store, state, stream, body, json }) {
       )
       .get(owner)
     if (a?.status === 'suspended') throw new Problem(403, 'Suspended')
+    const sales = () =>
+      db
+        .prepare(
+          `SELECT m.id,m.title,m.status,r.author FROM resales r JOIN media m ON r.work=m.id
+      WHERE r.owner=? ORDER BY m.created DESC`,
+        )
+        .all(owner)
     if (req.method === 'GET') {
       const id = url.searchParams.get('media')
-      if (!id) return json(res, 200, list(a))
+      if (!id) return json(res, 200, { ...list(a), resales: sales() })
       check(a, 404)
       const row = db
         .prepare(
@@ -246,7 +253,24 @@ export function createPortal({ store, state, stream, body, json }) {
       )
       return json(res, 201, list(artist))
     }
-    check(a, 403)
+    if (op === 'withdrawResale') {
+      const work = sales().find((w) => w.id === id)
+      check(work, 404)
+      check(['approved', 'pending'].includes(work.status), 409)
+      store.review(
+        id,
+        {
+          status: 'unpublished',
+          version: store.media(id).version,
+          reason: 'Снято продавцом',
+          withdraw: true,
+        },
+        actor,
+      )
+      return json(res, 200, { resales: sales() })
+    }
+    const resale = op === 'resale'
+    check(a || resale, 403)
     if (op === 'translateScript' || op === 'speak') {
       const text = field('text', 1200),
         from = field('from')
@@ -274,10 +298,18 @@ export function createPortal({ store, state, stream, body, json }) {
         processing = false
       }
     }
-    const count = db
-      .prepare('SELECT count(*) n FROM media WHERE artist_id=? AND created>?')
-      .get(a.id, Date.now() - 86400000).n
-    if (op === 'photo') {
+    const count = resale
+      ? db
+          .prepare(
+            'SELECT count(*) n FROM resales r JOIN media m ON m.id=r.work WHERE r.owner=? AND m.created>?',
+          )
+          .get(owner, Date.now() - 86400000).n
+      : db
+          .prepare(
+            'SELECT count(*) n FROM media WHERE artist_id=? AND created>?',
+          )
+          .get(a.id, Date.now() - 86400000).n
+    if (op === 'photo' || resale) {
       check(count < 30 && !uploading, 429)
       const file = form.get('file'),
         title = field('title', 160),
@@ -296,6 +328,25 @@ export function createPortal({ store, state, stream, body, json }) {
           file.type === 'image/jpeg' &&
           file.size <= 5000000,
       )
+      let listing
+      if (resale) {
+        const author = field('author')
+        const unknown = field('unknown') === 'yes'
+        const phone = field('phone', 30).replace(/[+\s()-]/g, '')
+        check(
+          field('permission') === 'yes' &&
+            price &&
+            (unknown ? !author : !!author),
+        )
+        check(
+          /^[1-9]\d{7,14}$/.test(phone) &&
+            phone !== '972552988733' &&
+            (!phone.startsWith('972') ||
+              /^972(?:5\d{8}|[1-46-9]\d{7,8})$/.test(phone)),
+        )
+        check(!/https?:|www\.|@|(?:\d[ ()+-]*){7}/i.test(author))
+        listing = { owner, author: unknown ? null : author, phone }
+      }
       const key = randomUUID() + '.jpg'
       uploading = true
       try {
@@ -310,9 +361,11 @@ export function createPortal({ store, state, stream, body, json }) {
           .toFile(path(key))
         store.addMedia(
           {
-            artist_id: a.id,
+            artist_id: resale ? 'resale' : a.id,
+            resale: listing,
             title,
-            artwork_code: 'ART-' + randomUUID().slice(0, 12),
+            artwork_code:
+              (resale ? 'SALE-' : 'ART-') + randomUUID().slice(0, 12),
             kind: 'artwork_photo',
             description: [
               size,
@@ -333,6 +386,7 @@ export function createPortal({ store, state, stream, body, json }) {
       } finally {
         uploading = false
       }
+      if (resale) return json(res, 201, { resales: sales() })
     } else if (op === 'cameraPart') {
       check(a.mode === 'named', 403)
       const work = store.media(id)

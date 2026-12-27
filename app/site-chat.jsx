@@ -56,8 +56,13 @@ function Chat({ slug, auto, reset, t, wa }) {
   useEffect(() => {
     if (auto) trigger.current?.click()
   }, [auto])
+  const seller = slug.startsWith('resale-')
   const label = slug
-    ? t('Написать художнику|כתבו לאמן|راسل الفنان|Message the artist')
+    ? t(
+        seller
+          ? 'Написать продавцу|כתבו למוכר|راسل البائع|Message the seller'
+          : 'Написать художнику|כתבו לאמן|راسل الفنان|Message the artist',
+      )
     : t(
         'Написать в WhatsApp|כתבו ב-WhatsApp|راسلنا عبر WhatsApp|Message us on WhatsApp',
       )
@@ -141,7 +146,9 @@ function Chat({ slug, auto, reset, t, wa }) {
         <small>
           {slug
             ? t(
-                'Сообщение поступит в WhatsApp художника. Для ответа он увидит ваш номер.|ההודעה תישלח לוואטסאפ של האמן עם המספר שלכם למענה.|ستصل الرسالة إلى واتساب الفنان وسيظهر رقمك للرد.|The artist will receive your message and reply number on WhatsApp.',
+                seller
+                  ? 'Сообщение поступит в WhatsApp продавца. Для ответа он увидит ваш номер.|ההודעה תישלח לוואטסאפ של המוכר עם המספר שלכם למענה.|ستصل الرسالة إلى واتساب البائع وسيظهر رقمك للرد.|The seller will receive your message and reply number on WhatsApp.'
+                  : 'Сообщение поступит в WhatsApp художника. Для ответа он увидит ваш номер.|ההודעה תישלח לוואטסאפ של האמן עם המספר שלכם למענה.|ستصل الرسالة إلى واتساب الفنان وسيظهر رقمك للرد.|The artist will receive your message and reply number on WhatsApp.',
               )
             : t(
                 'Сообщение сохранится в AVIRA. Ответ придёт в WhatsApp на указанный номер.|ההודעה תישמר ב-AVIRA. התשובה תישלח ב-WhatsApp למספר שהזנתם.|تُحفظ الرسالة لدى AVIRA ويصلك الرد عبر WhatsApp على الرقم المدخل.|AVIRA saves your message. We’ll reply on WhatsApp to the number you enter.',
@@ -165,10 +172,14 @@ function Chat({ slug, auto, reset, t, wa }) {
                 <div className={styles.delivery} role="status">
                   {t(
                     r.notice === 'sent'
-                      ? 'Отправлено в WhatsApp художника|נשלח לוואטסאפ של האמן|أُرسل إلى واتساب الفنان|Sent to the artist’s WhatsApp'
+                      ? seller
+                        ? 'Отправлено в WhatsApp продавца|נשלח לוואטסאפ של המוכר|أُرسل إلى واتساب البائع|Sent to the seller’s WhatsApp'
+                        : 'Отправлено в WhatsApp художника|נשלח לוואטסאפ של האמן|أُرسل إلى واتساب الفنان|Sent to the artist’s WhatsApp'
                       : r.notice === 'error'
                         ? 'Отправка не подтверждена|השליחה לא אושרה|لم يتم تأكيد الإرسال|Sending not confirmed'
-                        : 'В очереди на отправку художнику|ממתין לשליחה לאמן|بانتظار الإرسال للفنان|Queued for the artist',
+                        : seller
+                          ? 'В очереди на отправку продавцу|ממתין לשליחה למוכר|بانتظار الإرسال للبائع|Queued for the seller'
+                          : 'В очереди на отправку художнику|ממתין לשליחה לאמן|بانتظار الإرسال للفنان|Queued for the artist',
                   )}
                 </div>
               ) : (
@@ -284,7 +295,9 @@ function Chat({ slug, auto, reset, t, wa }) {
                 onChange={(e) => consent(e.target.checked)}
               />{' '}
               {t(
-                'Разрешаю передать мой WhatsApp художнику для ответа|אני מסכים למסירת המספר שלי לאמן למענה|أوافق على مشاركة رقمي مع الفنان للرد|Share my WhatsApp number with the artist for a reply',
+                seller
+                  ? 'Разрешаю передать мой WhatsApp продавцу для ответа|אני מסכים למסירת המספר שלי למוכר למענה|أوافق على مشاركة رقمي مع البائع للرد|Share my WhatsApp number with the seller for a reply'
+                  : 'Разрешаю передать мой WhatsApp художнику для ответа|אני מסכים למסירת המספר שלי לאמן למענה|أوافق على مشاركة رقمي مع الفنان للرد|Share my WhatsApp number with the artist for a reply',
               )}
             </label>
           )}

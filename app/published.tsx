@@ -7,6 +7,7 @@ type PublicWork = {
   description: string
   artist: string
   slug: string
+  resale?: number
   pending?: boolean
   video?: boolean
   videoLocales?: string[]
@@ -65,7 +66,9 @@ export function usePublished(l: number) {
 export function PublicTile({
   work: x,
   cm,
+  t,
 }: {
+  t: (text: string) => string
   work: ReturnType<typeof parse>
   cm: string
 }) {
@@ -87,7 +90,10 @@ export function PublicTile({
           {x.title}
         </strong>
         <span>
-          <bdi>{x.artist}</bdi>
+          <bdi>
+            {x.artist ||
+              t('Автор неизвестен|אמן לא ידוע|الفنان غير معروف|Unknown artist')}
+          </bdi>
           {x.medium && (
             <>
               {' '}
@@ -100,6 +106,13 @@ export function PublicTile({
             </bdi>
           )}
         </span>
+        {x.resale ? (
+          <small>
+            {t(
+              'Перепродажа · от владельца|מכירה חוזרת · מהבעלים|إعادة بيع · من المالك|Resale · by owner',
+            )}
+          </small>
+        ) : null}
         {x.cost != null && (
           <div>
             <bdi dir="ltr">₪{x.cost.toLocaleString('en-US')}</bdi>

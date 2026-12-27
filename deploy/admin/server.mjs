@@ -77,7 +77,10 @@ export const server=createServer(async(req,res)=>{try{const url=new URL(req.url,
 if(path==='/internal/artist-contact'&&req.method==='GET'){
   const key=process.env.AVIRA_ADMIN_BRIDGE
   if(!key||key.length<32||req.headers.authorization!=='Bearer '+key)throw new Problem(403,'Forbidden')
-  const contact=store.db.prepare("SELECT a.phone, CASE WHEN a.mode='anonymous' THEN a.pseudonym ELSE a.name END AS artist FROM public_profiles p JOIN artists a ON a.id=p.artist_id WHERE p.slug=? AND a.status='active'").get(url.searchParams.get('slug'))
+  const slug=url.searchParams.get('slug')||''
+  const contact=slug.startsWith('resale-')
+    ? store.db.prepare("SELECT r.phone,m.title AS artist FROM resales r JOIN media m ON m.id=r.work WHERE m.status='approved' AND r.work=?").get(slug.slice(7))
+    : store.db.prepare("SELECT a.phone, CASE WHEN a.mode='anonymous' THEN a.pseudonym ELSE a.name END AS artist FROM public_profiles p JOIN artists a ON a.id=p.artist_id WHERE p.slug=? AND a.status='active'").get(url.searchParams.get('slug'))
   if(!contact?.phone)throw new Problem(404,'Unavailable')
   return json(res,200,contact)
 }
@@ -99,6 +102,9 @@ if(path==='/internal/catalog'&&req.method==='GET'){
     FROM media m JOIN artists a ON a.id=m.artist_id JOIN public_profiles p ON p.artist_id=a.id
     WHERE m.kind='artwork_photo' AND m.status='approved' AND a.status='active'
     ORDER BY m.reviewed DESC,m.created DESC`).all()
+  works.push(...store.db.prepare(`SELECT m.id,m.title,m.description,'resale-'||m.id AS slug,
+    coalesce(r.author,'') AS artist,1 AS resale FROM resales r JOIN media m ON m.id=r.work
+    WHERE m.status='approved' ORDER BY m.reviewed DESC`).all())
   const video=store.db.prepare(`SELECT s.subtitles FROM catalog_videos v
     JOIN media m ON m.id=v.work AND m.version=v.version
     JOIN artist_clips c ON c.id=v.clip AND c.work=m.id AND c.artist_id=m.artist_id

@@ -121,7 +121,19 @@ export async function POST(req) {
       const contact = await r.json()
       return json({
         artist: contact.artist,
-        rows: artistChat(db, x, contact.phone),
+        rows: artistChat(
+          db,
+          x.op === 'artistSend' && x.slug.startsWith('resale-')
+            ? {
+                ...x,
+                body:
+                  typeof x.body === 'string' && x.body.trim()
+                    ? '«' + contact.artist + '» — ' + x.body
+                    : '',
+              }
+            : x,
+          contact.phone,
+        ),
       })
     }
     if (x.op === 'siteSend' || x.op === 'siteRead') return json(siteChat(db, x))
