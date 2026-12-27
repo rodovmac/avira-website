@@ -117,3 +117,49 @@ test('Artist invitation is bound to existing Google owner, one email and one use
   )
   assert.throws(() => inviteArtist(db, owner, login, name))
 })
+
+test('Password change requires the current password and session and revokes other sessions', async (t) => {
+  const db = accounts(new DatabaseSync(':memory:'))
+  t.after(() => db.close())
+  db.exec(
+    'CREATE TABLE interior_session(token_hash TEXT PRIMARY KEY,owner TEXT,expires INTEGER)',
+  )
+  const rand = () => randomBytes(32).toString('hex')
+  const password = rand(),
+    next = rand(),
+    login = 'user.test'
+  const { owner } = await credentials(
+    db,
+    { op: 'register', password, login, name: 'Test User' },
+    null,
+    '',
+    'local',
+  )
+  const insert = db.prepare('INSERT INTO interior_session VALUES(?,?,?)')
+  for (const token of ['here', 'there'])
+    insert.run(token, owner, Date.now() + 60000)
+  insert.run('other', 'another', Date.now() + 60000)
+  const change = (currentPassword, token = 'here', id = owner) =>
+    credentials(
+      db,
+      { op: 'changePassword', currentPassword, password: next },
+      id,
+      token,
+      'local',
+    )
+  assert.equal((await change(password, 'here', null)).status, 403)
+  assert.equal((await change(rand())).status, 401)
+  assert.equal((await change(password, 'other')).status, 403)
+  assert.equal((await change(password)).status, 200)
+  assert.deepEqual(
+    db
+      .prepare('SELECT token_hash FROM interior_session ORDER BY token_hash')
+      .all()
+      .map((r) => r.token_hash),
+    ['here', 'other'],
+  )
+  const enter = (p) =>
+    credentials(db, { op: 'login', password: p, login }, null, '', 'local')
+  assert.equal((await enter(password)).status, 401)
+  assert.equal((await enter(next)).owner, owner)
+})

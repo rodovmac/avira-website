@@ -243,6 +243,139 @@ export function Login({ t, panel, setup = false, activation = '' }) {
     </div>
   )
 }
+function ChangePassword({ t, login }) {
+  const [open, toggle] = useState(false)
+  const [busy, wait] = useState(false)
+  const [error, warn] = useState('')
+  const [saved, done] = useState(false)
+  if (!login)
+    return (
+      <a
+        href="https://myaccount.google.com/signinoptions/password"
+        className="secondary"
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        {t(
+          'Сменить пароль Google ↗|שינוי סיסמת Google ↗|تغيير كلمة مرور Google ↗|Change Google password ↗',
+        )}
+      </a>
+    )
+  async function change(e) {
+    e.preventDefault()
+    if (busy) return
+    const { currentPassword, password, confirm } = Object.fromEntries(
+      new FormData(e.currentTarget),
+    )
+    if (password !== confirm)
+      return warn(
+        'Пароли не совпадают|הסיסמאות אינן תואמות|كلمتا المرور غير متطابقتين|Passwords do not match',
+      )
+    if (password === currentPassword)
+      return warn(
+        'Выберите другой пароль|בחרו סיסמה אחרת|اختر كلمة مرور مختلفة|Choose a different password',
+      )
+    warn('')
+    wait(true)
+    try {
+      await post({ op: 'changePassword', currentPassword, password })
+      toggle(false)
+      done(true)
+    } catch (status) {
+      warn(
+        {
+          401: 'Неверный текущий пароль AVIRA|סיסמת AVIRA הנוכחית שגויה|كلمة مرور AVIRA الحالية غير صحيحة|Incorrect current AVIRA password',
+          403: 'Войдите заново|היכנסו מחדש|سجل الدخول مجددًا|Please sign in again',
+          429: 'Повторите через 10 минут|נסו שוב בעוד 10 דקות|حاول بعد 10 دقائق|Try again in 10 minutes',
+        }[status] || failed,
+      )
+    } finally {
+      wait(false)
+    }
+  }
+  return (
+    <>
+      <button
+        type="button"
+        className="secondary"
+        aria-expanded={open}
+        disabled={busy}
+        onClick={() => {
+          toggle(!open)
+          done(false)
+          warn('')
+        }}
+      >
+        {t('Сменить пароль|שינוי סיסמה|تغيير كلمة المرور|Change password')}
+      </button>
+      {saved && (
+        <p role="status">
+          {t(
+            'Пароль AVIRA изменён. Другие сеансы AVIRA завершены.|סיסמת AVIRA שונתה. שאר החיבורים נותקו.|تم تغيير كلمة مرور AVIRA وإنهاء الجلسات الأخرى.|AVIRA password changed. Other sessions signed out.',
+          )}
+        </p>
+      )}
+      {open && (
+        <form onSubmit={change}>
+          <input readOnly hidden autoComplete="username" value={login} />
+          <label>
+            {t(
+              'Текущий пароль AVIRA|סיסמת AVIRA הנוכחית|كلمة مرور AVIRA الحالية|Current AVIRA password',
+            )}
+            <input
+              type="password"
+              name="currentPassword"
+              autoComplete="current-password"
+              required
+              maxLength={128}
+              minLength={12}
+            />
+          </label>
+          <label>
+            {t(
+              'Новый пароль AVIRA (от 12 символов)|סיסמת AVIRA חדשה (לפחות 12 תווים)|كلمة مرور AVIRA الجديدة (12 حرفًا على الأقل)|New AVIRA password (at least 12 characters)',
+            )}
+            <input
+              type="password"
+              name="password"
+              autoComplete="new-password"
+              required
+              maxLength={128}
+              minLength={12}
+            />
+          </label>
+          <label>
+            {t(
+              'Повторите новый пароль|חזרו על הסיסמה החדשה|أعد كتابة كلمة المرور الجديدة|Repeat new password',
+            )}
+            <input
+              type="password"
+              name="confirm"
+              autoComplete="new-password"
+              required
+              maxLength={128}
+              minLength={12}
+            />
+          </label>
+          <small>
+            {t(
+              'На других устройствах потребуется войти в AVIRA заново.|במכשירים אחרים תידרש כניסה מחדש ל-AVIRA.|ستحتاج إلى تسجيل الدخول إلى AVIRA مجددًا على الأجهزة الأخرى.|You will need to sign in to AVIRA again on other devices.',
+            )}
+          </small>
+          {error && <p role="alert">{t(error)}</p>}
+          <button className="primary" disabled={busy}>
+            {busy
+              ? '…'
+              : t(
+                  'Сохранить пароль|שמירת הסיסמה|حفظ كلمة المرور|Save password',
+                )}
+          </button>
+        </form>
+      )}
+    </>
+  )
+}
+
 export function Cabinet({ panel, t, l, children, heading }) {
   const [user, show] = useState(undefined),
     [error, warn] = useState(''),
@@ -388,7 +521,8 @@ export function Cabinet({ panel, t, l, children, heading }) {
             )}
             {user.login && (
               <small>
-                {t('Логин|שם משתמש|المستخدم|Username')} · <bdi>{user.login}</bdi>
+                {t('Логин|שם משתמש|المستخدم|Username')} ·{' '}
+                <bdi>{user.login}</bdi>
               </small>
             )}
           </div>
@@ -409,6 +543,7 @@ export function Cabinet({ panel, t, l, children, heading }) {
           </form>
         )}
         {error && <p role="alert">{t(error)}</p>}
+        {settings && <ChangePassword t={t} login={user.login} />}
         {settings && !user.login && (
           <details>
             <summary>{t(titles.setup)}</summary>
