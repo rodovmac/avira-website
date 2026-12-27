@@ -1,4 +1,5 @@
 'use client'
+import { UserRound } from 'lucide-react'
 import { createPortal } from 'react-dom'
 import { useState, useEffect } from 'react'
 import { displayName } from '../lib/display-name.mjs'
@@ -566,5 +567,74 @@ export function Cabinet({ panel, t, l, children, heading }) {
       </div>
       {children}
     </>
+  )
+}
+
+export function HeaderAccount({ label, l, t, inCabinet, onClick }) {
+  const [person, setPerson] = useState(null)
+  useEffect(() => {
+    let request
+    async function refresh() {
+      request?.abort()
+      const controller = new AbortController()
+      request = controller
+      try {
+        const response = await fetch('/api/account', {
+          cache: 'no-store',
+          signal: controller.signal,
+        })
+        const profile = response.ok ? await response.json() : null
+        if (!controller.signal.aborted) setPerson(profile)
+      } catch {
+        if (!controller.signal.aborted) setPerson(null)
+      }
+    }
+    function sync(e) {
+      if (e.key === 'avira.session') {
+        setPerson(null)
+        refresh()
+      }
+    }
+    function visible() {
+      if (!document.hidden) refresh()
+    }
+    refresh()
+    const timer = window.setInterval(visible, 120000)
+    window.addEventListener('focus', refresh)
+    window.addEventListener('pageshow', visible)
+    window.addEventListener('storage', sync)
+    return () => {
+      request?.abort()
+      window.clearInterval(timer)
+      window.removeEventListener('focus', refresh)
+      window.removeEventListener('pageshow', visible)
+      window.removeEventListener('storage', sync)
+    }
+  }, [inCabinet])
+  if (!person)
+    return (
+      <button aria-label={label} onClick={onClick}>
+        <UserRound />
+      </button>
+    )
+  const name = displayName(person, l) || label
+  const role = person.artist
+    ? t('Художник|אמן|فنان|Artist')
+    : person.artist === false
+      ? t('Покупатель|קונה|مشتري|Buyer')
+      : t('Вы вошли|נכנסתם לחשבון|تم تسجيل الدخول|Signed in')
+  return (
+    <button
+      className="signed-account"
+      title={name + ' · ' + role}
+      aria-label={[label, name, role].join(', ')}
+      onClick={onClick}
+    >
+      <span aria-hidden="true">
+        <UserRound />
+      </span>
+      <bdi>{name}</bdi>
+      <small>{role}</small>
+    </button>
   )
 }

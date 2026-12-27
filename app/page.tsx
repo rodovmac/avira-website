@@ -1,12 +1,12 @@
 'use client'
-import {Cabinet} from './account'
+import {Cabinet,HeaderAccount} from './account'
 import {usePublished,PublicTile} from './published'
 import {ArtistPortal,PaintingDetail,Resale,resaleLabel} from './artist-portal'
 import {Interiors} from './interiors'
 import {ReceiveWall,SendWall,ArtworkPhoto} from './wall'
 import {SiteChat} from './site-chat'
 import {useEffect,useRef,useState} from 'react'
-import {Heart,UserRound,Globe,ChevronDown,ChevronLeft,ChevronRight,SlidersHorizontal,Search,X,Menu,Image as Pic,Frame,Check,Plus,ShoppingBag,Expand} from 'lucide-react'
+import {Heart,Globe,ChevronDown,ChevronLeft,ChevronRight,SlidersHorizontal,Search,X,Menu,Image as Pic,Frame,Check,Plus,ShoppingBag,Expand} from 'lucide-react'
 import { AddressEditor, addressLabels, cities, cityKey, ParcelDimensions, type Addresses } from './delivery-controls'
 import { ChatConsole, ChatInviteCreator, messagesLabel } from './chat-controls'
 import { estimatePilotDelivery, sampleParcel } from '../lib/delivery'
@@ -152,7 +152,7 @@ export default function Gallery(){
  if(phoneCode)return <SendWall t={t} code={phoneCode.split('=')[1]} artwork={phoneCode.startsWith('art=')} lang={lang}/>
  return <>
  <header><button className="mobile" aria-label={t(headings.menu)} onClick={()=>P('menu')}><Menu/></button><button className="logo" onClick={()=>{reset();window.scrollTo(0,0)}}>AVIRA</button><nav>{nav}</nav>
- <div className="actions"><button className="seller" onClick={()=>P('portal')}>{t(sell)}</button>{lang}<button aria-label={t(fav)} onClick={()=>P('likes')}><Heart/>{likes.length||null}</button><button aria-label={t(cart)} onClick={()=>P('cart')}><ShoppingBag/>{basket.length||null}</button><button aria-label={t(account)} onClick={()=>P('account')}><UserRound/></button></div></header>
+ <div className="actions"><button className="seller" onClick={()=>P('portal')}>{t(sell)}</button>{lang}<button aria-label={t(fav)} onClick={()=>P('likes')}><Heart/>{likes.length||null}</button><button aria-label={t(cart)} onClick={()=>P('cart')}><ShoppingBag/>{basket.length||null}</button><HeaderAccount label={t(account)} l={l} t={t} inCabinet={['portal','account','resale'].includes(panel)} onClick={()=>P('account')}/></div></header>
  <main><section className="hero">
  <div className="copy"><div className="over">{t('Галерея искусства · Израиль|גלריה לאמנות · ישראל|معرض فني · إسرائيل|Art gallery · Israel')}</div>
  <h1>{t('Искусство|אמנות|فنّ|Art for')}<br/><em>{t('для вашего дома|לבית שלכם|لمنزلك|your home')}</em></h1>

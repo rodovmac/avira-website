@@ -52,3 +52,46 @@ dialog{width:540px;max-width:96vw;max-height:94dvh;border:0;padding:0;border-rad
 .av-mix input[type=range],.av-mix input[type=number]{width:100%;accent-color:#196258}
 .av-mix button.av-wave{display:block;width:100%;padding:6px;margin:6px 0 10px;background:#edf4ef;border:1px solid transparent;color:#174942;user-select:none;border-radius:8px}
 .av-mix button.av-wave[aria-pressed=true]{border-color:#24675f;background:#e4efe9}
+
+.actions button.signed-account {
+  display:grid;
+  grid-template-columns:34px minmax(0,auto);
+  grid-template-rows:auto auto;
+  column-gap:9px;
+  row-gap:1px;
+  align-items:center;
+  max-width:225px;
+  background:#eef5ed;
+  border:1px solid #bad5c2;
+  border-radius:26px;
+  padding-block:5px;
+  padding-inline:6px 15px;
+  color:#174d37;
+  text-align:start;
+  line-height:1.25;
+}
+.actions button.signed-account:hover {background:#dfefdf}
+.signed-account span {
+  grid-row:1/3;
+  background:#206447;
+  color:white;
+  border-radius:50%;
+  width:34px;
+  height:34px;
+  display:grid;
+  place-items:center;
+}
+.signed-account bdi {font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.signed-account small {font-size:12px}
+@media(max-width:1400px){
+  header:has(.signed-account) nav {display:none}
+  header:has(.signed-account) .mobile {display:flex}
+  header:has(.signed-account) .logo {margin-inline-end:auto}
+}
+@media(max-width:600px){
+  header:has(.signed-account) {height:auto;min-height:100px;flex-wrap:wrap;padding-block:12px;row-gap:9px}
+  header:has(.signed-account) .actions {display:contents}
+  .actions button.signed-account {flex-basis:100%;max-width:100%;grid-template-columns:30px minmax(0,1fr) auto;grid-template-rows:auto;border-radius:20px;min-width:0}
+  .signed-account span {grid-row:1;width:30px;height:30px}
+  .signed-account bdi {justify-self:start;max-width:100%}
+}
