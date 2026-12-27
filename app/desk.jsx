@@ -17,6 +17,13 @@ import {
   seller,
   unknown,
 } from '../deploy/admin/desk-fields.mjs'
+import { displayName } from '../lib/display-name.mjs'
+import {
+  sourceLanguage,
+  missingFields,
+  translateFields,
+  mergeTranslation,
+} from './desk-language.mjs'
 import { whatsappNumber } from '../lib/whatsapp-number.mjs'
 import { ReceiveWall } from './wall'
 import { DeskMovie } from './desk-movie'
@@ -201,7 +208,20 @@ export function PublicDesk({ card: c, t, l, previewOnly = false }) {
   )
 }
 function fresh(kind, src, a) {
-  const [first, ...rest] = a.name.split(' ')
+  let [first, ...rest] = a.name.trim().split(/\s+/)
+  if (kind === 'profile') {
+    src = sourceLanguage(a.bio || a.name, src)
+    // Older profiles may have been registered family name first.
+    if (
+      rest.length === 1 &&
+      first !== rest[0] &&
+      a.bio?.startsWith(rest[0] + ' ' + first + ' ')
+    ) {
+      const family = first
+      first = rest[0]
+      rest = [family]
+    }
+  }
   return {
     kind,
     src,
@@ -219,7 +239,10 @@ function fresh(kind, src, a) {
             phone: a.phone,
             alias: a.alias,
           }
-        : { currency: 'ILS', author: kind === 'resale' ? '' : a.name },
+        : {
+            currency: 'ILS',
+            author: kind === 'resale' ? '' : displayName(a, langs.indexOf(src)),
+          },
   }
 }
 export function Desk({ t, l, picture }) {
@@ -243,12 +266,59 @@ export function Desk({ t, l, picture }) {
   const a = data?.identity,
     k = doc?.kind,
     profile = k === 'profile'
+  const [originalFor, original] = useState('')
+  const [translationError, failTranslation] = useState('')
+  const [retry, retryTranslation] = useState(0)
+  const target = originalFor === langs[l] ? doc?.src : langs[l]
+  const [newFields, setNewFields] = useState([])
+  const needed = missingFields(doc, target)
+  for (const field of newFields) delete needed[field]
+  const missing = JSON.stringify(needed)
+  const translationKey = JSON.stringify([k, doc?.id, target, missing, retry])
+  const translating = missing !== '{}' && translationError !== translationKey
+  useEffect(() => {
+    original('')
+    setNewFields([])
+    lang('')
+  }, [l])
+  useEffect(() => {
+    if (missing === '{}') return
+    const controller = new AbortController()
+    const { signal } = controller
+    const values = JSON.parse(missing)
+    const timer = setTimeout(() => {
+      translateFields(values, target, async (text, to) => {
+        const response = await fetch('/api/desk?chat=1', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'x-avira': '1' },
+          body: JSON.stringify({ op: 'translate', text, to }),
+          signal,
+        })
+        if (!response.ok) throw Error()
+        return (await response.json()).text
+      })
+        .then((result) => {
+          if (!signal.aborted)
+            edit((current) => mergeTranslation(current, target, values, result))
+        })
+        .catch(() => {
+          if (!signal.aborted) failTranslation(translationKey)
+        })
+    }, 250)
+    return () => {
+      clearTimeout(timer)
+      controller.abort()
+    }
+  }, [translationKey])
   function top() {
     requestAnimationFrame(() =>
       root.current?.scrollIntoView({ block: 'start' }),
     )
   }
   function open(d) {
+    original('')
+    setNewFields([])
+    failTranslation('')
     edit(d)
     view(false)
     scan(false)
@@ -306,6 +376,18 @@ export function Desk({ t, l, picture }) {
     edit(d)
   }
   function input(field, loc = '') {
+    if (
+      !loc &&
+      target !== doc.src &&
+      field !== 'languages' &&
+      !newFields.includes(field) &&
+      translatable(field) &&
+      doc.v[field] &&
+      (doc.tr[target]?.[field] ||
+        translating ||
+        translationError === translationKey)
+    )
+      loc = target
     const label = t(labels[field]),
       type = flags.includes(field)
         ? 'checkbox'
@@ -323,7 +405,7 @@ export function Desk({ t, l, picture }) {
           {doc.v.languages && !selected.length && (
             <small>
               {t('Ранее указано|בעבר|سابقاً|Previously listed')} ·{' '}
-              {doc.v.languages}
+              {local(doc, target).languages}
             </small>
           )}
           <div>
@@ -354,8 +436,16 @@ export function Desk({ t, l, picture }) {
     }
     const value = loc ? doc.tr[loc]?.[field] : doc.v[field]
     const props = {
-      value: value || '',
-      onChange: (e) => change(field, e.target.value, loc),
+      value:
+        value ||
+        (loc && translationError === translationKey ? doc.v[field] : ''),
+      readOnly: !!loc && translating && !value,
+      placeholder: loc && translating && !value ? t(pending) : undefined,
+      onChange: (e) => {
+        if (!loc && target !== doc.src && !doc.v[field] && translatable(field))
+          setNewFields((prev) => [...prev, field])
+        change(field, e.target.value, loc)
+      },
       dir: 'auto',
       maxLength: ['bio', 'description', 'caption'].includes(field) ? 3000 : 260,
     }
@@ -453,7 +543,7 @@ export function Desk({ t, l, picture }) {
   }
   const portfolio = doc?.portfolio || []
   const list = data?.items.filter((x) => x.kind === kind) || []
-  const loc = doc && local(doc, langs[l])
+  const loc = doc && local(doc, target)
   const anonymousName = doc?.alias || t(k === 'resale' ? seller : anonymous)
   const note = (
     <>
@@ -567,6 +657,26 @@ export function Desk({ t, l, picture }) {
                   × {t(back)}
                 </button>
                 <strong>{t(types[k])}</strong>
+                {doc.src !== langs[l] && (
+                  <button
+                    type="button"
+                    className="secondary"
+                    onClick={() => {
+                      setNewFields([])
+                      original(target === doc.src ? '' : langs[l])
+                    }}
+                  >
+                    {target === doc.src
+                      ? t(
+                          'Показать перевод|הצגת תרגום|عرض الترجمة|Show translation',
+                        )
+                      : t(
+                          'Показать оригинал|הצגת המקור|عرض الأصل|Show original',
+                        ) +
+                        ' · ' +
+                        doc.src.toUpperCase()}
+                  </button>
+                )}
                 <button
                   className="secondary"
                   disabled={busy}
@@ -578,7 +688,28 @@ export function Desk({ t, l, picture }) {
                   {t(show ? 'Редактировать|עריכה|تعديل|Edit' : preview)}
                 </button>
               </div>
-              {show ? (
+              {translating && (
+                <small role="status">
+                  {t('Переводим…|מתרגמים…|جارٍ الترجمة…|Translating…')}
+                </small>
+              )}
+              {translationError === translationKey && (
+                <p role="alert">
+                  {t(
+                    'Часть полей показана в оригинале.|חלק מהשדות מוצגים בשפת המקור.|تظهر بعض الحقول باللغة الأصلية.|Some fields are shown in the original language.',
+                  )}{' '}
+                  <button
+                    type="button"
+                    className="link"
+                    onClick={() => retryTranslation((x) => x + 1)}
+                  >
+                    {t(
+                      'Повторить перевод|ניסיון נוסף|أعد المحاولة|Retry translation',
+                    )}
+                  </button>
+                </p>
+              )}
+              {show && !translating ? (
                 <PublicDesk
                   card={{
                     ...doc,
@@ -605,27 +736,29 @@ export function Desk({ t, l, picture }) {
                   style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}
                   className={css.desk}
                 >
-                  <label>
-                    {t(
-                      'Язык оригинала|שפת המקור|اللغة الأصلية|Original language',
-                    )}
-                    <select
-                      value={doc.src}
-                      onChange={(e) => {
-                        if (!Object.keys(doc.tr).length) {
-                          patch({ src: e.target.value })
-                          lang('')
-                        }
-                      }}
-                      disabled={!!Object.keys(doc.tr).length}
-                    >
-                      {langs.map((x) => (
-                        <option key={x} value={x}>
-                          {x.toUpperCase()}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                  {target === doc.src && (
+                    <label>
+                      {t(
+                        'Язык оригинала|שפת המקור|اللغة الأصلية|Original language',
+                      )}
+                      <select
+                        value={doc.src}
+                        onChange={(e) => {
+                          if (!Object.keys(doc.tr).length) {
+                            patch({ src: e.target.value })
+                            lang('')
+                          }
+                        }}
+                        disabled={!!Object.keys(doc.tr).length}
+                      >
+                        {langs.map((x) => (
+                          <option key={x} value={x}>
+                            {x.toUpperCase()}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
                   {!profile && (
                     <>
                       <label>
