@@ -1,4 +1,5 @@
 'use client'
+import { createPortal } from 'react-dom'
 import { useState, useEffect } from 'react'
 import { displayName } from '../lib/display-name.mjs'
 import css from './account.module.css'
@@ -173,7 +174,7 @@ export function Login({
     </div>
   )
 }
-export function Cabinet({ panel, t, l, children }) {
+export function Cabinet({ panel, t, l, children, heading }) {
   const [user, show] = useState(undefined),
     [error, warn] = useState(''),
     [busy, wait] = useState(false),
@@ -244,7 +245,7 @@ export function Cabinet({ panel, t, l, children }) {
     const name = new FormData(e.currentTarget).get('name')
     try {
       const next = await post({ op: 'name', lang: lang[l], name })
-      show({ ...user, ...next })
+      show({ ...user, ...next, name: user.name || next.name })
       setEdit(false)
       warn('')
     } catch {
@@ -259,13 +260,23 @@ export function Cabinet({ panel, t, l, children }) {
   const name = displayName(user, l)
   return (
     <>
+      {name &&
+        heading?.current &&
+        createPortal(
+          <bdi className={css.headingName}>{name}</bdi>,
+          heading.current,
+        )}
       <div className={css.identity}>
         <div className={css.line}>
           <div>
             <small>
-              {t('Вы вошли|נכנסתם לחשבון|تم تسجيل الدخول|Signed in')}
+              {user.artist
+                ? t(
+                    'Вы вошли как художник|נכנסתם כאמן|تم الدخول كفنان|Signed in as an artist',
+                  )
+                : t('Вы вошли|נכנסתם לחשבון|تم تسجيل الدخول|Signed in')}
             </small>
-            <strong dir="auto">{name}</strong>
+            {!heading?.current && <strong dir="auto">{name}</strong>}
           </div>
           <button
             type="button"

@@ -22,6 +22,15 @@
 .line:empty {
   display: none;
 }
+.headingName {
+  display: block;
+  margin-top: 5px;
+  color: #934329;
+  font:
+    600 clamp(1.1rem, 3vw, 1.4rem) / 1.2 Georgia,
+    serif;
+  overflow-wrap: anywhere;
+}
 .identity strong {
   display: block;
   font:

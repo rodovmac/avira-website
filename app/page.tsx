@@ -31,6 +31,7 @@ export default function Gallery(){
  const [addresses,setAddresses]=useState<Addresses>({})
  const [demoCity,setDemoCity]=useState('')
  const [chatInvite,setChatInvite]=useState('')
+ const cabinetHeading=useRef<HTMLSpanElement>(null)
  const addressReturn=useRef('account')
  useEffect(()=>{
   if(panel!=='cart')return
@@ -164,12 +165,12 @@ export default function Gallery(){
  {grid(results,publicResults)}</section></main>
  <footer><span className="logo">AVIRA</span><small>{t(demo)}</small><SiteChat t={t} wa="+972552988733" auto/><button onClick={()=>P('portal')}>{t(sell)}</button><button onClick={()=>P('account')}>{t(account)}</button></footer>
  <dialog ref={dialog} onCancel={()=>P('')} onClick={e=>{if(e.target===dialog.current)P('')}} className={['zoom','fit','artists','likes','portal','resale','painting'].includes(panel)?'big':''}>
- <section className="inside"><div className="top"><h3>{t(headings[panel]||'')}</h3>{panel==='fit'&&!picking&&<button type="button" className="primary wallClear" onClick={()=>setWallCleared(!wallCleared)}>
+ <section className="inside"><div className="top"><h3>{t(headings[panel]||'')}<span ref={cabinetHeading}/></h3>{panel==='fit'&&!picking&&<button type="button" className="primary wallClear" onClick={()=>setWallCleared(!wallCleared)}>
   {t(wallCleared?'Вернуть картину|החזרת הציור|إعادة اللوحة|Restore painting':'Очистить|ניקוי|مسح|Clear')}
  </button>}{lang}<button aria-label={t('Закрыть|סגירה|إغلاق|Close')} onClick={()=>P('')}><X/></button></div>
  {panel==='painting'&&<PaintingDetail work={published.find(x=>x.id===new URLSearchParams(location.search).get('painting'))} t={t} l={l}/>}
- {panel==='resale'&&<Cabinet panel={panel} t={t} l={l}><Resale t={t} back={()=>P('account')}/></Cabinet>}
- {panel==='portal'&&<Cabinet panel={panel} t={t} l={l}><ArtistPortal resale={()=>P('resale')} directUpload={directUpload} t={t} l={l} legacy={()=>P('listing')}/></Cabinet>}
+ {panel==='resale'&&<Cabinet heading={cabinetHeading} panel={panel} t={t} l={l}><Resale t={t} back={()=>P('account')}/></Cabinet>}
+ {panel==='portal'&&<Cabinet heading={cabinetHeading} panel={panel} t={t} l={l}><ArtistPortal resale={()=>P('resale')} directUpload={directUpload} t={t} l={l} legacy={()=>P('listing')}/></Cabinet>}
  {panel==='menu'&&<div className="stack">{nav}<SiteChat t={t} wa="+972552988733"/><button onClick={()=>P('portal')}>{t(sell)}</button></div>}
  {panel==='filter'&&<>{filterFields()}<button className="primary" onClick={catalog}>{t(cat)} · {results.length+publicResults.length}</button><button onClick={reset}>{t('Сбросить|איפוס|إعادة ضبط|Reset')}</button></>}
  {panel==='likes'&&grid(items.filter(x=>likes.includes(x.id)))}
@@ -294,7 +295,7 @@ export default function Gallery(){
   }}
  />}
  {panel==='messages'&&<ChatConsole t={t} initialInvite={chatInvite}/>}
- {panel==='account'&&<Cabinet panel={panel} t={t} l={l}>
+ {panel==='account'&&<Cabinet heading={cabinetHeading} panel={panel} t={t} l={l}>
  <button className="secondary" onClick={()=>P('resale')}>{t(resaleLabel)}</button>
  <button className="primary" onClick={()=>{setDirectUpload(true);P('portal')}}>{t('Я художник · Добавить картину|אזור האמן · הוספת יצירה|أنا فنان · إضافة لوحة|Artist · Add artwork')}</button>
  {returnNote&&<p>{t('Вернитесь во вкладку с фото и нажмите «Сохранить в личном кабинете».|חזרו ללשונית עם התמונה ולחצו על שמירה באזור האישי.|ارجع إلى تبويب الصورة واضغط حفظ في حسابي.|Return to the tab with your photo and click Save to my account.')}</p>}

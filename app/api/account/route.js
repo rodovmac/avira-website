@@ -28,10 +28,9 @@ export async function GET(req) {
   if (!owner) return reply(null, 401)
   const db = accounts(getDb())
   const person = profile(db, owner)
-  // Older logins used openid without profile. Reuse the named artist's own
-  // record, but never treat a public alias as the account holder's name.
+  // Prefer the registered artist over the Google display name in both cabinets.
   const bridge = process.env.AVIRA_ADMIN_BRIDGE
-  if (!person.name && bridge?.length >= 32) {
+  if (bridge?.length >= 32) {
     try {
       const response = await fetch(
         'http://127.0.0.1:' +
@@ -46,7 +45,8 @@ export async function GET(req) {
       )
       if (response.ok) {
         const { artist } = await response.json()
-        if (artist?.mode === 'named') person.name = artist.name
+        if (artist?.mode === 'named' && artist.name) person.name = artist.name
+        person.artist = !!artist
       }
     } catch {
       // If the artist service is offline, the owner can enter their name.
