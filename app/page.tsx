@@ -48,6 +48,7 @@ export default function Gallery(){
   P(role==='buyer'?'buyerAddress':'artistAddress')
  }
  const [directUpload,setDirectUpload]=useState(false)
+ function openArtistHome(){setDirectUpload(false);P('portal')}
  const [artPhoto,setArtPhoto]=useState<File|null>(null)
  useEffect(()=>{if(panel!=='listing'&&panel!=='artistAddress')setArtPhoto(null)},[panel])
  const [phoneCode,setPhoneCode]=useState('')
@@ -153,7 +154,7 @@ export default function Gallery(){
  if(phoneCode)return <SendWall t={t} code={phoneCode.split('=')[1]} artwork={phoneCode.startsWith('art=')} lang={lang}/>
  return <>
  <header><button className="mobile" aria-label={t(headings.menu)} onClick={()=>P('menu')}><Menu/></button><button className="logo" onClick={()=>{reset();window.scrollTo(0,0)}}>AVIRA</button><nav>{nav}</nav>
- <div className="actions"><button className="seller" onClick={()=>P('portal')}>{t(sell)}</button>{lang}<button aria-label={t(fav)} onClick={()=>P('likes')}><Heart/>{likes.length||null}</button><button aria-label={t(cart)} onClick={()=>P('cart')}><ShoppingBag/>{basket.length||null}</button><HeaderAccount label={t(account)} l={l} t={t} inCabinet={['portal','account','resale'].includes(panel)} onClick={()=>P('account')}/></div></header>
+ <div className="actions"><button className="seller" onClick={openArtistHome}>{t(sell)}</button>{lang}<button aria-label={t(fav)} onClick={()=>P('likes')}><Heart/>{likes.length||null}</button><button aria-label={t(cart)} onClick={()=>P('cart')}><ShoppingBag/>{basket.length||null}</button><HeaderAccount label={t(account)} l={l} t={t} inCabinet={['portal','account','resale'].includes(panel)} onClick={(artist:boolean)=>artist?openArtistHome():P('account')}/></div></header>
  <main><section className="hero">
  <div className="copy"><div className="over">{t('Галерея искусства · Израиль|גלריה לאמנות · ישראל|معرض فني · إسرائيل|Art gallery · Israel')}</div>
  <h1>{t('Искусство|אמנות|فنّ|Art for')}<br/><em>{t('для вашего дома|לבית שלכם|لمنزلك|your home')}</em></h1>
@@ -164,15 +165,15 @@ export default function Gallery(){
  <div className="bar"><div className="tabs">{types.map((x,i)=><button key={x} className={tab===i?'active':''} onClick={()=>T(i)}>{t(x)}</button>)}</div><div className="tools"><button onClick={()=>P('filter')}><SlidersHorizontal size={17}/>{t(filter)}{(tags.length+Number(!!max)+Number(!!wide))||null}</button><label className="sort"><select aria-label={t('Сортировка|מיון|ترتيب|Sort')} value={sort} onChange={e=>B(+e.target.value)}>{['По умолчанию|ברירת מחדל|افتراضي|Default','Сначала дешевле|מחיר עולה|الأرخص|Lowest price','Сначала дороже|מחיר יורד|الأغلى|Highest price','Новинки|הכי חדש|الأحدث|Newest'].map((x,i)=><option key={x} value={i}>{t(x)}</option>)}</select><ChevronDown size={16}/></label></div></div>
  {(tags.length>0||max||wide||q)&&<p>{results.length+publicResults.length} · {tags.map(t).join(', ')} {max&&'≤ ₪'+max} {wide&&'≤ '+wide+' '+t(cm)} <button onClick={reset}><X size={16}/>{t('Сбросить|איפוס|إعادة ضبط|Reset')}</button></p>}
  {grid(results,publicResults)}</section></main>
- <footer><span className="logo">AVIRA</span><small>{t(demo)}</small><SiteChat t={t} wa="+972552988733" auto/><button onClick={()=>P('portal')}>{t(sell)}</button><button onClick={()=>P('account')}>{t(account)}</button></footer>
+ <footer><span className="logo">AVIRA</span><small>{t(demo)}</small><SiteChat t={t} wa="+972552988733" auto/><button onClick={openArtistHome}>{t(sell)}</button><button onClick={()=>P('account')}>{t(account)}</button></footer>
  <dialog ref={dialog} onCancel={()=>P('')} onClick={e=>{if(e.target===dialog.current)P('')}} className={['zoom','fit','artists','likes','portal','resale','painting'].includes(panel)?'big':''}>
  <section className="inside"><div className="top"><h3>{t(headings[panel]||'')}<span ref={cabinetHeading}/></h3>{panel==='fit'&&!picking&&<button type="button" className="primary wallClear" onClick={()=>setWallCleared(!wallCleared)}>
   {t(wallCleared?'Вернуть картину|החזרת הציור|إعادة اللوحة|Restore painting':'Очистить|ניקוי|مسح|Clear')}
  </button>}{lang}<button aria-label={t('Закрыть|סגירה|إغلاق|Close')} onClick={()=>P('')}><X/></button></div>
  {panel==='painting'&&<PaintingDetail work={published.find(x=>x.id===new URLSearchParams(location.search).get('painting'))} t={t} l={l}/>}
- {panel==='resale'&&<Cabinet heading={cabinetHeading} panel={panel} t={t} l={l}><Resale t={t} back={()=>P('account')}/></Cabinet>}
- {panel==='portal'&&<Cabinet heading={cabinetHeading} panel={panel} t={t} l={l}><ArtistPortal resale={()=>P('resale')} directUpload={directUpload} t={t} l={l} legacy={()=>P('listing')}/></Cabinet>}
- {panel==='menu'&&<div className="stack">{nav}<SiteChat t={t} wa="+972552988733"/><button onClick={()=>P('portal')}>{t(sell)}</button></div>}
+ {panel==='resale'&&<Cabinet switchCabinet={null} heading={cabinetHeading} panel={panel} t={t} l={l}><Resale t={t} back={()=>P('account')}/></Cabinet>}
+ {panel==='portal'&&<Cabinet switchCabinet={()=>P('account')} heading={cabinetHeading} panel={panel} t={t} l={l}><ArtistPortal resale={()=>P('resale')} directUpload={directUpload} t={t} l={l} legacy={()=>P('listing')}/></Cabinet>}
+ {panel==='menu'&&<div className="stack">{nav}<SiteChat t={t} wa="+972552988733"/><button onClick={openArtistHome}>{t(sell)}</button></div>}
  {panel==='filter'&&<>{filterFields()}<button className="primary" onClick={catalog}>{t(cat)} · {results.length+publicResults.length}</button><button onClick={reset}>{t('Сбросить|איפוס|إعادة ضبط|Reset')}</button></>}
  {panel==='likes'&&grid(items.filter(x=>likes.includes(x.id)))}
  {panel==='artists'&&<><div className="chips">{Array.from(new Set([...published.filter(x=>!x.resale&&x.slug).map(x=>x.slug),...artists])).map(x=><button key={x} className={artist===x?'active':''} onClick={()=>A(x===artist?'':x)}>{displayArtist(x)}</button>)}</div>{grid(items.filter(x=>!artist||x.artist===artist),published.filter(x=>!x.resale&&!x.card?.anon&&(!artist||x.slug===artist)))}{artist&&<button className="primary" onClick={()=>P('order')}>{t(order)} · {displayArtist(artist)}</button>}<small>{t(demo)}</small></>}
@@ -296,14 +297,14 @@ export default function Gallery(){
   }}
  />}
  {panel==='messages'&&<ChatConsole t={t} initialInvite={chatInvite}/>}
- {panel==='account'&&<Cabinet heading={cabinetHeading} panel={panel} t={t} l={l}><DeskMessages t={t} l={l}/>
+ {panel==='account'&&<Cabinet switchCabinet={openArtistHome} heading={cabinetHeading} panel={panel} t={t} l={l}><DeskMessages t={t} l={l}/>
  <button className="secondary" onClick={()=>P('resale')}>{t(resaleLabel)}</button>
  <button className="primary" onClick={()=>{setDirectUpload(true);P('portal')}}>{t('Я художник · Добавить картину|אזור האמן · הוספת יצירה|أنا فنان · إضافة لوحة|Artist · Add artwork')}</button>
  {returnNote&&<p>{t('Вернитесь во вкладку с фото и нажмите «Сохранить в личном кабинете».|חזרו ללשונית עם התמונה ולחצו על שמירה באזור האישי.|ارجع إلى تبويب الصورة واضغط حفظ في حسابي.|Return to the tab with your photo and click Save to my account.')}</p>}
  {interiors(true)}<div className="chips">
  <button onClick={()=>{setChatInvite('');P('messages')}}>{t('Прежние диалоги|שיחות קודמות|محادثات سابقة|Earlier chats')}</button>
  <button onClick={()=>openAddress('buyer')}>{t(addressLabels.buyer)}</button>
- <button onClick={()=>openAddress('artist')}>{t(addressLabels.artist)}</button><button onClick={()=>P('portal')}>{t(sell)}</button><button onClick={()=>P('order')}>{t(order)}</button></div><h4>{t('Мои черновики|הטיוטות שלי|مسوداتي|My drafts')} · {records.length}</h4>{records.map(r=>{let [a,b,c]=JSON.parse(r.payload);return <details key={r.id}><summary>{t(headings[r.kind])} · {a.title||a.description?.slice(0,28)||b} · {new Date(r.created).toLocaleDateString()}</summary><p>{b}</p><p>{[a.author,a.title,a.description,a.size,a.date,a.price&&'₪'+a.price,a.style&&t(styles[a.style]),a.medium&&t(media[a.medium])].filter(Boolean).join(' · ')}</p>{c&&<img width="190" src={'/api?id='+r.id} alt=""/>}
+ <button onClick={()=>openAddress('artist')}>{t(addressLabels.artist)}</button><button onClick={openArtistHome}>{t(sell)}</button><button onClick={()=>P('order')}>{t(order)}</button></div><h4>{t('Мои черновики|הטיוטות שלי|مسوداتي|My drafts')} · {records.length}</h4>{records.map(r=>{let [a,b,c]=JSON.parse(r.payload);return <details key={r.id}><summary>{t(headings[r.kind])} · {a.title||a.description?.slice(0,28)||b} · {new Date(r.created).toLocaleDateString()}</summary><p>{b}</p><p>{[a.author,a.title,a.description,a.size,a.date,a.price&&'₪'+a.price,a.style&&t(styles[a.style]),a.medium&&t(media[a.medium])].filter(Boolean).join(' · ')}</p>{c&&<img width="190" src={'/api?id='+r.id} alt=""/>}
  {r.kind==='listing'&&<details><summary>{t('Пригласить покупателя в чат|הזמנת קונה לצ׳אט|ادعُ المشتري للدردشة|Invite buyer to chat')}</summary><ChatInviteCreator listingId={r.id} t={t}/></details>}
  {!!Object.keys(a).filter(k=>k!=='selection').length&&<button className="secondary" onClick={()=>{if(a.selection){I(a.selection.id);V(a.selection.v);F(a.selection.f)}if(r.kind==='order')A(b);const d={...data,[r.kind]:a};D(d);localStorage.forms=JSON.stringify(d);P(r.kind)}}>{t('Создать копию без фото|שכפול ללא תמונה|نسخ بدون صورة|Duplicate without image')}</button>}</details>})}<small>{t(privateNote)}</small></Cabinet>}
  {error&&<p role="alert">{t('Хранилище недоступно. Повторите позже.|אין גישה לאחסון. נסו שוב.|التخزين غير متاح. حاول لاحقاً.|Storage unavailable. Try again later.')}</p>}</section></dialog></>

@@ -377,7 +377,14 @@ function ChangePassword({ t, login }) {
   )
 }
 
-export function Cabinet({ panel, t, l, children, heading }) {
+export function Cabinet({
+  panel,
+  t,
+  l,
+  children,
+  heading,
+  switchCabinet,
+}) {
   const [user, show] = useState(undefined),
     [error, warn] = useState(''),
     [busy, wait] = useState(false),
@@ -496,6 +503,19 @@ export function Cabinet({ panel, t, l, children, heading }) {
             {busy ? '…' : t('Выйти|יציאה|تسجيل الخروج|Sign out')}
           </button>
         </div>
+        {user.artist && switchCabinet && (
+          <button
+            type="button"
+            className={panel === 'account' ? 'primary' : 'link'}
+            onClick={switchCabinet}
+          >
+            {t(
+              panel === 'account'
+                ? 'Кабинет художника · Профиль и картины|אזור האמן · פרופיל ויצירות|حساب الفنان · الملف واللوحات|Artist workspace · Profile and paintings'
+                : 'Общий кабинет · Интерьеры и адреса|אזור אישי · חדרים וכתובות|الحساب العام · الغرف والعناوين|General account · Rooms and addresses',
+            )}
+          </button>
+        )}
         <button
           className="secondary"
           type="button"
@@ -505,7 +525,9 @@ export function Cabinet({ panel, t, l, children, heading }) {
             setSettings(!settings)
           }}
         >
-          {t('Настройки|הגדרות|الإعدادات|Settings')}
+          {t(
+            'Настройки входа и имени|הגדרות כניסה ושם|إعدادات الدخول والاسم|Sign-in and name settings',
+          )}
         </button>
         {settings && (
           <div className={css.line}>
@@ -613,7 +635,7 @@ export function HeaderAccount({ label, l, t, inCabinet, onClick }) {
   }, [inCabinet])
   if (!person)
     return (
-      <button aria-label={label} onClick={onClick}>
+      <button aria-label={label} onClick={() => onClick(false)}>
         <UserRound />
       </button>
     )
@@ -628,7 +650,7 @@ export function HeaderAccount({ label, l, t, inCabinet, onClick }) {
       className="signed-account"
       title={name + ' · ' + role}
       aria-label={[label, name, role].join(', ')}
-      onClick={onClick}
+      onClick={() => onClick(!!person.artist)}
     >
       <span aria-hidden="true">
         <UserRound />
