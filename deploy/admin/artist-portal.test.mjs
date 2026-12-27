@@ -19,11 +19,11 @@ test('Artist signup, review, private video with audio and owner isolation',async
  t.after(async()=>{await new Promise(resolve=>server.close(resolve));store.close();await rm(root,{recursive:true,force:true,maxRetries:4})})
  const base='http://127.0.0.1:'+server.address().port
  const url=base+'/internal/artist'
- const call=(form,who='a',id='')=>{
+ const call=(form,who='a',id='',lang='')=>{
   const headers={authorization:'Bearer '+process.env.AVIRA_ADMIN_BRIDGE,'x-owner':who.repeat(64)}
   const body=new FormData()
   if(form)for(const [key,value] of Object.entries(form))body.append(key,value)
-  return fetch(url+(id?'?media='+id:''),{headers,...(form?{method:'POST',body}:{})})
+  return fetch(url+(id?'?media='+id:lang?'?lang='+lang:''),{headers,...(form?{method:'POST',body}:{})})
  }
  assert.equal((await fetch(url)).status,403)
  const input={op:'register',phone:'+972500000000',name:'Test artist',agree:'yes',mode:'anonymous',pseudonym:'Sea'}
@@ -36,6 +36,13 @@ test('Artist signup, review, private video with audio and owner isolation',async
  const data={op:'photo',file:new Blob([jpeg],{type:'image/jpeg'}),medium:'Oil',title:'Sea',size:'60x40',rights:'yes',artist_id:'other'}
  const {works:[work]}=await (await call(data)).json()
  assert.equal(work.status,'pending')
+ for (const [lang,label] of Object.entries({ru:'масло',he:'שמן',ar:'زيت',en:'Oil'})) {
+   const response=await (await call(null,'a','',lang)).json()
+   assert.equal(response.works[0].description,'60 × 40 · '+label)
+   assert.equal(response.works[0].status,'pending')
+   assert.equal((await (await call(null,'b','',lang)).json()).works.length,0)
+ }
+ assert.equal(store.media(work.id).description,'60x40 · Oil')
  assert.equal(store.media(work.id).artist_id,artist.id)
  assert.equal((await call(null,'b',work.id)).status,404)
  assert.equal(store.publicMedia(work.id),null)

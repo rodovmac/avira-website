@@ -17,7 +17,11 @@ async function handle(req) {
     '/internal/artist',
     'http://127.0.0.1:' + (process.env.AVIRA_ARTIST_PORT || '3011'),
   )
-  const media = new URL(req.url).searchParams.get('media')
+  const params = new URL(req.url).searchParams
+  const media = params.get('media')
+  const lang = params.get('lang')
+  if (['ru', 'he', 'ar', 'en'].includes(lang))
+    target.searchParams.set('lang', lang)
   if (
     media &&
     (!['video', 'image'].includes(req.headers.get('sec-fetch-dest')) ||

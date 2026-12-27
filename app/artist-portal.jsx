@@ -1,5 +1,6 @@
 'use client'
 import { useMemo, useEffect, useState, useRef } from 'react'
+import { displayName } from '../lib/display-name.mjs'
 import { Desk, PublicDesk } from './desk'
 import { Login } from './account'
 import { ArtworkPhoto } from './wall'
@@ -27,8 +28,8 @@ const studio = 'Создать ролик|יצירת סרטון|إنشاء في�
 const add = 'Добавить картину|הוספת יצירה|إضافة لوحة|Add artwork'
 const privacy =
   'Ролики приватны до отдельного разрешения на показ в каталоге. Скачивание и отправка недоступны.|הסרטונים פרטיים עד לאישור נפרד להצגה בקטלוג. אין הורדה או שיתוף.|الفيديوهات خاصة حتى الموافقة المنفصلة على عرضها في الكتالوج. لا تنزيل أو مشاركة.|Videos are private until separately approved for the catalog. No download or sharing.'
-async function request(body) {
-  const res = await fetch(endpoint, {
+async function request(body, locale) {
+  const res = await fetch(locale ? endpoint + '?lang=' + locale : endpoint, {
     cache: 'no-store',
     ...(body ? { method: 'POST', headers: { 'x-avira': '1' }, body } : {}),
   })
@@ -141,17 +142,87 @@ export const resaleLabel =
   'Перепродать картину|מכירה חוזרת של יצירה|إعادة بيع لوحة|Resell a painting'
 const unknownLabel =
   'Автор неизвестен|אמן לא ידוע|الفنان غير معروف|Unknown artist'
+function useArtistList(t, warn, resale = false) {
+  const locale = t('ru|he|ar|en')
+  const [snapshot, set] = useState(null)
+  const [retry, refresh] = useState(0)
+  const [failed, setFailed] = useState(false)
+  const data = snapshot?.value
+  const stale = snapshot?.locale !== locale
+  const running = data?.job?.status === 'rendering'
+  const pending =
+    !!data &&
+    (resale
+      ? data.resales || []
+      : [...(data.works || []), ...(data.uploads || [])]
+    ).some((x) => x.pending)
+  const revision = useRef(0)
+  function show(value) {
+    revision.current++
+    set({ locale, value })
+    setFailed(false)
+  }
+  useEffect(() => {
+    let live = true,
+      timer,
+      attempts = 0
+    const version = revision.current
+    async function load() {
+      try {
+        const value = await request(null, locale)
+        if (!live || version !== revision.current) return
+        set({ locale, value })
+        setFailed(false)
+        warn(resale ? false : '')
+        if (pending && ++attempts >= 20) {
+          setFailed(true)
+          return
+        }
+        if (pending || running) timer = setTimeout(load, pending ? 2500 : 4000)
+      } catch (e) {
+        if (!live || version !== revision.current) return
+        setFailed(true)
+        warn(
+          resale
+            ? true
+            : e === 403
+              ? 'Профиль приостановлен|הפרופיל הושהה|تم تعليق الملف|Profile suspended'
+              : errorText,
+        )
+      }
+    }
+    if (stale || retry) load()
+    else if (pending || running) timer = setTimeout(load, pending ? 2500 : 4000)
+    return () => {
+      live = false
+      clearTimeout(timer)
+    }
+  }, [locale, stale, pending, running, retry, revision.current])
+  const notice = failed ? (
+    <button
+      className="link"
+      type="button"
+      onClick={() => refresh((x) => x + 1)}
+    >
+      {t(
+        'Повторить загрузку перевода|נסו לטעון את התרגום שוב|إعادة تحميل الترجمة|Retry translation',
+      )}
+    </button>
+  ) : stale || pending ? (
+    <small role="status">
+      {t(
+        'Загружаем перевод…|טוענים תרגום…|جارٍ تحميل الترجمة…|Loading translation…',
+      )}
+    </small>
+  ) : null
+  return [data, show, locale, notice]
+}
 export function Resale({ t, back }) {
-  const [data, show] = useState(null),
+  const [error, warn] = useState(false)
+  const [data, show, locale, notice] = useArtistList(t, warn, true),
     [photo, setPhoto] = useState(null),
     [busy, wait] = useState(false),
-    [error, warn] = useState(false),
     [adding, addNew] = useState(false)
-  useEffect(() => {
-    request()
-      .then(show)
-      .catch(() => warn(true))
-  }, [])
   async function act(op, form, file) {
     if (busy) return
     wait(true)
@@ -159,7 +230,7 @@ export function Resale({ t, back }) {
     try {
       form.set('op', op)
       if (file) form.set('file', await picture(file), 'painting.jpg')
-      const result = await request(form)
+      const result = await request(form, locale)
       show(result)
       if (op === 'resale') {
         setPhoto(null)
@@ -173,6 +244,7 @@ export function Resale({ t, back }) {
   }
   return (
     <section className={css.portal}>
+      {notice}
       <button className="link" onClick={back} disabled={busy}>
         {t('В личный кабинет|לאזור האישי|إلى حسابي|My account')}
       </button>
@@ -1268,9 +1340,9 @@ export function PrivatePlayer({
 }
 
 export function ArtistPortal({ t, l, legacy, directUpload, resale }) {
-  const [data, show] = useState(null),
+  const [error, warn] = useState('')
+  const [data, show, locale, notice] = useArtistList(t, warn),
     [busy, wait] = useState(false),
-    [error, warn] = useState(''),
     [screen, go] = useState(directUpload ? 'add' : ''),
     [message, say] = useState('')
   const [photo, setPhoto] = useState(null)
@@ -1298,31 +1370,6 @@ export function ArtistPortal({ t, l, legacy, directUpload, resale }) {
   )
   const top = useRef(null)
   const running = data?.job?.status === 'rendering'
-  useEffect(() => {
-    let live = true
-    const load = () =>
-      request()
-        .then((next) => {
-          if (live) {
-            show(next)
-            warn('')
-          }
-        })
-        .catch((e) => {
-          if (live)
-            warn(
-              e === 403
-                ? 'Профиль приостановлен|הפרופיל הושהה|تم تعليق الملف|Profile suspended'
-                : errorText,
-            )
-        })
-    if (!data) load()
-    const timer = running ? setInterval(load, 4000) : null
-    return () => {
-      live = false
-      clearInterval(timer)
-    }
-  }, [running, !!data])
   function move(next) {
     go(next)
     warn('')
@@ -1349,7 +1396,7 @@ export function ArtistPortal({ t, l, legacy, directUpload, resale }) {
         }))
           form.set(k, String(v))
         form.set('part', file.slice(offset, offset + step), 'part.bin')
-        const result = await request(form)
+        const result = await request(form, locale)
         if (result.login) {
           show(result)
           return false
@@ -1383,7 +1430,7 @@ export function ArtistPortal({ t, l, legacy, directUpload, resale }) {
     try {
       form.set('op', op)
       if (file) form.set('file', await picture(file), 'painting.jpg')
-      const next = await request(form)
+      const next = await request(form, locale)
       show(next)
       move(op === 'register' ? 'add' : '')
       if (op === 'register')
@@ -1424,6 +1471,7 @@ export function ArtistPortal({ t, l, legacy, directUpload, resale }) {
       {busy && (
         <p role="status">{t('Сохраняем…|שומרים…|جارٍ الحفظ…|Saving…')}</p>
       )}
+      {notice}
       {message && (
         <p className={css.note} role="status">
           {t(message)}
@@ -1445,7 +1493,7 @@ export function ArtistPortal({ t, l, legacy, directUpload, resale }) {
             <div className="between">
               <strong>
                 {a.mode === 'anonymous'
-                  ? a.name
+                  ? displayName(a, l)
                   : t(
                       'Кабинет художника|אזור האמן|حساب الفنان|Artist workspace',
                     )}
@@ -1488,7 +1536,7 @@ export function ArtistPortal({ t, l, legacy, directUpload, resale }) {
                   )}
                 </h3>
                 {a.status === 'active' && (
-                  <a className="link" href={'/artists/' + a.id + '/'}>
+                  <a className="link" href={'/artists/' + a.id + '/?lang=' + locale}>
                     {t('Открыть профиль|פתיחת פרופיל|عرض الملف|Open profile')}
                   </a>
                 )}
@@ -1618,7 +1666,9 @@ export function ArtistPortal({ t, l, legacy, directUpload, resale }) {
                     <article key={w.id}>
                       <img src={media(w.id)} alt={w.title} />
                       <strong>{w.title}</strong>
-                      <small>{w.description}</small>
+                      <small style={{ whiteSpace: 'pre-line' }}>
+                        {w.description}
+                      </small>
                       <small>
                         {t(captions[w.status])} {w.reason}
                       </small>

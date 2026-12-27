@@ -1,5 +1,6 @@
 import { createUploads, normalizeVideo } from './ready-video.mjs'
 import { createConnection } from 'node:net'
+import { localize, locales } from './catalog-languages.mjs'
 import { translate } from './translate.mjs'
 import { randomUUID } from 'node:crypto'
 import { readFile, writeFile, rm } from 'node:fs/promises'
@@ -91,7 +92,7 @@ export function createPortal({ store, state, stream, body, json }) {
       await s.dispose().catch(() => {})
     }
   }
-  function list(a) {
+  function list(a, lang) {
     if (!a) return { artist: null }
     const { id, name, mode, pseudonym, status, created } = a
     const works = db
@@ -116,6 +117,22 @@ export function createPortal({ store, state, stream, body, json }) {
           .prepare('SELECT subtitles FROM clip_subtitles WHERE clip=?')
           .get(c.id)?.subtitles || 'null',
       )
+    const uploads = uploaded.all(id)
+    if (lang) {
+      for (const work of works) {
+        const { title, description, reason, pending } = localize(db, work, lang)
+        Object.assign(work, { title, description, reason, pending })
+      }
+      for (const clip of uploads)
+        if (clip.reason) {
+          const { reason, pending } = localize(
+            db,
+            { reason: clip.reason },
+            lang,
+          )
+          Object.assign(clip, { reason, pending })
+        }
+    }
     return {
       artist: {
         id,
@@ -125,7 +142,7 @@ export function createPortal({ store, state, stream, body, json }) {
         created,
       },
       works,
-      uploads: uploaded.all(id),
+      uploads,
       clips,
       job: jobs.get(id) || null,
     }
@@ -204,6 +221,8 @@ export function createPortal({ store, state, stream, body, json }) {
       )
       .get(owner)
     if (a?.status === 'suspended') throw new Problem(403, 'Suspended')
+    const requested = url.searchParams.get('lang')
+    const lang = locales.includes(requested) ? requested : null
     const sales = () =>
       db
         .prepare(
@@ -211,9 +230,18 @@ export function createPortal({ store, state, stream, body, json }) {
       WHERE r.owner=? ORDER BY m.created DESC`,
         )
         .all(owner)
+        .map((w) => {
+          if (!lang) return w
+          const { title, artist, pending } = localize(
+            db,
+            { title: w.title, artist: w.author },
+            lang,
+          )
+          return { ...w, title, author: artist, pending }
+        })
     if (req.method === 'GET') {
       const id = url.searchParams.get('media')
-      if (!id) return json(res, 200, { ...list(a), resales: sales() })
+      if (!id) return json(res, 200, { ...list(a, lang), resales: sales() })
       check(a, 404)
       const row = db
         .prepare(
@@ -251,7 +279,7 @@ export function createPortal({ store, state, stream, body, json }) {
         actor,
         owner,
       )
-      return json(res, 201, list(artist))
+      return json(res, 201, list(artist, lang))
     }
     if (op === 'withdrawResale') {
       const work = sales().find((w) => w.id === id)
@@ -536,6 +564,6 @@ export function createPortal({ store, state, stream, body, json }) {
       ]))
         await rm(path(key), { force: true })
     } else throw new Problem(400, 'Unknown request')
-    return json(res, 200, list(a))
+    return json(res, 200, list(a, lang))
   }
 }
