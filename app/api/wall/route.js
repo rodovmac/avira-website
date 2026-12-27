@@ -1,6 +1,6 @@
 import { randomBytes, randomInt } from 'node:crypto'
 import sharp from 'sharp'
-import { isSameOriginWrite } from '../../auth'
+import { interiorOwner, isSameOriginWrite } from '../../auth'
 
 // One Node service. Keep photos out of persistent storage, logs and backups.
 const rooms = new Map()
@@ -25,7 +25,8 @@ export async function POST(req) {
     return reply({}, 403)
   const op = req.headers.get('x-wall-action')
   const key = req.headers.get('x-wall-key')
-  if (op === 'start') {
+  if (op === 'startArtwork' && !(await interiorOwner())) return reply({}, 401)
+  if (op === 'start' || op === 'startArtwork') {
     if (Date.now() >= windowEnd) {
       windowEnd = Date.now() + 60000
       starts = 0

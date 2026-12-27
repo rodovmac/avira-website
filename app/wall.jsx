@@ -85,7 +85,7 @@ export function ReceiveWall({ t, onPhoto, artwork = false }) {
     msg('')
     try {
       const qr = await import('qrcode')
-      const { reader, writer, pin } = await post('start')
+      const { reader, writer, pin } = await post(artwork?'startArtwork':'start')
       const image = await qr.default.toDataURL(
         location.origin + (artwork ? '/#art=' : '/#wall=') + writer,
         { width: 360, margin: 4 },

@@ -91,7 +91,7 @@ export async function POST(req) {
   )
   if (result.status !== 200) return reply(null, result.status)
   const response = reply({ ok: true })
-  if (input.op !== 'setup') {
+  if (!owner && input.op !== 'setup') {
     // Password sessions have the same scope as regular gallery visitors, never pilot privileges.
     const token = opaqueToken()
     db.prepare('DELETE FROM interior_session WHERE expires<=?').run(Date.now())

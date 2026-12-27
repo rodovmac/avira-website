@@ -5,6 +5,11 @@ import { hash, loginCookie, cookieOptions, getOrigin, isSameOriginWrite, revokeS
 
 export const dynamic = 'force-dynamic'
 
+// A restored browser tab may revisit this URL via GET. Never sign out on GET.
+export function GET(){
+  return NextResponse.redirect(new URL('/?interiors=account',getOrigin()),{headers:{'Cache-Control':'no-store'}})
+}
+
 export async function POST(req: NextRequest) {
   const headers = { 'Cache-Control': 'no-store' }
   if (!isSameOriginWrite(req)) return new Response(null, { status: 403, headers })

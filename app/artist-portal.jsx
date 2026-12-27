@@ -181,11 +181,7 @@ export function Resale({ t, back }) {
         )}
       </p>
       {data?.login ? (
-        <a className="primary" href="/auth/sign-in?return_to=%2F%3Fresale%3D1">
-          {t(
-            'Войти через Google|כניסה עם Google|الدخول عبر Google|Sign in with Google',
-          )}
-        </a>
+        <Login t={t} panel="resale" />
       ) : (
         data && (
           <>
@@ -1278,54 +1274,6 @@ export function ArtistPortal({ t, l, legacy, directUpload, resale }) {
     [message, say] = useState('')
   const [photo, setPhoto] = useState(null)
   const [uploading, expand] = useState(directUpload)
-  const pendingKey = 'avira.artist.pending'
-  useEffect(() => {
-    if (!data || data.login) return
-    try {
-      const raw = sessionStorage.getItem(pendingKey)
-      if (!raw) return
-      sessionStorage.removeItem(pendingKey)
-      const { expires, encoded } = JSON.parse(raw)
-      if (
-        expires < Date.now() ||
-        !encoded.startsWith('data:image/jpeg;base64,')
-      )
-        return
-      const bytes = Uint8Array.from(atob(encoded.split(',')[1]), (c) =>
-        c.charCodeAt(0),
-      )
-      setPhoto(new File([bytes], 'painting.jpg', { type: 'image/jpeg' }))
-      expand(true)
-      if (data.artist) move('add')
-    } catch {
-      warn(errorText)
-    }
-  }, [!!data, !!data?.login])
-  async function signIn(e) {
-    if (!photo) return
-    e.preventDefault()
-    const url = e.currentTarget.href
-    try {
-      await savePhoto()
-      location.assign(url)
-    } catch {
-      warn(errorText)
-    }
-  }
-  async function savePhoto() {
-    if (!photo) return
-    const jpeg = await picture(photo)
-    const encoded = await new Promise((resolve, reject) => {
-      const reader = new FileReader()
-      reader.onload = () => resolve(reader.result)
-      reader.onerror = reject
-      reader.readAsDataURL(jpeg)
-    })
-    sessionStorage.setItem(
-      pendingKey,
-      JSON.stringify({ expires: Date.now() + 900000, encoded }),
-    )
-  }
   const upload = (
     <div>
       <button
@@ -1480,37 +1428,14 @@ export function ArtistPortal({ t, l, legacy, directUpload, resale }) {
           {t(message)}
         </p>
       )}
-      {!work && !photo && (
+      {data && !data.login && !work && !photo && (
         <button className="secondary" disabled={busy} onClick={resale}>
           {t(resaleLabel)}
         </button>
       )}
       {!data && !error && <p>…</p>}
       {data?.login ? (
-        <div className={css.entry}>
-          <h2>
-            {t('Кабинет художника|אזור האמן|حساب الفنان|Artist workspace')}
-          </h2>
-          {upload}
-          {uploading && (
-            <small>
-              {t(
-                'Для сохранения картины войдите в этой же вкладке. Снимок временно останется в ней на время входа.|לשמירה היכנסו באותה לשונית. התמונה תישמר בה זמנית.|للحفظ سجّل الدخول في نفس علامة التبويب. ستبقى الصورة هنا مؤقتًا.|Sign in in this tab to save the painting. The photo stays here temporarily during sign-in.',
-              )}
-            </small>
-          )}
-          <Login
-            panel="portal"
-            t={t}
-            onGoogle={signIn}
-            beforeLogin={savePhoto}
-          />
-          <button className="link" onClick={legacy}>
-            {t(
-              'Открыть старую форму черновика|טופס הטיוטה הקודם|نموذج المسودة السابق|Open legacy draft form',
-            )}
-          </button>
-        </div>
+        <Login t={t} panel="portal" />
       ) : data && !a ? (
         <Registration {...{ t, act, busy, upload }} />
       ) : (

@@ -75,3 +75,45 @@ test('Standalone account rejects duplicate, invalid or throttled attempts', asyn
   assert.equal((await call({ ...data, op: 'login' })).status, 429)
   assert.equal(db.prepare('select count(*) n from account_profile').get().n, 1)
 })
+
+import { inviteArtist } from '../lib/account.mjs'
+import { verifiedArtist } from '../deploy/admin/artist-invitation.mjs'
+import { createHash } from 'node:crypto'
+test('Artist invitation is bound to existing Google owner, one email and one use', async (t) => {
+  const db = accounts(new DatabaseSync(':memory:'))
+  t.after(() => db.close())
+  const issuer = 'https://accounts.google.com',
+    subject = '123456789000',
+    name = 'Test Artist'
+  const owner = createHash('sha256')
+    .update(JSON.stringify([issuer, subject]))
+    .digest('hex')
+  db.exec(
+    "CREATE TABLE artists(id TEXT,name TEXT,status TEXT);CREATE TABLE artist_accounts(owner TEXT,artist_id TEXT);INSERT INTO artists VALUES('1','Test Artist','active')",
+  )
+  db.prepare('INSERT INTO artist_accounts VALUES(?,?)').run(owner, '1')
+  assert.throws(() => verifiedArtist(db, issuer, subject + '1', name))
+  const a = verifiedArtist(db, issuer, subject, name)
+  const login = 'test@example.com',
+    password = randomBytes(32).toString('hex')
+  const code = inviteArtist(db, a.owner, login, a.name)
+  const call = (body = {}, current = null) =>
+    credentials(
+      db,
+      { op: 'activate', login, password, code, ...body },
+      current,
+      '',
+      'local',
+    )
+  assert.equal((await call({ op: 'register', name })).status, 400)
+  assert.equal((await call({ login: 'other@example.com' })).status, 410)
+  assert.equal((await call({}, 'someone')).status, 403)
+  assert.equal((await call({ password: 'short' })).status, 400)
+  assert.equal((await call()).owner, owner)
+  assert.equal((await call()).status, 410)
+  assert.equal(
+    (await call({ op: 'login', login: login.toUpperCase() })).owner,
+    owner,
+  )
+  assert.throws(() => inviteArtist(db, owner, login, name))
+})

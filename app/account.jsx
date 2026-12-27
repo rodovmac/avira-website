@@ -8,6 +8,8 @@ const lang = ['ru', 'he', 'ar', 'en']
 const titles = {
   login: 'Войти|כניסה|تسجيل الدخول|Sign in',
   register: 'Создать аккаунт|יצירת חשבון|إنشاء حساب|Create account',
+  activate:
+    'Установить пароль и войти|הגדרת סיסמה וכניסה|تعيين كلمة المرور والدخول|Set password and sign in',
   setup:
     'Задать пароль AVIRA|הגדרת סיסמת AVIRA|تعيين كلمة مرور AVIRA|Set AVIRA password',
   name: 'Имя и фамилия|שם פרטי ושם משפחה|الاسم الأول واسم العائلة|First and last name',
@@ -34,16 +36,13 @@ async function post(body) {
   if (!r.ok) throw r.status
   return r.json()
 }
-export function Login({
-  t,
-  panel,
-  setup = false,
-  onGoogle = undefined,
-  beforeLogin = undefined,
-}) {
-  const [mode, select] = useState(setup ? 'setup' : 'login'),
+export function Login({ t, panel, setup = false, activation = '' }) {
+  const [mode, select] = useState(
+      activation ? 'activate' : setup ? 'setup' : 'login',
+    ),
     [error, warn] = useState(''),
     [busy, wait] = useState(false)
+  const [copy, setCopy] = useState('')
   const registering = mode !== 'login'
   async function submit(e) {
     e.preventDefault()
@@ -53,17 +52,21 @@ export function Login({
       return warn(
         'Пароли не совпадают|הסיסמאות אינן תואמות|كلمتا المرور غير متطابقتين|Passwords do not match',
       )
+    if (
+      !registering &&
+      ((!body.login.includes('@') &&
+        !/^[a-z0-9][a-z0-9._-]{3,39}$/i.test(body.login.trim())) ||
+        body.password.length < 12)
+    ) {
+      return warn(
+        'Введите логин AVIRA и пароль от 12 символов. Если вы их не создавали, войдите через Google.|הזינו שם משתמש וסיסמת AVIRA בת 12 תווים לפחות. אם לא הגדרתם אותם, היכנסו עם Google.|أدخل اسم مستخدم AVIRA وكلمة مرور من 12 حرفًا على الأقل. إذا لم تعيّنهما فادخل عبر Google.|Enter your AVIRA username and password of at least 12 characters. If you have not set them, use Google.',
+      )
+    }
     delete body.confirm
     wait(true)
     warn('')
     try {
-      if (beforeLogin) await beforeLogin()
-      try {
-        await post({ ...body, op: mode })
-      } catch (failure) {
-        if (beforeLogin) sessionStorage.removeItem('avira.artist.pending')
-        throw failure
-      }
+      await post({ ...body, op: mode, code: activation || undefined })
       try {
         localStorage.setItem('avira.session', String(Date.now()))
       } catch {}
@@ -77,9 +80,12 @@ export function Login({
     } catch (e) {
       warn(
         {
+          410: 'Ссылка недействительна, уже использована или указан другой адрес почты.|הקישור פג, נוצל או שכתובת הדוא״ל שונה.|الرابط منتهي أو مستخدم أو البريد مختلف.|Link expired, used, or email does not match.',
           401: 'Неверный логин или пароль AVIRA|שם משתמש או סיסמה שגויים|اسم المستخدم أو كلمة المرور غير صحيحة|Incorrect AVIRA login or password',
           409: 'Логин занят. Выберите другой.|שם המשתמש תפוס|اسم المستخدم مستخدم|Username unavailable',
-          403: 'Обновите страницу и войдите через Google.|רעננו והיכנסו עם Google|حدّث الصفحة وادخل عبر Google|Refresh and sign in with Google.',
+          403: activation
+            ? 'Сначала выйдите из другого аккаунта AVIRA.|צאו מהחשבון האחר תחילה.|اخرج من الحساب الآخر أولا.|Sign out of the other account first.'
+            : 'Обновите страницу и войдите через Google.|רעננו והיכנסו עם Google|حدّث الصفحة وادخل عبر Google|Refresh and sign in with Google.',
           429: 'Слишком много попыток. Попробуйте через 10 минут.|נסו שוב בעוד 10 דקות|حاول بعد 10 دقائق|Try again in 10 minutes.',
           400: 'Проверьте имя, фамилию, логин и пароль.|בדקו את השם, שם המשתמש והסיסמה|تحقق من الاسم وبيانات الدخول|Check your name, username and password.',
         }[e] || failed,
@@ -89,10 +95,53 @@ export function Login({
   }
   return (
     <div className={css.box}>
-      {!setup && (
-        <a className="secondary" href={link(panel)} onClick={onGoogle}>
-          {t(google)}
-        </a>
+      {!setup && !activation && (
+        <>
+          <a className="primary" href={link(panel)}>
+            {t(google)}
+          </a>
+          <small>
+            {t(
+              'Если вы уже входили через Google, выберите тот же аккаунт. Отдельный пароль AVIRA можно задать после входа.|אם כבר נכנסתם עם Google, בחרו באותו חשבון. אפשר להגדיר סיסמת AVIRA לאחר הכניסה.|إذا سبق أن دخلت عبر Google، اختر الحساب نفسه. يمكنك تعيين كلمة مرور AVIRA بعد الدخول.|Use the same Google account as before. You can set an AVIRA password after signing in.',
+            )}
+          </small>
+          <details>
+            <summary>
+              {t(
+                'Не получается войти через Google?|לא מצליחים להיכנס עם Google?|تعذر الدخول عبر Google?|Trouble with Google?',
+              )}
+            </summary>
+            <p>
+              {t(
+                'Скопируйте ссылку и откройте её в Chrome или Edge. Завершите вход в том же браузере.|העתיקו את הקישור ופתחו ב-Chrome או Edge. השלימו את הכניסה באותו דפדפן.|انسخ الرابط وافتحه في Chrome أو Edge وأكمل الدخول في المتصفح نفسه.|Copy the link into Chrome or Edge and finish signing in there.',
+              )}
+            </p>
+            <button
+              className="link"
+              type="button"
+              onClick={async () => {
+                const url = location.origin + link(panel)
+                try {
+                  await navigator.clipboard.writeText(url)
+                  setCopy(
+                    t(
+                      'Ссылка скопирована|הקישור הועתק|تم نسخ الرابط|Link copied',
+                    ),
+                  )
+                } catch {
+                  setCopy(url)
+                }
+              }}
+            >
+              {t(
+                'Скопировать ссылку для входа|העתקת קישור לכניסה|نسخ رابط الدخول|Copy sign-in link',
+              )}
+            </button>
+            <p role="status" dir="auto">
+              {copy}
+            </p>
+          </details>
+        </>
       )}
       {mode === 'register' && (
         <small>
@@ -102,6 +151,13 @@ export function Login({
         </small>
       )}
       <form key={mode} onSubmit={submit}>
+        <strong>
+          {t(
+            registering
+              ? titles[mode]
+              : 'Вход с паролем AVIRA|כניסה עם סיסמת AVIRA|الدخول بكلمة مرور AVIRA|Sign in with an AVIRA password',
+          )}
+        </strong>
         {mode === 'register' && (
           <label>
             {t(titles.name)}
@@ -109,21 +165,34 @@ export function Login({
           </label>
         )}
         <label>
-          {t('Логин AVIRA|שם משתמש AVIRA|اسم مستخدم AVIRA|AVIRA username')}
+          {t(
+            activation
+              ? 'Электронная почта|דוא״ל|البريد الإلكتروني|Email'
+              : registering
+                ? 'Логин AVIRA|שם משתמש AVIRA|اسم مستخدم AVIRA|AVIRA username'
+                : 'Логин или привязанная почта AVIRA|שם משתמש או דוא״ל מקושר|اسم المستخدم أو البريد المرتبط|AVIRA username or linked email',
+          )}
           <input
             required
             name="login"
             dir="ltr"
             autoComplete="username"
-            pattern="[a-zA-Z0-9][a-zA-Z0-9._\-]{3,39}"
-            minLength={4}
-            maxLength={40}
+            type={activation ? 'email' : 'text'}
+            pattern={
+              registering && !activation
+                ? '[a-zA-Z0-9][a-zA-Z0-9._\\-]{3,39}'
+                : undefined
+            }
+            minLength={registering && !activation ? 4 : undefined}
+            maxLength={registering && !activation ? 40 : 254}
           />
         </label>
         {registering && (
           <small>
             {t(
-              '4–40 символов, латинские буквы и цифры. Пароль AVIRA — от 12 символов.|4–40 אותיות לטיניות וספרות. סיסמה של 12 תווים לפחות.|4–40 حرفاً لاتينياً وأرقاماً. كلمة المرور 12 حرفاً على الأقل.|4–40 Latin letters and digits. Use at least 12 characters for your AVIRA password.',
+              activation
+                ? 'Придумайте новый пароль AVIRA от 12 символов. Не используйте пароль почты.|בחרו סיסמה חדשה בת 12 תווים לפחות, שונה מסיסמת הדוא״ל.|اختر كلمة مرور جديدة من 12 حرفاً على الأقل مختلفة عن البريد.|Use a new AVIRA password of 12 or more characters, different from your email password.'
+                : '4–40 символов, латинские буквы и цифры. Пароль AVIRA — от 12 символов.|4–40 אותיות לטיניות וספרות. סיסמה של 12 תווים לפחות.|4–40 حرفاً لاتينياً وأرقاماً. كلمة المرور 12 حرفاً على الأقل.|4–40 Latin letters and digits. Use at least 12 characters for your AVIRA password.',
             )}
           </small>
         )}
@@ -134,7 +203,7 @@ export function Login({
             type="password"
             name="password"
             autoComplete={registering ? 'new-password' : 'current-password'}
-            minLength={12}
+            minLength={registering ? 12 : undefined}
             maxLength={128}
           />
         </label>
@@ -158,7 +227,7 @@ export function Login({
           {busy ? '…' : t(titles[mode])}
         </button>
       </form>
-      {!setup && (
+      {!setup && !activation && (
         <button
           type="button"
           className="link"
@@ -193,7 +262,13 @@ export function Cabinet({ panel, t, l, children, heading }) {
         if (controller.signal.aborted) return
         const id = next?.session || ''
         if (session !== undefined && session !== id) {
-          location.reload()
+          location.replace(
+            panel === 'portal'
+              ? '/?artist=1'
+              : panel === 'resale'
+                ? '/?resale=1'
+                : '/?interiors=account',
+          )
           return
         }
         session = id
@@ -255,8 +330,7 @@ export function Cabinet({ panel, t, l, children, heading }) {
     }
   }
   if (user === undefined) return <p role="status">{error ? t(error) : '…'}</p>
-  if (!user)
-    return panel === 'portal' ? children : <Login t={t} panel={panel} />
+  if (!user) return <Login t={t} panel={panel} />
   const name = displayName(user, l)
   return (
     <>
@@ -322,7 +396,7 @@ export function Cabinet({ panel, t, l, children, heading }) {
         )}
         {error && <p role="alert">{t(error)}</p>}
         {!user.login && (
-          <details>
+          <details open={user.recent || undefined}>
             <summary>{t(titles.setup)}</summary>
             {user.recent ? (
               <Login setup t={t} panel={panel} />
