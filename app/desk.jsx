@@ -36,7 +36,9 @@ const status = {
   hidden: 'Скрыто|מוסתר|مخفي|Hidden',
   rejected: 'Отклонено|נדחה|مرفوض|Rejected',
 }
-const draft = 'Сохранить черновик|שמירת טיוטה|حفظ مسودة|Save draft'
+const draft = 'Сохранить|שמירה|حفظ|Save'
+const saved =
+  '✓ Сохранено в кабинете|✓ נשמר בחשבון|✓ تم الحفظ في حسابك|✓ Saved in your account'
 const publish =
   'На модерацию для публикации|שליחה לאישור פרסום|إرسال للمراجعة والنشر|Submit for publication'
 const failed =
@@ -248,7 +250,8 @@ function fresh(kind, src, a) {
 export function Desk({ t, l, picture }) {
   const [data, set] = useState(),
     [kind, tab] = useState(''),
-    [doc, edit] = useState(),
+    [doc, setDoc] = useState(),
+    [dirty, markDirty] = useState(false),
     [err, warn] = useState(''),
     [busy, wait] = useState(false),
     [notice, msg] = useState(''),
@@ -299,7 +302,9 @@ export function Desk({ t, l, picture }) {
       })
         .then((result) => {
           if (!signal.aborted)
-            edit((current) => mergeTranslation(current, target, values, result))
+            setDoc((current) =>
+              mergeTranslation(current, target, values, result),
+            )
         })
         .catch(() => {
           if (!signal.aborted) failTranslation(translationKey)
@@ -310,6 +315,11 @@ export function Desk({ t, l, picture }) {
       controller.abort()
     }
   }, [translationKey])
+  function edit(update) {
+    markDirty(true)
+    msg('')
+    setDoc(update)
+  }
   function top() {
     requestAnimationFrame(() =>
       root.current?.scrollIntoView({ block: 'start' }),
@@ -319,7 +329,8 @@ export function Desk({ t, l, picture }) {
     original('')
     setNewFields([])
     failTranslation('')
-    edit(d)
+    setDoc(d)
+    markDirty(false)
     view(false)
     scan(false)
     warn('')
@@ -330,6 +341,7 @@ export function Desk({ t, l, picture }) {
   function leave() {
     return (
       !doc ||
+      !dirty ||
       confirm(
         t(
           'Закрыть редактор? Несохранённые изменения будут потеряны.|לסגור ללא שמירת השינויים?|إغلاق دون حفظ التغييرات؟|Discard unsaved changes?',
@@ -354,7 +366,7 @@ export function Desk({ t, l, picture }) {
           503: 'Перевод временно недоступен. Сохраните черновик.|תרגום לא זמין. שמרו טיוטה.|الترجمة غير متاحة. احفظ مسودة.|Translation unavailable. Save a draft.',
         }[e] || failed,
       )
-      top()
+      if (!doc) top()
     } finally {
       lock.current = false
       wait(false)
@@ -492,18 +504,20 @@ export function Desk({ t, l, picture }) {
         lang(langs.find((x) => x !== d.src))
         return
       }
-      await load()
       if (op === 'draft') {
-        edit(res)
+        setDoc({ ...res, rights: d.rights })
+        set((old) => ({
+          ...old,
+          items: [res, ...old.items.filter((item) => item.id !== res.id)],
+        }))
+        markDirty(false)
+        msg(saved)
         scan(false)
-      } else open(null)
-      msg(
-        op === 'draft'
-          ? status.draft
-          : op === 'submit'
-            ? status.pending
-            : 'Готово|בוצע|تم|Done',
-      )
+        return
+      }
+      await load()
+      open(null)
+      msg(op === 'submit' ? status.pending : 'Готово|בוצע|تم|Done')
       top()
     })
   }
@@ -558,7 +572,7 @@ export function Desk({ t, l, picture }) {
       className={css.desk}
       dir={l === 1 || l === 2 ? 'rtl' : 'ltr'}
     >
-      {note}
+      {!doc && note}
       {data && (
         <>
           <div className={css.menu}>
@@ -609,6 +623,11 @@ export function Desk({ t, l, picture }) {
                     </strong>
                   </div>
                   <small>
+                    {d.editVersion
+                      ? t(
+                          'Сохранённые правки · |שינויים שמורים · |تغييرات محفوظة · |Saved edits · ',
+                        )
+                      : ''}
                     {t(status[d.status])} · {t(states[d.state])}
                   </small>
                   <div className={css.row}>
@@ -1140,13 +1159,14 @@ export function Desk({ t, l, picture }) {
               {doc.status === 'approved' && (
                 <p>
                   {t(
-                    'Сохранение изменений снимет текущую версию с публикации до повторного одобрения.|שמירה תסיר את הפרסום עד אישור מחדש.|سيتم إخفاء الإعلان حتى الموافقة مجددًا.|Saving removes this version from display until reapproved.',
+                    'При сохранении опубликованная версия останется на сайте. При отправке на проверку она будет скрыта до одобрения.|שמירה משאירה את הגרסה הנוכחית באתר. שליחה לבדיקה תסתיר אותה עד לאישור.|تبقى النسخة المنشورة عند الحفظ. إرسالها للمراجعة يخفيها حتى الموافقة.|Saving keeps the current version online. Submitting for review hides it until approval.',
                   )}
                 </p>
               )}
               <label>
                 <input
                   type="checkbox"
+                  disabled={busy}
                   checked={!!doc.rights}
                   onChange={(e) => patch({ rights: e.target.checked })}
                 />
@@ -1157,18 +1177,33 @@ export function Desk({ t, l, picture }) {
               <div className={css.row}>
                 <button
                   className="secondary"
-                  disabled={busy}
-                  onClick={() => save('draft')}
-                >
-                  {t(draft)}
-                </button>
-                <button
-                  className="primary"
                   disabled={busy || !doc.rights}
                   onClick={() => save('submit')}
                 >
                   {t(publish)}
                 </button>
+              </div>
+              <div className={css.saveBar}>
+                <button
+                  type="button"
+                  className="primary"
+                  disabled={busy}
+                  onClick={() => save('draft')}
+                >
+                  {t(draft)}
+                </button>
+                <div aria-live="polite">
+                  {note}
+                  {!notice && !busy && !err && (
+                    <small>
+                      {t(
+                        dirty
+                          ? 'Есть несохранённые изменения|יש שינויים שלא נשמרו|تغييرات غير محفوظة|Unsaved changes'
+                          : 'Сохранение без публикации|שמירה ללא פרסום|حفظ دون نشر|Save without publishing',
+                      )}
+                    </small>
+                  )}
+                </div>
               </div>
             </div>
           )}

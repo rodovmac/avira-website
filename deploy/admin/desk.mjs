@@ -151,6 +151,21 @@ export function createDesk({ store, state, stream, body, json }) {
  CREATE INDEX IF NOT EXISTS desk_artist ON desk(artist);
  CREATE TABLE IF NOT EXISTS desk_files(id TEXT PRIMARY KEY,artist TEXT NOT NULL,file_key TEXT NOT NULL,mime TEXT NOT NULL,created INTEGER NOT NULL);
  CREATE TABLE IF NOT EXISTS desk_reviews(id TEXT,revision INTEGER,actor TEXT,decision TEXT,created INTEGER);`)
+  db.exec(`CREATE TABLE IF NOT EXISTS desk_edits (id TEXT PRIMARY KEY, version INTEGER NOT NULL, payload TEXT NOT NULL);
+  CREATE TRIGGER IF NOT EXISTS desk_edits_delete AFTER DELETE ON desk BEGIN DELETE FROM desk_edits WHERE id=OLD.id; END;
+  CREATE TRIGGER IF NOT EXISTS desk_edits_submit AFTER UPDATE OF payload ON desk BEGIN DELETE FROM desk_edits WHERE id=OLD.id; END;`)
+  const savedEdit = db.prepare(
+    'SELECT version,payload FROM desk_edits WHERE id=?',
+  )
+  // Keep private edits out of the moderation queue and public projections.
+  function forEditor(row) {
+    const draft = savedEdit.get(row.id)
+    if (!draft) return own(row)
+    return {
+      ...own({ ...row, payload: draft.payload }),
+      editVersion: draft.version,
+    }
+  }
   const uploads = createUploads()
   let converting = false
   const get = (id) => db.prepare('SELECT * FROM desk WHERE id=?').get(id)
@@ -361,7 +376,7 @@ export function createDesk({ store, state, stream, body, json }) {
         items: db
           .prepare('SELECT * FROM desk WHERE artist=? ORDER BY updated DESC')
           .all(a.id)
-          .map(own),
+          .map(forEditor),
       })
     const buffer = await body(req, 6000000)
     const form = await new Request('http://localhost', {
@@ -430,7 +445,8 @@ export function createDesk({ store, state, stream, body, json }) {
         before &&
           before.artist === a.id &&
           before.revision === raw.revision &&
-          before.kind === raw.kind,
+          before.kind === raw.kind &&
+          (savedEdit.get(id)?.version ?? 0) === (raw.editVersion ?? 0),
         409,
       )
     if (op === 'delete' || op === 'hide') {
@@ -459,6 +475,16 @@ export function createDesk({ store, state, stream, body, json }) {
           .get(a.id, f, d.video === f ? 'video/mp4' : 'image/jpeg'),
         403,
       )
+    if (
+      op === 'draft' &&
+      before &&
+      (['approved', 'pending'].includes(before.status) || raw.editVersion)
+    ) {
+      db.prepare(
+        'INSERT INTO desk_edits VALUES(?,1,?) ON CONFLICT(id) DO UPDATE SET version=version+1,payload=excluded.payload',
+      ).run(id, JSON.stringify(d))
+      return json(res, 200, forEditor(before))
+    }
     if (op === 'submit') {
       ok(raw.rights === true)
       if (d.kind === 'profile') {
@@ -494,10 +520,17 @@ export function createDesk({ store, state, stream, body, json }) {
       ok(
         db
           .prepare(
-            'UPDATE desk SET status=?,revision=revision+1,payload=?,updated=?,public_id=? WHERE id=? AND revision=?',
+            'UPDATE desk SET status=?,revision=revision+1,payload=?,updated=?,public_id=? WHERE id=? AND revision=? AND COALESCE((SELECT version FROM desk_edits WHERE id=desk.id),0)=?',
           )
-          .run(status, JSON.stringify(d), Date.now(), pub, id, raw.revision)
-          .changes,
+          .run(
+            status,
+            JSON.stringify(d),
+            Date.now(),
+            pub,
+            id,
+            raw.revision,
+            raw.editVersion ?? 0,
+          ).changes,
         409,
       )
     } else {

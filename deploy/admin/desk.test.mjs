@@ -166,6 +166,22 @@ test('workspace ownership, media, all listing types, privacy and review', async 
       200,
     )
     if (kind === 'profile') {
+      const current = { ...row, revision: row.revision + 1 }
+      const saved = await save(
+        { ...current, spoken: ['ar'], portfolio: [] },
+        'draft',
+      )
+      assert.equal(saved.status, 200)
+      const next = await saved.json()
+      assert.equal(next.status, 'approved')
+      assert.equal(next.editVersion, 1)
+      assert.equal((await save(current, 'draft')).status, 409)
+      const mine = (await (await call(null, 'a')).json()).items.find(
+        (x) => x.id === row.id,
+      )
+      assert.deepEqual(mine.spoken, ['ar'])
+      assert.deepEqual(mine.portfolio, [])
+      assert.equal((await save(mine, 'draft', 'b')).status, 409)
       const profile = desk.profile(a.id, 'en')
       assert.equal(profile.v.languages, 'Hebrew, Russian')
       assert.equal(desk.profile(a.id, 'he').v.languages, 'עברית, רוסית')
@@ -181,6 +197,17 @@ test('workspace ownership, media, all listing types, privacy and review', async 
         ).status,
         200,
       )
+      const resubmit = await save({
+        ...mine,
+        spoken: ['he', 'ru'],
+        portfolio: [second],
+        rights: true,
+      })
+      assert.equal(resubmit.status, 200)
+      const pending = await resubmit.json()
+      assert.equal(pending.status, 'pending')
+      assert.equal(pending.editVersion, undefined)
+      desk.review({ ...pending, status: 'approved' }, 'moderator')
       continue
     }
     for (const lang of langs) {

@@ -20,6 +20,30 @@
   object-fit: contain;
   background: #f6f3ed;
 }
+.saveBar {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  background: #fffdf9;
+  padding: 12px 0 max(12px, env(safe-area-inset-bottom));
+  border-top: 1px solid #ddd3c6;
+  box-shadow: 0 -6px 10px #45311a09;
+}
+.saveBar > div {
+  flex: 1 1 120px;
+  color: #24513f;
+  font-size: 14px;
+}
+.saveBar p {
+  margin: 0;
+}
+.saveBar [role='alert'] {
+  color: #922c17;
+}
 .desk {
   display: grid;
   gap: 14px;
