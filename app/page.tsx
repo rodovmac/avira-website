@@ -172,7 +172,7 @@ export default function Gallery(){
  </button>}{lang}<button aria-label={t('Закрыть|סגירה|إغلاق|Close')} onClick={()=>P('')}><X/></button></div>
  {panel==='painting'&&<PaintingDetail work={published.find(x=>x.id===new URLSearchParams(location.search).get('painting'))} t={t} l={l}/>}
  {panel==='resale'&&<Cabinet switchCabinet={null} heading={cabinetHeading} panel={panel} t={t} l={l}><Resale t={t} back={()=>P('account')}/></Cabinet>}
- {panel==='portal'&&<Cabinet switchCabinet={()=>P('account')} heading={cabinetHeading} panel={panel} t={t} l={l}><ArtistPortal resale={()=>P('resale')} directUpload={directUpload} t={t} l={l} legacy={()=>P('listing')}/></Cabinet>}
+ {panel==='portal'&&<Cabinet switchCabinet={null} heading={cabinetHeading} panel={panel} t={t} l={l}><ArtistPortal resale={()=>P('resale')} directUpload={directUpload} t={t} l={l} legacy={()=>P('listing')}/></Cabinet>}
  {panel==='menu'&&<div className="stack">{nav}<SiteChat t={t} wa="+972552988733"/><button onClick={openArtistHome}>{t(sell)}</button></div>}
  {panel==='filter'&&<>{filterFields()}<button className="primary" onClick={catalog}>{t(cat)} · {results.length+publicResults.length}</button><button onClick={reset}>{t('Сбросить|איפוס|إعادة ضبط|Reset')}</button></>}
  {panel==='likes'&&grid(items.filter(x=>likes.includes(x.id)))}

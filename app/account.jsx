@@ -377,14 +377,7 @@ function ChangePassword({ t, login }) {
   )
 }
 
-export function Cabinet({
-  panel,
-  t,
-  l,
-  children,
-  heading,
-  switchCabinet,
-}) {
+export function Cabinet({ panel, t, l, children, heading, switchCabinet }) {
   const [user, show] = useState(undefined),
     [error, warn] = useState(''),
     [busy, wait] = useState(false),
@@ -503,89 +496,89 @@ export function Cabinet({
             {busy ? '…' : t('Выйти|יציאה|تسجيل الخروج|Sign out')}
           </button>
         </div>
-        {user.artist && switchCabinet && (
-          <button
-            type="button"
-            className={panel === 'account' ? 'primary' : 'link'}
-            onClick={switchCabinet}
-          >
+        {panel === 'account' && user.artist && switchCabinet && (
+          <button type="button" className="primary" onClick={switchCabinet}>
             {t(
-              panel === 'account'
-                ? 'Кабинет художника · Профиль и картины|אזור האמן · פרופיל ויצירות|حساب الفنان · الملف واللوحات|Artist workspace · Profile and paintings'
-                : 'Общий кабинет · Интерьеры и адреса|אזור אישי · חדרים וכתובות|الحساب العام · الغرف والعناوين|General account · Rooms and addresses',
+              'Кабинет художника · Профиль и картины|אזור האמן · פרופיל ויצירות|حساب الفنان · الملف واللوحات|Artist workspace · Profile and paintings',
             )}
           </button>
         )}
-        <button
-          className="secondary"
-          type="button"
-          aria-expanded={settings}
-          onClick={() => {
-            setEdit(false)
-            setSettings(!settings)
-          }}
-        >
-          {t(
-            'Настройки входа и имени|הגדרות כניסה ושם|إعدادات الدخول والاسم|Sign-in and name settings',
-          )}
-        </button>
-        {settings && (
-          <div className={css.line}>
-            {name && (
-              <button
-                type="button"
-                className="link"
-                onClick={() => setEdit(!edit)}
-              >
-                {t(
-                  'Изменить написание имени|עריכת איות השם|تعديل كتابة الاسم|Edit name spelling',
+        {panel !== 'portal' && (
+          <>
+            <button
+              className="secondary"
+              type="button"
+              aria-expanded={settings}
+              onClick={() => {
+                setEdit(false)
+                setSettings(!settings)
+              }}
+            >
+              {t(
+                'Настройки входа и имени|הגדרות כניסה ושם|إعدادات الدخول والاسم|Sign-in and name settings',
+              )}
+            </button>
+            {settings && (
+              <div className={css.line}>
+                {name && (
+                  <button
+                    type="button"
+                    className="link"
+                    onClick={() => setEdit(!edit)}
+                  >
+                    {t(
+                      'Изменить написание имени|עריכת איות השם|تعديل كتابة الاسم|Edit name spelling',
+                    )}
+                  </button>
                 )}
-              </button>
+                {user.login && (
+                  <small>
+                    {t('Логин|שם משתמש|المستخدم|Username')} ·{' '}
+                    <bdi>{user.login}</bdi>
+                  </small>
+                )}
+              </div>
             )}
-            {user.login && (
-              <small>
-                {t('Логин|שם משתמש|المستخدم|Username')} ·{' '}
-                <bdi>{user.login}</bdi>
-              </small>
+            {(edit || !name) && (
+              <form key={l} onSubmit={save}>
+                <label>
+                  {t(titles.name)} · {lang[l].toUpperCase()}
+                  <input
+                    required
+                    name="name"
+                    defaultValue={name}
+                    maxLength={120}
+                    autoComplete="name"
+                  />
+                </label>
+                <button className="primary">
+                  {t('Сохранить|שמירה|حفظ|Save')}
+                </button>
+              </form>
             )}
-          </div>
-        )}
-        {(edit || !name) && (
-          <form key={l} onSubmit={save}>
-            <label>
-              {t(titles.name)} · {lang[l].toUpperCase()}
-              <input
-                required
-                name="name"
-                defaultValue={name}
-                maxLength={120}
-                autoComplete="name"
-              />
-            </label>
-            <button className="primary">{t('Сохранить|שמירה|حفظ|Save')}</button>
-          </form>
+            {settings && <ChangePassword t={t} login={user.login} />}
+            {settings && !user.login && (
+              <details>
+                <summary>{t(titles.setup)}</summary>
+                <p>
+                  {t(
+                    'Пароль нужен только для входа без Google. Вы можете продолжать входить через Google.|סיסמה נדרשת רק לכניסה ללא Google. אפשר להמשיך להיכנס דרך Google.|تحتاج إلى كلمة مرور فقط للدخول دون Google. يمكنك مواصلة الدخول عبر Google.|A password is only needed to sign in without Google. You can keep signing in with Google.',
+                  )}
+                </p>
+                {user.recent ? (
+                  <Login setup t={t} panel={panel} />
+                ) : (
+                  <a className="link" href={link(panel)}>
+                    {t(
+                      'Подтвердите вход через Google, чтобы задать пароль|אשרו כניסה עם Google להגדרת סיסמה|أكد دخول Google لتعيين كلمة المرور|Sign in again with Google to set your password',
+                    )}
+                  </a>
+                )}
+              </details>
+            )}
+          </>
         )}
         {error && <p role="alert">{t(error)}</p>}
-        {settings && <ChangePassword t={t} login={user.login} />}
-        {settings && !user.login && (
-          <details>
-            <summary>{t(titles.setup)}</summary>
-            <p>
-              {t(
-                'Пароль нужен только для входа без Google. Вы можете продолжать входить через Google.|סיסמה נדרשת רק לכניסה ללא Google. אפשר להמשיך להיכנס דרך Google.|تحتاج إلى كلمة مرور فقط للدخول دون Google. يمكنك مواصلة الدخول عبر Google.|A password is only needed to sign in without Google. You can keep signing in with Google.',
-              )}
-            </p>
-            {user.recent ? (
-              <Login setup t={t} panel={panel} />
-            ) : (
-              <a className="link" href={link(panel)}>
-                {t(
-                  'Подтвердите вход через Google, чтобы задать пароль|אשרו כניסה עם Google להגדרת סיסמה|أكد دخول Google لتعيين كلمة المرور|Sign in again with Google to set your password',
-                )}
-              </a>
-            )}
-          </details>
-        )}
       </div>
       {children}
     </>
