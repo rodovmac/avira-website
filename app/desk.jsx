@@ -8,7 +8,11 @@ import {
   ChevronRight,
 } from 'lucide-react'
 import { useState, useEffect, useRef, useContext } from 'react'
-import { choices } from './artwork-options.mjs'
+import {
+  choices,
+  numericChoices,
+  normalizeMeasurement,
+} from './artwork-options.mjs'
 import { ArtistPortrait } from './account'
 import {
   types,
@@ -289,8 +293,11 @@ const sections = {
 }
 function ArtworkChoice({ field, label, t, index, props, pick }) {
   const [custom, setCustom] = useState(false)
-  const list = choices[field]
-  const selected = list.find((row) => row[index] === props.value)
+  const numeric = numericChoices[field]
+  const list = numeric || choices[field]
+  const selected = numeric
+    ? numeric.includes(props.value)
+    : list.find((row) => row[index] === props.value)
   const other = custom || (!selected && !!props.value)
   const prompt = t('Свой вариант|אפשרות אחרת|خيار آخر|Custom value')
   return (
@@ -299,21 +306,28 @@ function ArtworkChoice({ field, label, t, index, props, pick }) {
         {label}
         <select
           disabled={props.readOnly}
-          value={other ? 'other' : selected?.[0] || ''}
+          value={other ? 'other' : numeric ? props.value : selected?.[0] || ''}
           onChange={(e) => {
             const value = e.target.value
             setCustom(value === 'other')
-            if (value !== 'other') pick(list.find((row) => row[0] === value))
+            if (value !== 'other')
+              pick(numeric ? value : list.find((row) => row[0] === value))
           }}
         >
           <option value="">
             {props.placeholder || t('Выберите…|בחירה…|اختر…|Select…')}
           </option>
-          {list.map((row) => (
-            <option key={row[0]} value={row[0]}>
-              {row[index]}
-            </option>
-          ))}
+          {numeric
+            ? numeric.map((number) => (
+                <option key={number} value={number}>
+                  {index === 0 ? number.replace('.', ',') : number}
+                </option>
+              ))
+            : list.map((row) => (
+                <option key={row[0]} value={row[0]}>
+                  {row[index]}
+                </option>
+              ))}
           <option value="other">
             {t(
               'Другое · указать свой вариант|אחר · הזנה ידנית|غير ذلك · إدخال يدوي|Other · enter your own',
@@ -324,6 +338,10 @@ function ArtworkChoice({ field, label, t, index, props, pick }) {
       {other && (
         <input
           {...props}
+          inputMode={
+            numeric ? (field === 'year' ? 'numeric' : 'decimal') : undefined
+          }
+          maxLength={field === 'year' ? 4 : props.maxLength}
           style={{ marginTop: 6 }}
           aria-label={label + ' · ' + prompt}
           placeholder={prompt}
@@ -566,6 +584,18 @@ export function Desk({
       dir: 'auto',
       maxLength: ['bio', 'description', 'caption'].includes(field) ? 3000 : 260,
     }
+    if (numericChoices[field])
+      return (
+        <ArtworkChoice
+          key={field}
+          field={field}
+          label={label}
+          t={t}
+          index={l}
+          props={props}
+          pick={(v) => change(field, v)}
+        />
+      )
     if (!translationEditor && choices[field]) {
       const index = langs.indexOf(target)
       return (
@@ -616,6 +646,19 @@ export function Desk({
   function save(op, d = doc) {
     run(async () => {
       const payload = structuredClone(d)
+      if (!['hide', 'delete'].includes(op)) {
+        for (const field of Object.keys(numericChoices)) {
+          if (!payload.v[field]) continue
+          const normalized = normalizeMeasurement(field, payload.v[field])
+          if (normalized === null)
+            return warn(
+              field === 'year'
+                ? 'Укажите год четырьмя цифрами.|הזינו שנה בארבע ספרות.|أدخل السنة بأربعة أرقام.|Enter a four-digit year.'
+                : 'Размер в сантиметрах должен быть числом с точностью до сотых.|הזינו מידות בס״מ עם עד שתי ספרות אחרי הנקודה.|أدخل المقاسات بالسنتيمتر بمنزلتين عشريتين كحد أقصى.|Enter dimensions in cm with up to two decimal places.',
+            )
+          payload.v[field] = normalized
+        }
+      }
       if (payload.v.phone)
         payload.v.phone =
           whatsappNumber(

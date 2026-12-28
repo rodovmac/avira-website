@@ -135,3 +135,34 @@ export const choices = {
 2 месяца|חודשיים|شهران|2 months
 По договорённости|בתיאום מראש|حسب الاتفاق|By arrangement`),
 }
+
+// Keep numeric values language-independent, including the decimal separator in storage.
+const sequence = (count, value) =>
+  Array.from({ length: count }, (_, i) => String(value(i)))
+const sides = [
+  ...sequence(200, (i) => i + 1),
+  ...sequence(20, (i) => 205 + i * 5),
+]
+const currentYear = new Date().getFullYear()
+export const numericChoices = {
+  height: sides,
+  width: sides,
+  depth: [
+    '0',
+    '0.1',
+    '0.2',
+    '0.3',
+    ...sequence(20, (i) => (i + 1) / 2),
+    ...sequence(10, (i) => i + 11),
+  ],
+  year: sequence(currentYear - 1899, (i) => currentYear - i),
+}
+export function normalizeMeasurement(field, value) {
+  const text = String(value ?? '')
+    .trim()
+    .replace(',', '.')
+  if (!text) return ''
+  if (field === 'year') return /^[1-9]\d{3}$/.test(text) ? text : null
+  if (!/^\d{1,9}(?:\.\d{1,2})?$/.test(text)) return null
+  return String(Number(text))
+}
