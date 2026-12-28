@@ -43,6 +43,7 @@ function sanitize(d, a) {
     portfolio: profile ? (d.portfolio ?? []) : [],
     spoken: profile ? (d.spoken ?? []) : [],
     video: d.video || '',
+    videoLang: d.video && langs.includes(d.videoLang) ? d.videoLang : '',
     generated: langs.includes(d.generated) ? d.generated : false,
     v: {},
     tr: {},

@@ -144,7 +144,7 @@ test('Artist signup, review, private video with audio and owner isolation',async
  assert.equal(stream.status,206)
  assert.equal((await stream.arrayBuffer()).byteLength,16)
  const raw=new Blob([await (await call(null,'a',state.clips[0].id)).arrayBuffer()])
- const load={op:'readyVideo',id:work.id,offset:0,size:raw.size,part:raw.slice(0,1000),rights:'yes'}
+ const load={op:'readyVideo',videoLang:'ru',id:work.id,offset:0,size:raw.size,part:raw.slice(0,1000),rights:'yes'}
  assert.equal((await call(load,'b')).status,404)
  assert.equal((await call({...load,rights:'no'})).status,400)
  assert.equal((await call({...load,size:105000000})).status,400)
@@ -160,6 +160,8 @@ test('Artist signup, review, private video with audio and owner isolation',async
   if(uploaded.job?.status!=='rendering')break
  }
  assert.equal(uploaded.uploads[0]?.status,'pending')
+ assert.equal(uploaded.uploads[0].lang,'ru')
+ assert.equal(uploaded.uploads[0].title,work.title)
  const vid=uploaded.uploads[0].id
  assert.equal((await call(null,'b',vid)).status,404)
  assert.equal((await call(null,'a',vid)).status,200)

@@ -352,6 +352,27 @@ function ArtworkChoice({ field, label, t, index, props, pick }) {
   )
 }
 
+export function VideoHeading({ title, code, t }) {
+  const names = {
+    ru: 'русский|רוסית|الروسية|Russian',
+    he: 'иврит|עברית|العبرية|Hebrew',
+    ar: 'арабский|ערבית|العربية|Arabic',
+    en: 'английский|אנגלית|الإنجليزية|English',
+  }
+  return (
+    <strong>
+      <bdi>{title}</bdi>{' '}
+      <bdi>
+        (
+        {t(
+          names[code] ||
+            'язык не указан|שפה לא צוינה|اللغة غير محددة|language not specified',
+        )}
+        )
+      </bdi>
+    </strong>
+  )
+}
 export function Desk({
   t,
   l,
@@ -361,6 +382,11 @@ export function Desk({
   children,
   initialKind = '',
   onSection,
+  selectedWork,
+  chooseWork,
+  works = [],
+  onQuickAdd,
+  legacy,
 }) {
   const [data, set] = useState(),
     [kind, tab] = useState(initialKind),
@@ -715,7 +741,11 @@ export function Desk({
           token = result.token || ''
         }
         if (!result.file) throw 400
-        patch({ video: result.file, generated })
+        patch({
+          video: result.file,
+          generated,
+          videoLang: generated || doc.videoLang || langs[l],
+        })
       } else {
         for (const file of files) {
           const r = await api({ op: 'image', file: await picture(file) })
@@ -831,14 +861,51 @@ export function Desk({
         </div>
       )}
       {kind === 'profile' && profileInfo}
+      {kind === 'art' && selectedWork && (
+        <>
+          <button type="button" className="link" onClick={() => chooseWork('')}>
+            {t(
+              '‹ К списку картин|חזרה ליצירות ›|العودة إلى اللوحات ›|‹ Back to paintings',
+            )}
+          </button>
+          {children}
+        </>
+      )}
       {kind === 'messages' && <DeskMessages key="inbox" t={t} l={l} expanded />}
       {!doc && note}
       {kind && kind !== 'messages' && data && (
         <>
-          {!doc && (
+          {!doc && !selectedWork && (
             <>
+              {kind === 'art' && (
+                <>
+                  {list.map((d) => (
+                    <button
+                      className={css.paintingRow}
+                      key={d.id}
+                      onClick={() => open(d)}
+                    >
+                      <bdi>
+                        {local(d, langs[l]).title ||
+                          t('Без названия|ללא שם|بلا عنوان|Untitled')}
+                      </bdi>
+                      <span aria-hidden="true">›</span>
+                    </button>
+                  ))}
+                  {works.map((w) => (
+                    <button
+                      className={css.paintingRow}
+                      key={w.id}
+                      onClick={() => chooseWork(w.id)}
+                    >
+                      <bdi>{w.title}</bdi>
+                      <span aria-hidden="true">›</span>
+                    </button>
+                  ))}
+                </>
+              )}
               <button
-                className="primary"
+                className={kind === 'art' ? 'link' : 'primary'}
                 onClick={() =>
                   open(
                     (kind === 'profile' && list[0]) || fresh(kind, langs[l], a),
@@ -846,70 +913,74 @@ export function Desk({
                 }
               >
                 {t(
-                  kind === 'profile'
-                    ? types.profile
-                    : '＋ Новое объявление|＋ מודעה חדשה|＋ إعلان جديد|＋ New listing',
+                  kind === 'art'
+                    ? '＋ Добавить картину|＋ הוספת יצירה|＋ إضافة لوحة|＋ Add painting'
+                    : kind === 'profile'
+                      ? types.profile
+                      : '＋ Новое объявление|＋ מודעה חדשה|＋ إعلان جديد|＋ New listing',
                 )}
               </button>
               {kind === 'resale' && resaleInfo}
-              {list.map((d) => (
-                <article className={css.box} key={d.id}>
-                  <div className={css.row}>
-                    {d.photos[0] && <img src={url(d.photos[0])} alt="" />}
-                    <strong>
-                      {local(d, langs[l]).title || d.v.first || t(types[kind])}
-                    </strong>
-                  </div>
-                  <small>
-                    {d.editVersion
-                      ? t(
-                          'Сохранённые правки · |שינויים שמורים · |تغييرات محفوظة · |Saved edits · ',
-                        )
-                      : ''}
-                    {t(status[d.status])} · {t(states[d.state])}
-                  </small>
-                  <div className={css.row}>
-                    <button
-                      disabled={busy}
-                      className="secondary"
-                      onClick={() => open(d)}
-                    >
-                      {t('Редактировать|עריכה|تعديل|Edit')}
-                    </button>
-                    {d.status === 'approved' && kind !== 'profile' && (
-                      <a href={'/?painting=' + d.publicId}>
-                        {t('Открыть|פתיחה|فتح|Open')}
-                      </a>
-                    )}
-                    {['pending', 'approved'].includes(d.status) && (
-                      <button disabled={busy} onClick={() => save('hide', d)}>
-                        {t('Скрыть|הסתרה|إخفاء|Hide')}
+              {kind !== 'art' &&
+                list.map((d) => (
+                  <article className={css.box} key={d.id}>
+                    <div className={css.row}>
+                      {d.photos[0] && <img src={url(d.photos[0])} alt="" />}
+                      <strong>
+                        {local(d, langs[l]).title ||
+                          d.v.first ||
+                          t(types[kind])}
+                      </strong>
+                    </div>
+                    <small>
+                      {d.editVersion
+                        ? t(
+                            'Сохранённые правки · |שינויים שמורים · |تغييرات محفوظة · |Saved edits · ',
+                          )
+                        : ''}
+                      {t(status[d.status])} · {t(states[d.state])}
+                    </small>
+                    <div className={css.row}>
+                      <button
+                        disabled={busy}
+                        className="secondary"
+                        onClick={() => open(d)}
+                      >
+                        {t('Редактировать|עריכה|تعديل|Edit')}
                       </button>
-                    )}
-                    <button
-                      disabled={busy}
-                      className="secondary"
-                      style={{ color: '#963821' }}
-                      onClick={() =>
-                        confirm(
-                          (local(d, langs[l]).title || '') +
-                            '\n' +
-                            t(
-                              'Удалить карточку?|למחוק כרטיס?|حذف البطاقة؟|Delete card?',
-                            ),
-                        ) && save('delete', d)
-                      }
-                    >
-                      {t(
-                        kind === 'project'
-                          ? 'Удалить проект|מחיקת פרויקט|حذف المشروع|Delete project'
-                          : 'Удалить картину|מחיקת יצירה|حذف اللوحة|Delete painting',
+                      {d.status === 'approved' && kind !== 'profile' && (
+                        <a href={'/?painting=' + d.publicId}>
+                          {t('Открыть|פתיחה|فتح|Open')}
+                        </a>
                       )}
-                    </button>
-                  </div>
-                </article>
-              ))}
-              {kind === 'art' && children}
+                      {['pending', 'approved'].includes(d.status) && (
+                        <button disabled={busy} onClick={() => save('hide', d)}>
+                          {t('Скрыть|הסתרה|إخفاء|Hide')}
+                        </button>
+                      )}
+                      <button
+                        disabled={busy}
+                        className="secondary"
+                        style={{ color: '#963821' }}
+                        onClick={() =>
+                          confirm(
+                            (local(d, langs[l]).title || '') +
+                              '\n' +
+                              t(
+                                'Удалить карточку?|למחוק כרטיס?|حذف البطاقة؟|Delete card?',
+                              ),
+                          ) && save('delete', d)
+                        }
+                      >
+                        {t(
+                          kind === 'project'
+                            ? 'Удалить проект|מחיקת פרויקט|حذف المشروع|Delete project'
+                            : 'Удалить картину|מחיקת יצירה|حذف اللوحة|Delete painting',
+                        )}
+                      </button>
+                    </div>
+                  </article>
+                ))}
             </>
           )}
           {doc && (
@@ -927,9 +998,79 @@ export function Desk({
                     open(null)
                   }}
                 >
-                  × {t(back)}
+                  {k === 'art'
+                    ? t(
+                        '‹ К списку картин|חזרה ליצירות ›|العودة إلى اللوحات ›|‹ Back to paintings',
+                      )
+                    : '× ' + t(back)}
                 </button>
-                {!profile && <strong>{t(types[k])}</strong>}
+                {!profile && (
+                  <strong>{(k === 'art' && loc.title) || t(types[k])}</strong>
+                )}
+                {k === 'art' && doc.id && (
+                  <>
+                    <small>{t(status[doc.status])}</small>
+                    {doc.status === 'approved' && (
+                      <a href={'/?painting=' + doc.publicId}>
+                        {t('Открыть|פתיחה|فتح|Open')}
+                      </a>
+                    )}
+                    {['pending', 'approved'].includes(doc.status) && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => leave() && save('hide', doc)}
+                      >
+                        {t('Скрыть|הסתרה|إخفاء|Hide')}
+                      </button>
+                    )}
+                    <button
+                      className="link"
+                      type="button"
+                      disabled={busy}
+                      onClick={() =>
+                        confirm(
+                          (loc.title || '') +
+                            '\n' +
+                            t(
+                              'Удалить картину?|למחוק יצירה?|حذف اللوحة؟|Delete painting?',
+                            ),
+                        ) && save('delete', doc)
+                      }
+                    >
+                      {t(
+                        'Удалить картину|מחיקת יצירה|حذف اللوحة|Delete painting',
+                      )}
+                    </button>
+                  </>
+                )}
+                {k === 'art' && !doc.id && onQuickAdd && (
+                  <details>
+                    <summary>
+                      {t(
+                        'Другие способы добавления|אפשרויות נוספות|طرق أخرى للإضافة|More ways to add',
+                      )}
+                    </summary>
+                    <button
+                      type="button"
+                      className="link"
+                      onClick={() => leave() && onQuickAdd()}
+                    >
+                      {t(
+                        'Быстрая загрузка · QR и видеостудия|העלאה מהירה · QR ואולפן|رفع سريع · QR واستوديو|Quick upload · QR and studio',
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      className="link"
+                      onClick={() => leave() && legacy()}
+                    >
+                      {t(
+                        'Прежние черновики|טיוטות קודמות|المسودات السابقة|Earlier drafts',
+                      )}
+                    </button>
+                  </details>
+                )}
                 {doc.src !== langs[l] && (
                   <button
                     type="button"
@@ -1311,8 +1452,33 @@ export function Desk({
                     />
                   </label>
                   {profile && phoneMedia('video')}
+                  {!profile && !doc.generated && (
+                    <label>
+                      {t('Язык ролика|שפת הסרטון|لغة الفيديو|Video language')}
+                      <select
+                        value={doc.videoLang || (doc.video ? '' : langs[l])}
+                        onChange={(e) => patch({ videoLang: e.target.value })}
+                      >
+                        {doc.video && !doc.videoLang && (
+                          <option value="">—</option>
+                        )}
+                        {langs.map((code, i) => (
+                          <option key={code} value={code}>
+                            {['Русский', 'עברית', 'العربية', 'English'][i]}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
                   {doc.video && (
                     <>
+                      {!profile && (
+                        <VideoHeading
+                          title={loc.title || t('Ролик|סרטון|فيديو|Video')}
+                          code={doc.generated || doc.videoLang}
+                          t={t}
+                        />
+                      )}
                       <video controls playsInline src={url(doc.video)} />
                       <div className={css.row}>
                         <a
@@ -1322,7 +1488,15 @@ export function Desk({
                         >
                           {t('Скачать|הורדה|تنزيل|Download')}
                         </a>
-                        <button onClick={() => patch({ video: '' })}>
+                        <button
+                          onClick={() =>
+                            patch({
+                              video: '',
+                              generated: false,
+                              videoLang: '',
+                            })
+                          }
+                        >
                           {t(remove)}
                         </button>
                       </div>

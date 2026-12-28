@@ -63,6 +63,10 @@ export function createStore(path) {
       const w=media(input.videoWork)
       if(input.kind!=='artwork_video'||w.artist_id!==a.id||w.kind!=='artwork_photo')throw new Problem(400,'Invalid work')
       db.prepare('INSERT INTO uploaded_videos VALUES(?,?)').run(id,w.id)
+      if(input.videoLang && !input.videoParent){
+        if(!['ru','he','ar','en'].includes(input.videoLang))throw new Problem(400,'Invalid video language')
+        db.prepare('INSERT INTO video_locales VALUES(?,?,NULL)').run(id,input.videoLang)
+      }
       if(input.videoParent){
         const base=db.prepare('SELECT u.work,l.parent FROM uploaded_videos u LEFT JOIN video_locales l ON l.video=u.video WHERE u.video=?').get(input.videoParent)
         if(!base||base.work!==w.id||base.parent||!['ru','he','ar','en'].includes(input.videoLang))throw new Problem(400,'Invalid video variant')

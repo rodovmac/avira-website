@@ -62,9 +62,9 @@ export function createPortal({ store, state, stream, body, json }) {
   }
   const receive = createUploads()
   const uploaded = db.prepare(
-    'SELECT v.id,v.status,v.reason,u.work,l.lang FROM uploaded_videos u JOIN media v ON v.id=u.video LEFT JOIN video_locales l ON l.video=v.id WHERE v.artist_id=? ORDER BY v.created DESC',
+    'SELECT v.id,v.title,v.status,v.reason,u.work,l.lang FROM uploaded_videos u JOIN media v ON v.id=u.video LEFT JOIN video_locales l ON l.video=v.id WHERE v.artist_id=? ORDER BY v.created DESC',
   )
-  async function finishUpload(a, w, actor, s) {
+  async function finishUpload(a, w, actor, s, videoLang) {
     rendering = true
     jobs.set(a.id, { work: w.id, status: 'rendering', upload: true })
     const key = randomUUID() + '.mp4'
@@ -80,6 +80,7 @@ export function createPortal({ store, state, stream, body, json }) {
           mime: 'video/mp4',
           file_key: key,
           videoWork: w.id,
+          videoLang,
         },
         actor,
       )
@@ -465,6 +466,8 @@ export function createPortal({ store, state, stream, body, json }) {
       const work = store.media(id)
       check(work.artist_id === a.id && work.kind === 'artwork_photo', 404)
       check(field('rights') === 'yes')
+      const videoLang = field('videoLang')
+      check(!videoLang || langs.includes(videoLang))
       check(
         uploaded
           .all(a.id)
@@ -475,7 +478,7 @@ export function createPortal({ store, state, stream, body, json }) {
       try {
         const s = await receive(a.id, id, form)
         if (s.token) return json(res, 200, s)
-        void finishUpload(a, work, actor, s)
+        void finishUpload(a, work, actor, s, videoLang)
       } finally {
         uploading = false
       }

@@ -1,7 +1,7 @@
 'use client'
 import { useContext, useMemo, useEffect, useState, useRef } from 'react'
 
-import { Desk, PublicDesk } from './desk'
+import { Desk, PublicDesk, VideoHeading } from './desk'
 import { ArtistIdentity, Login } from './account'
 import { ArtworkPhoto } from './wall'
 import { ArtistCamera } from './artist-camera'
@@ -1013,6 +1013,7 @@ function ReadyVideo({ w, t, busy, send }) {
               w.id,
               new FormData(e.currentTarget).get('video'),
               setProgress,
+              new FormData(e.currentTarget).get('videoLang'),
             )
             setProgress(null)
             if (ok) {
@@ -1022,6 +1023,20 @@ function ReadyVideo({ w, t, busy, send }) {
             }
           }}
         >
+          <label>
+            {t('Язык ролика|שפת הסרטון|لغة الفيديو|Video language')}
+            <select
+              name="videoLang"
+              defaultValue={t('ru|he|ar|en')}
+              disabled={busy}
+            >
+              {Object.entries(languages).map(([code, name]) => (
+                <option key={code} value={code}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </label>
           <label>
             {t(invalidVideo)}
             <input
@@ -1094,6 +1109,7 @@ function ReadyVideo({ w, t, busy, send }) {
 }
 export function PrivatePlayer({
   id: base,
+  clipTitle,
   versions = [],
   t,
   subtitles,
@@ -1154,6 +1170,17 @@ export function PrivatePlayer({
       className={css.player}
       onContextMenu={(e) => e.preventDefault()}
     >
+      {clipTitle && (
+        <VideoHeading
+          title={clipTitle}
+          t={t}
+          code={
+            subtitles
+              ? selected
+              : (versions.find((v) => v.id === id) || versions[0])?.lang
+          }
+        />
+      )}
       {subtitles && (
         <label>
           {t('Язык субтитров|שפת הכתוביות|لغة الترجمة|Subtitle language')}
@@ -1319,6 +1346,8 @@ export function PrivatePlayer({
 
 export function ArtistPortal({ t, l, legacy, directUpload, resale }) {
   const identity = useContext(ArtistIdentity)
+  const [selectedID, selectPainting] = useState('')
+  const [archive, showArchive] = useState(false)
   const [returnSection, setReturnSection] = useState(directUpload ? 'art' : '')
   const [error, warn] = useState('')
   const [data, show, locale, notice] = useArtistList(t, warn),
@@ -1356,7 +1385,7 @@ export function ArtistPortal({ t, l, legacy, directUpload, resale }) {
     say('')
     top.current?.closest('dialog')?.scrollTo(0, 0)
   }
-  async function sendReady(id, file, progress) {
+  async function sendReady(id, file, progress, videoLang) {
     if (busy || !file) return false
     wait(true)
     warn('')
@@ -1369,6 +1398,7 @@ export function ArtistPortal({ t, l, legacy, directUpload, resale }) {
         for (const [k, v] of Object.entries({
           id,
           op: 'readyVideo',
+          videoLang,
           offset,
           token,
           size: file.size,
@@ -1419,6 +1449,7 @@ export function ArtistPortal({ t, l, legacy, directUpload, resale }) {
           'Профиль создан и отправлен на проверку.|הפרופיל נוצר ונשלח לבדיקה.|تم إنشاء الملف وإرساله للمراجعة.|Profile created and submitted for review.',
         )
       if (op === 'removeArtwork') {
+        selectPainting('')
         window.dispatchEvent(new Event('avira-catalog-change'))
         say('Картина удалена|היצירה נמחקה|تم حذف اللوحة|Painting removed')
       }
@@ -1440,6 +1471,115 @@ export function ArtistPortal({ t, l, legacy, directUpload, resale }) {
     }
   }
   const a = data?.artist
+  const selectedWork = data?.works?.find((w) => w.id === selectedID)
+  const archived = (c) => !data.works.some((w) => w.id === c.work)
+  function renderVideos(matches) {
+    const clips = data.clips.filter(matches)
+    const uploads = (data.uploads || []).filter(matches)
+    return (
+      <>
+        {' '}
+        {!!uploads?.length && (
+          <>
+            <h3>
+              {t(
+                'Загруженные ролики|סרטונים שהועלו|الفيديوهات المرفوعة|Uploaded videos',
+              )}
+            </h3>
+            <div className={css.grid}>
+              {uploads.map((c) => (
+                <article key={c.id}>
+                  <VideoHeading
+                    t={t}
+                    title={
+                      c.title?.replace(
+                        / · (עברית|Русский|English|العربية)$/u,
+                        '',
+                      ) ||
+                      selectedWork?.title ||
+                      t(videoTitle)
+                    }
+                    code={c.lang}
+                  />
+                  <PrivatePlayer t={t} l={l} id={c.id} />
+                  <small>
+                    {t(captions[c.status])} {c.reason}
+                  </small>
+                  {['pending', 'approved'].includes(c.status) && (
+                    <button
+                      className="link"
+                      disabled={busy || running}
+                      onClick={() => {
+                        if (
+                          !confirm(
+                            t(
+                              'Снять ролик с проверки или публикации?|להסיר את הסרטון?|سحب الفيديو؟|Withdraw video?',
+                            ),
+                          )
+                        )
+                          return
+                        const form = new FormData()
+                        form.set('id', c.id)
+                        act('withdrawVideo', form)
+                      }}
+                    >
+                      {t(
+                        'Отозвать ролик|הסרת סרטון|سحب الفيديو|Withdraw video',
+                      )}
+                    </button>
+                  )}
+                </article>
+              ))}
+            </div>
+          </>
+        )}
+        {clips.length > 0 && (
+          <>
+            <h3>{t(videoTitle)}</h3>
+            <small>{t(privacy)}</small>
+            <div className={css.grid}>
+              {clips.map((c) => (
+                <article key={c.id}>
+                  <PrivatePlayer
+                    key={c.id}
+                    clipTitle={
+                      data.works.find((w) => w.id === c.work)?.title ||
+                      t('Ролик|סרטון|فيديو|Video')
+                    }
+                    t={t}
+                    id={c.id}
+                    versions={c.versions}
+                    subtitles={c.subtitles}
+                    l={l}
+                  />
+
+                  <button
+                    className="link"
+                    disabled={busy || running}
+                    onClick={() => {
+                      if (
+                        confirm(
+                          t(
+                            'Удалить ролик из кабинета?|למחוק את הסרטון?|حذف الفيديو؟|Delete this video?',
+                          ),
+                        )
+                      ) {
+                        const f = new FormData()
+                        f.set('id', c.id)
+                        act('remove', f)
+                      }
+                    }}
+                  >
+                    {t('Удалить ролик|מחיקת סרטון|حذف الفيديو|Delete video')}
+                  </button>
+                </article>
+              ))}
+            </div>
+          </>
+        )}
+      </>
+    )
+  }
   const work = data?.works?.find((w) => w.id === screen)
   const home = () => move('')
   return (
@@ -1506,6 +1646,20 @@ export function ArtistPortal({ t, l, legacy, directUpload, resale }) {
                   profileInfo={
                     <>
                       {identity}
+                      {(data.clips.some(archived) ||
+                        data.uploads?.some(archived)) && (
+                        <details
+                          open={archive}
+                          onToggle={(e) => showArchive(e.currentTarget.open)}
+                        >
+                          <summary>
+                            {t(
+                              'Ролики удалённых картин|סרטוני יצירות שנמחקו|فيديوهات اللوحات المحذوفة|Videos of removed paintings',
+                            )}
+                          </summary>
+                          {archive && renderVideos(archived)}
+                        </details>
+                      )}
                       <div className="between">
                         <small>{t(captions[a.status])}</small>
                         {a.status === 'active' && (
@@ -1528,207 +1682,119 @@ export function ArtistPortal({ t, l, legacy, directUpload, resale }) {
                       )}
                     </button>
                   }
+                  works={data.works}
+                  selectedWork={selectedWork}
+                  chooseWork={(id) => {
+                    selectPainting(id)
+                    move('')
+                  }}
+                  onQuickAdd={() => move('add')}
+                  legacy={legacy}
                   initialKind={returnSection}
                   onSection={(key) => {
+                    selectPainting('')
+                    showArchive(false)
                     setReturnSection(key)
                     say('')
                     warn('')
                   }}
                 >
-                  <h3>
-                    {t(
-                      'Картины и видеостудия|יצירות ואולפן וידאו|اللوحات واستوديو الفيديو|Paintings and video studio',
-                    )}
-                  </h3>
-                  <button className="primary" onClick={() => move('add')}>
-                    {t(add)} · QR
-                  </button>
-                  {running && (
-                    <p className={css.note} role="status">
-                      {t(
-                        data.job?.upload
-                          ? 'Обрабатываем видео. После обработки оно поступит на проверку.|מעבדים את הסרטון לפני בדיקה.|نعالج الفيديو قبل المراجعة.|Processing video before moderation.'
-                          : waitText,
-                      )}
-                    </p>
-                  )}
-                  {data.job?.status === 'error' && (
-                    <p role="alert">
-                      {t(
-                        data.job?.upload
-                          ? invalidVideo
-                          : 'Не удалось создать ролик. Откройте редактор и повторите.|יצירת הסרטון נכשלה. נסו שוב.|تعذر إنشاء الفيديو. حاول مجددًا.|Video failed. Try again in the editor.',
-                      )}
-                    </p>
-                  )}
-                  {!!data.uploads?.length && (
+                  {selectedWork && (
                     <>
-                      <h3>
-                        {t(
-                          'Загруженные ролики|סרטונים שהועלו|الفيديوهات المرفوعة|Uploaded videos',
-                        )}
-                      </h3>
-                      <div className={css.grid}>
-                        {data.uploads.map((c) => (
-                          <article key={c.id}>
-                            <strong>
-                              {data.works.find((w) => w.id === c.work)?.title}
-                            </strong>
-                            <PrivatePlayer t={t} l={l} id={c.id} />
-                            <small>
-                              {c.lang && languages[c.lang] + ' · '}
-                              {t(captions[c.status])} {c.reason}
-                            </small>
-                            {['pending', 'approved'].includes(c.status) && (
-                              <button
-                                className="link"
-                                disabled={busy || running}
-                                onClick={() => {
-                                  if (
-                                    !confirm(
-                                      t(
-                                        'Снять ролик с проверки или публикации?|להסיר את הסרטון?|سحب الفيديو؟|Withdraw video?',
-                                      ),
-                                    )
-                                  )
-                                    return
-                                  const form = new FormData()
-                                  form.set('id', c.id)
-                                  act('withdrawVideo', form)
-                                }}
-                              >
-                                {t(
-                                  'Отозвать ролик|הסרת סרטון|سحب الفيديو|Withdraw video',
-                                )}
-                              </button>
-                            )}
-                          </article>
-                        ))}
-                      </div>
-                    </>
-                  )}
-                  {data.clips.length > 0 && (
-                    <>
-                      <h3>
-                        {t(videoTitle)} · {data.clips.length}/5
-                      </h3>
-                      <small>{t(privacy)}</small>
-                      <div className={css.grid}>
-                        {data.clips.map((c) => (
-                          <article key={c.id}>
-                            <PrivatePlayer
-                              key={c.id}
-                              t={t}
-                              id={c.id}
-                              versions={c.versions}
-                              subtitles={c.subtitles}
-                              l={l}
-                            />
-                            <strong>
-                              {data.works.find((w) => w.id === c.work)?.title}
-                            </strong>
-                            <button
-                              className="link"
-                              disabled={busy || running}
-                              onClick={() => {
-                                if (
-                                  confirm(
-                                    t(
-                                      'Удалить ролик из кабинета?|למחוק את הסרטון?|حذف الفيديو؟|Delete this video?',
-                                    ),
-                                  )
-                                ) {
-                                  const f = new FormData()
-                                  f.set('id', c.id)
-                                  act('remove', f)
-                                }
-                              }}
-                            >
-                              {t(
-                                'Удалить ролик|מחיקת סרטון|حذف الفيديو|Delete video',
-                              )}
-                            </button>
-                          </article>
-                        ))}
-                      </div>
-                    </>
-                  )}
-                  <h3>{t('Мои картины|היצירות שלי|لوحاتي|My paintings')}</h3>
-                  {data.clips.length >= 5 && (
-                    <small>
-                      {t(
-                        'Сохранено 5 роликов. Удалите один, чтобы создать новый.|מחקו סרטון כדי ליצור חדש.|احذف فيديو لإنشاء آخر.|Remove one of your five videos to create another.',
-                      )}
-                    </small>
-                  )}
-                  <div className={css.grid}>
-                    {data.works.map((w) => (
-                      <article key={w.id}>
-                        <img src={media(w.id)} alt={w.title} />
-                        <strong>{w.title}</strong>
-                        <button
-                          type="button"
-                          className="secondary"
-                          style={{ color: '#963821' }}
-                          disabled={busy || running}
-                          onClick={() => {
-                            if (
-                              !confirm(
-                                w.title +
-                                  '\n' +
-                                  t(
-                                    'Удалить картину из кабинета и каталога? Ролики останутся в кабинете.|למחוק את היצירה מהאזור האישי ומהקטלוג? הסרטונים יישארו באזור האישי.|حذف اللوحة من الحساب والكتالوج؟ ستبقى الفيديوهات في الحساب.|Remove the painting from your workspace and catalogue? Videos will stay in your workspace.',
-                                  ),
-                              )
-                            )
-                              return
-                            const form = new FormData()
-                            form.set('id', w.id)
-                            form.set('version', String(w.version))
-                            act('removeArtwork', form)
-                          }}
-                        >
+                      {running && data.job.work === selectedID && (
+                        <p className={css.note} role="status">
                           {t(
-                            'Удалить картину|מחיקת יצירה|حذف اللوحة|Delete painting',
+                            data.job?.upload
+                              ? 'Обрабатываем видео. После обработки оно поступит на проверку.|מעבדים את הסרטון לפני בדיקה.|نعالج الفيديو قبل المراجعة.|Processing video before moderation.'
+                              : waitText,
                           )}
-                        </button>
-                        <small style={{ whiteSpace: 'pre-line' }}>
-                          {w.description}
-                        </small>
-                        <small>
-                          {t(captions[w.status])} {w.reason}
-                        </small>
-                        <button
-                          className="secondary"
-                          disabled={busy || running || data.clips.length >= 5}
-                          onClick={() => move(w.id)}
-                        >
-                          {t(studio)}
-                        </button>
-                        {data.uploads?.filter((c) =>
-                          ['pending', 'approved'].includes(c.status),
-                        ).length >= 5 ? (
-                          <small>
+                        </p>
+                      )}
+                      {data.job?.status === 'error' &&
+                        data.job.work === selectedID && (
+                          <p role="alert">
                             {t(
-                              'Лимит 5 загрузок. Отзовите один ролик.|עד 5 סרטונים. הסירו אחד.|الحد 5. اسحب فيديو أولاً.|Five uploads allowed. Withdraw one first.',
+                              data.job?.upload
+                                ? invalidVideo
+                                : 'Не удалось создать ролик. Откройте редактор и повторите.|יצירת הסרטון נכשלה. נסו שוב.|تعذر إنشاء الفيديو. حاول مجددًا.|Video failed. Try again in the editor.',
                             )}
-                          </small>
-                        ) : (
-                          <ReadyVideo
-                            w={w}
-                            t={t}
-                            busy={busy || running}
-                            send={sendReady}
-                          />
+                          </p>
                         )}
-                      </article>
-                    ))}
-                  </div>
-                  <button className="link" onClick={legacy}>
-                    {t(
-                      'Мои черновики · старая форма|טופס טיוטה קודם|نموذج المسودة السابق|Legacy drafts',
-                    )}
-                  </button>
+                      {data.clips.length >= 5 && (
+                        <small>
+                          {t(
+                            'Сохранено 5 роликов. Удалите один, чтобы создать новый.|מחקו סרטון כדי ליצור חדש.|احذف فيديو لإنشاء آخر.|Remove one of your five videos to create another.',
+                          )}
+                        </small>
+                      )}
+                      <div className={css.grid}>
+                        <article key={selectedWork.id}>
+                          <img
+                            src={media(selectedWork.id)}
+                            alt={selectedWork.title}
+                          />
+                          <h3>{selectedWork.title}</h3>
+                          <small style={{ whiteSpace: 'pre-line' }}>
+                            {selectedWork.description}
+                          </small>
+                          <small>
+                            {t(captions[selectedWork.status])}{' '}
+                            {selectedWork.reason}
+                          </small>
+                          <button
+                            className="secondary"
+                            disabled={busy || running || data.clips.length >= 5}
+                            onClick={() => move(selectedWork.id)}
+                          >
+                            {t(studio)}
+                          </button>
+                          {data.uploads?.filter((c) =>
+                            ['pending', 'approved'].includes(c.status),
+                          ).length >= 5 ? (
+                            <small>
+                              {t(
+                                'Лимит 5 загрузок. Отзовите один ролик.|עד 5 סרטונים. הסירו אחד.|الحد 5. اسحب فيديو أولاً.|Five uploads allowed. Withdraw one first.',
+                              )}
+                            </small>
+                          ) : (
+                            <ReadyVideo
+                              w={selectedWork}
+                              t={t}
+                              busy={busy || running}
+                              send={sendReady}
+                            />
+                          )}
+                          <button
+                            type="button"
+                            className="secondary"
+                            style={{ color: '#963821' }}
+                            disabled={busy || running}
+                            onClick={() => {
+                              if (
+                                !confirm(
+                                  selectedWork.title +
+                                    '\n' +
+                                    t(
+                                      'Удалить картину из кабинета и каталога? Ролики останутся в кабинете.|למחוק את היצירה מהאזור האישי ומהקטלוג? הסרטונים יישארו באזור האישי.|حذف اللوحة من الحساب والكتالوج؟ ستبقى الفيديوهات في الحساب.|Remove the painting from your workspace and catalogue? Videos will stay in your workspace.',
+                                    ),
+                                )
+                              )
+                                return
+                              const form = new FormData()
+                              form.set('id', selectedWork.id)
+                              form.set('version', String(selectedWork.version))
+                              act('removeArtwork', form)
+                            }}
+                          >
+                            {t(
+                              'Удалить картину|מחיקת יצירה|حذف اللوحة|Delete painting',
+                            )}
+                          </button>
+                        </article>
+                      </div>
+                      {renderVideos((c) => c.work === selectedID)}
+                    </>
+                  )}
                 </Desk>
               </>
             )}
