@@ -1,4 +1,12 @@
 'use client'
+import {
+  CircleUserRound,
+  Image as PaintingIcon,
+  PencilRuler,
+  GalleryHorizontalEnd,
+  MessagesSquare,
+  ChevronRight,
+} from 'lucide-react'
 import { useState, useEffect, useRef } from 'react'
 import {
   types,
@@ -247,9 +255,37 @@ function fresh(kind, src, a) {
           },
   }
 }
-export function Desk({ t, l, picture }) {
+const sections = {
+  profile: [
+    CircleUserRound,
+    'Профиль и портфолио|פרופיל ותיק עבודות|الملف ومعرض الأعمال|Profile & portfolio',
+  ],
+  art: [
+    PaintingIcon,
+    'Мои картины на продажу|הציורים שלי למכירה|لوحاتي للبيع|My paintings for sale',
+  ],
+  project: [
+    PencilRuler,
+    'Будущие картины на заказ|ציורים עתידיים בהזמנה|لوحات مستقبلية حسب الطلب|Future commissions',
+  ],
+  resale: [
+    GalleryHorizontalEnd,
+    'Перепродажа работ других авторов|מכירה חוזרת של יצירות אמנים אחרים|إعادة بيع أعمال فنانين آخرين|Resell other artists’ work',
+  ],
+  messages: [MessagesSquare, 'Мои сообщения|ההודעות שלי|رسائلي|My messages'],
+}
+export function Desk({
+  t,
+  l,
+  picture,
+  profileInfo,
+  resaleInfo,
+  children,
+  initialKind = '',
+  onSection,
+}) {
   const [data, set] = useState(),
-    [kind, tab] = useState(''),
+    [kind, tab] = useState(initialKind),
     [doc, setDoc] = useState(),
     [dirty, markDirty] = useState(false),
     [err, warn] = useState(''),
@@ -572,17 +608,16 @@ export function Desk({ t, l, picture }) {
       className={css.desk}
       dir={l === 1 || l === 2 ? 'rtl' : 'ltr'}
     >
-      {!doc && note}
-      {data && (
-        <>
-          <div className={css.menu}>
-            {Object.keys(types).map((key) => (
+      {!kind && (
+        <div className={css.menu}>
+          {Object.entries(sections).map(([key, [Icon, label]]) => {
+            const tile = (count = 0) => (
               <button
-                disabled={busy}
+                type="button"
                 key={key}
-                aria-pressed={kind === key}
+                disabled={busy || (key === 'profile' && !data)}
                 onClick={() => {
-                  if (!leave()) return
+                  onSection?.(key)
                   tab(key)
                   open(
                     key === 'profile'
@@ -592,21 +627,54 @@ export function Desk({ t, l, picture }) {
                   )
                 }}
               >
-                {t(types[key])}
-                <small>
-                  {key === 'profile'
-                    ? t(portfolioLabel) + ' ›'
-                    : data.items.filter((x) => x.kind === key).length}
-                </small>
+                <span className={css.glyph}>
+                  <Icon size={26} strokeWidth={1.6} aria-hidden="true" />
+                </span>
+                <span>{t(label)}</span>
+                {count > 0 && <b>{count}</b>}
+                <ChevronRight size={20} aria-hidden="true" />
               </button>
-            ))}
-          </div>
-          {!doc && <DeskMessages t={t} l={l} />}
-          {kind && !doc && (
+            )
+            return key === 'messages' ? (
+              <DeskMessages key={key} t={t} l={l} entry={tile} />
+            ) : (
+              tile()
+            )
+          })}
+        </div>
+      )}
+      {kind && (
+        <div className={css.row}>
+          <button
+            type="button"
+            disabled={busy}
+            className="link"
+            onClick={() => {
+              if (!leave()) return
+              tab('')
+              onSection?.('')
+              open(null)
+            }}
+          >
+            {t('‹ Все разделы|כל האזורים ›|كل الأقسام ›|‹ All sections')}
+          </button>
+          <h3>{t(sections[kind][1])}</h3>
+        </div>
+      )}
+      {kind === 'profile' && profileInfo}
+      {kind === 'messages' && <DeskMessages key="inbox" t={t} l={l} expanded />}
+      {!doc && note}
+      {kind && kind !== 'messages' && data && (
+        <>
+          {!doc && (
             <>
               <button
                 className="primary"
-                onClick={() => open(fresh(kind, langs[l], a))}
+                onClick={() =>
+                  open(
+                    (kind === 'profile' && list[0]) || fresh(kind, langs[l], a),
+                  )
+                }
               >
                 {t(
                   kind === 'profile'
@@ -614,6 +682,7 @@ export function Desk({ t, l, picture }) {
                     : '＋ Новое объявление|＋ מודעה חדשה|＋ إعلان جديد|＋ New listing',
                 )}
               </button>
+              {kind === 'resale' && resaleInfo}
               {list.map((d) => (
                 <article className={css.box} key={d.id}>
                   <div className={css.row}>
@@ -663,6 +732,7 @@ export function Desk({ t, l, picture }) {
                   </div>
                 </article>
               ))}
+              {kind === 'art' && children}
             </>
           )}
           {doc && (
@@ -671,11 +741,18 @@ export function Desk({ t, l, picture }) {
                 <button
                   disabled={busy}
                   className="link"
-                  onClick={() => leave() && open(null)}
+                  onClick={() => {
+                    if (!leave()) return
+                    if (profile) {
+                      tab('')
+                      onSection?.('')
+                    }
+                    open(null)
+                  }}
                 >
                   × {t(back)}
                 </button>
-                <strong>{t(types[k])}</strong>
+                {!profile && <strong>{t(types[k])}</strong>}
                 {doc.src !== langs[l] && (
                   <button
                     type="button"

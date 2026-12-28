@@ -130,20 +130,101 @@
 }
 .menu {
   display: grid;
-  gap: 8px;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  container-type: inline-size;
 }
 .menu button {
-  padding: 15px;
-  border: 1px solid #d6ccbb;
-  border-radius: 12px;
-  justify-content: space-between;
+  --ink: #884025;
+  --paper: #fcf2e9;
+  display: flex;
+  gap: 16px;
+  justify-content: flex-start;
   text-align: start;
+  border: 1px solid color-mix(in srgb, var(--ink) 19%, white);
+  background: var(--paper);
+  color: var(--ink);
+  border-radius: 18px;
+  min-height: 124px;
+  padding: 24px;
+  font:
+    500 clamp(20px, 2.7cqi, 25px) / 1.19 Georgia,
+    serif;
+  transition:
+    box-shadow 0.18s,
+    border-color 0.18s;
 }
-.menu button[aria-pressed='true'],
-.menu button:hover {
-  background: #28483f;
-  color: white;
+.menu button:nth-child(2) {
+  --ink: #274c42;
+  --paper: #eef4ef;
+}
+.menu button:nth-child(3) {
+  --ink: #715123;
+  --paper: #faf5e6;
+}
+.menu button:nth-child(4) {
+  --ink: #374e65;
+  --paper: #eef3f7;
+}
+.menu button:last-child {
+  grid-column: 1/-1;
+  --paper: #25493f;
+  --ink: #fffaf1;
+  min-height: 92px;
+  padding-block: 16px;
+}
+.menu button:hover,
+.menu button:focus-visible {
+  border-color: var(--ink);
+  box-shadow: 0 5px 14px #43271815;
+}
+.menu button:focus-visible {
+  outline: 3px solid #a44729;
+  outline-offset: 3px;
+}
+.menu button > svg {
+  margin-inline-start: auto;
+  flex: none;
+}
+.desk[dir='rtl'] .menu button > svg {
+  transform: rotate(180deg);
+}
+.glyph {
+  border-radius: 50%;
+  background: #ffffffa8;
+  display: grid;
+  place-items: center;
+  flex: 0 0 54px;
+  height: 54px;
+}
+.menu button:last-child .glyph {
+  background: #ffffff20;
+}
+.menu b {
+  font:
+    600 15px Arial,
+    sans-serif;
+  border-radius: 20px;
+  padding: 4px 10px;
+  background: #fffaf1;
+  color: #25493f;
+}
+@container (max-width:640px) {
+  .menu button {
+    grid-column: 1/-1;
+    min-height: 74px;
+    padding: 14px;
+    gap: 12px;
+    font-size: 19px;
+  }
+  .menu button:last-child {
+    min-height: 74px;
+    padding-block: 14px;
+  }
+  .glyph {
+    flex-basis: 42px;
+    height: 42px;
+  }
 }
 .desk summary {
   cursor: pointer;

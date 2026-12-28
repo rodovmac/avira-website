@@ -227,9 +227,9 @@ export function Contact({ card, t, l }) {
     </div>
   )
 }
-export function DeskMessages({ t, l }) {
+export function DeskMessages({ t, l, expanded = false, entry = null }) {
   const [rows, set] = useState([]),
-    [open, toggle] = useState(false),
+    [open, toggle] = useState(expanded),
     [filter, select] = useState(''),
     [id, choose] = useState(''),
     [card, work] = useState('')
@@ -250,18 +250,21 @@ export function DeskMessages({ t, l }) {
     }
   }, [open, id])
   const count = rows.reduce((n, x) => n + x.unread, 0)
+  if (entry) return entry(count)
   const filtered = rows.filter(
     (x) => x.id !== 'admin' && (!filter || x.kind === filter),
   )
   const current = rows.find((x) => x.id === id && id !== 'admin')
   return (
     <section className={css.desk}>
-      <button
-        className={count ? 'primary' : 'secondary'}
-        onClick={() => toggle(!open)}
-      >
-        {t(messages)} · {count}
-      </button>
+      {!expanded && (
+        <button
+          className={count ? 'primary' : 'secondary'}
+          onClick={() => toggle(!open)}
+        >
+          {t(messages)} · {count}
+        </button>
+      )}
       {count > 0 && (
         <p role="status">
           {t('Новые сообщения|הודעות חדשות|رسائل جديدة|New messages')} · {count}
