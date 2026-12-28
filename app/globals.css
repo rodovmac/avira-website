@@ -95,3 +95,14 @@ dialog{width:540px;max-width:96vw;max-height:94dvh;border:0;padding:0;border-rad
   .signed-account span {grid-row:1;width:30px;height:30px}
   .signed-account bdi {justify-self:start;max-width:100%}
 }
+
+dialog.artistWindow .top h3{min-width:0}
+.artistResize{flex:none;width:38px;height:38px;border:1px solid #d6ccbb;border-radius:10px;color:#25493f}
+.artistResize:hover,.artistResize:focus-visible{background:#eef4ef;border-color:#25493f}
+dialog.artistFull{position:fixed;inset:0;margin:0;width:100%;height:100vh;height:100dvh;max-width:none;max-height:none;border-radius:0;overscroll-behavior:contain}
+dialog.artistFull>.inside{min-height:100%;padding-inline:clamp(18px,4vw,88px)}
+@media(max-width:580px){
+  dialog.artistWindow>.inside>.top{gap:7px}
+  dialog.artistWindow .top h3{font-size:18px}
+  .artistResize{width:34px;height:34px}
+}

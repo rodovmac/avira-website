@@ -7,7 +7,7 @@ import {Interiors} from './interiors'
 import {ReceiveWall,SendWall,ArtworkPhoto} from './wall'
 import {SiteChat} from './site-chat'
 import {useEffect,useRef,useState} from 'react'
-import {Heart,Globe,ChevronDown,ChevronLeft,ChevronRight,SlidersHorizontal,Search,X,Menu,Image as Pic,Frame,Check,Plus,ShoppingBag,Expand} from 'lucide-react'
+import {Heart,Globe,ChevronDown,ChevronLeft,ChevronRight,SlidersHorizontal,Search,X,Menu,Image as Pic,Frame,Check,Plus,ShoppingBag,Expand,Maximize2,Minimize2} from 'lucide-react'
 import { AddressEditor, addressLabels, cities, cityKey, ParcelDimensions, type Addresses } from './delivery-controls'
 import { ChatConsole, ChatInviteCreator, messagesLabel } from './chat-controls'
 import { estimatePilotDelivery, sampleParcel } from '../lib/delivery'
@@ -32,6 +32,9 @@ export default function Gallery(){
  const [addresses,setAddresses]=useState<Addresses>({})
  const [demoCity,setDemoCity]=useState('')
  const [chatInvite,setChatInvite]=useState('')
+ const [maximized,setMaximized]=useState(false)
+ const artistFull=panel==='portal' && maximized
+ useEffect(()=>{if(panel!=='portal')setMaximized(false)},[panel])
  const cabinetHeading=useRef<HTMLSpanElement>(null)
  const addressReturn=useRef('account')
  useEffect(()=>{
@@ -87,6 +90,7 @@ export default function Gallery(){
  }
  const nav=<><button onClick={()=>{reset();catalog()}}>{t(cat)}</button><button onClick={()=>{reset();T(2);catalog()}}>{t(types[2])}</button><button onClick={()=>{A('');P('artists')}}>{t(authors)}</button><button onClick={()=>{A('');P('order')}}>{t(order)}</button><button onClick={()=>P('idea')}>{t(idea)}</button></>
  const headings:Record<string,string>={resale:account,painting:cat,portal:'Кабинет художника|אזור האמן|حساب الفنان|Artist workspace',listing:sell,order,idea,offer,cart,artists:authors,likes:fav,account,filter,fit,menu:'Меню|תפריט|القائمة|Menu',detail:types[work.type],zoom:work.title,buyerAddress:addressLabels.buyer,artistAddress:addressLabels.artist,messages:messagesLabel}
+ const resizeLabel=t(artistFull?'Вернуть обычный размер|חזרה לגודל רגיל|استعادة الحجم العادي|Restore window size':'Развернуть на весь экран|הגדלה למסך מלא|تكبير إلى ملء الشاشة|Expand workspace')
  const form=data[panel]||{}
  function update(key:string,value:string){let a={...data,[panel]:{...form,[key]:value}};D(a);localStorage.forms=JSON.stringify(a)}
  const field=(key:string,label:string,type='text',options?:string[])=><label>{t(label)}{options?<select value={form[key]||0} onChange={e=>update(key,e.target.value)}>{options.map((x,i)=><option key={x} value={i}>{t(x)}</option>)}</select>:type==='area'?<textarea required maxLength={2000} value={form[key]||''} onChange={e=>update(key,e.target.value)}/>:<input required maxLength={200} type={type} min={type==='number'?(key==='packageWeight'?0.01:1):undefined} step={type==='number'?0.01:undefined} value={form[key]||''} onChange={e=>update(key,e.target.value)}/>}</label>
@@ -166,10 +170,14 @@ export default function Gallery(){
  {(tags.length>0||max||wide||q)&&<p>{results.length+publicResults.length} · {tags.map(t).join(', ')} {max&&'≤ ₪'+max} {wide&&'≤ '+wide+' '+t(cm)} <button onClick={reset}><X size={16}/>{t('Сбросить|איפוס|إعادة ضبط|Reset')}</button></p>}
  {grid(results,publicResults)}</section></main>
  <footer><span className="logo">AVIRA</span><small>{t(demo)}</small><SiteChat t={t} wa="+972552988733" auto/><button onClick={openArtistHome}>{t(sell)}</button><button onClick={()=>P('account')}>{t(account)}</button></footer>
- <dialog ref={dialog} onCancel={()=>P('')} onClick={e=>{if(e.target===dialog.current)P('')}} className={['zoom','fit','artists','likes','portal','resale','painting'].includes(panel)?'big':''}>
+ <dialog ref={dialog} onCancel={e=>{if(artistFull){e.preventDefault();setMaximized(false)}else P('')}} onClick={e=>{if(!artistFull&&e.target===dialog.current)P('')}} className={panel==='portal'?(artistFull?'big artistWindow artistFull':'big artistWindow'):['zoom','fit','artists','likes','resale','painting'].includes(panel)?'big':''}>
  <section className="inside"><div className="top"><h3>{t(headings[panel]||'')}<span ref={cabinetHeading}/></h3>{panel==='fit'&&!picking&&<button type="button" className="primary wallClear" onClick={()=>setWallCleared(!wallCleared)}>
   {t(wallCleared?'Вернуть картину|החזרת הציור|إعادة اللوحة|Restore painting':'Очистить|ניקוי|مسح|Clear')}
- </button>}{lang}<button aria-label={t('Закрыть|סגירה|إغلاق|Close')} onClick={()=>P('')}><X/></button></div>
+ </button>}{lang}
+ {panel==='portal'&&<button type="button" className="artistResize" aria-label={resizeLabel} title={resizeLabel} onClick={()=>setMaximized(v=>!v)}>
+   {artistFull?<Minimize2 size={19} aria-hidden="true"/>:<Maximize2 size={19} aria-hidden="true"/>}
+ </button>}
+ <button aria-label={t('Закрыть|סגירה|إغلاق|Close')} onClick={()=>P('')}><X/></button></div>
  {panel==='painting'&&<PaintingDetail work={published.find(x=>x.id===new URLSearchParams(location.search).get('painting'))} t={t} l={l}/>}
  {panel==='resale'&&<Cabinet switchCabinet={null} heading={cabinetHeading} panel={panel} t={t} l={l}><Resale t={t} back={()=>P('account')}/></Cabinet>}
  {panel==='portal'&&<Cabinet switchCabinet={null} heading={cabinetHeading} panel={panel} t={t} l={l}><ArtistPortal resale={()=>P('resale')} directUpload={directUpload} t={t} l={l} legacy={()=>P('listing')}/></Cabinet>}
