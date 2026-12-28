@@ -8,6 +8,7 @@ import {
   ChevronRight,
 } from 'lucide-react'
 import { useState, useEffect, useRef, useContext } from 'react'
+import { choices } from './artwork-options.mjs'
 import { ArtistPortrait } from './account'
 import {
   types,
@@ -286,6 +287,53 @@ const sections = {
   ],
   messages: [MessagesSquare, 'Мои сообщения|ההודעות שלי|رسائلي|My messages'],
 }
+function ArtworkChoice({ field, label, t, index, props, pick }) {
+  const [custom, setCustom] = useState(false)
+  const list = choices[field]
+  const selected = list.find((row) => row[index] === props.value)
+  const other = custom || (!selected && !!props.value)
+  const prompt = t('Свой вариант|אפשרות אחרת|خيار آخر|Custom value')
+  return (
+    <div style={{ minWidth: 0 }}>
+      <label>
+        {label}
+        <select
+          disabled={props.readOnly}
+          value={other ? 'other' : selected?.[0] || ''}
+          onChange={(e) => {
+            const value = e.target.value
+            setCustom(value === 'other')
+            if (value !== 'other') pick(list.find((row) => row[0] === value))
+          }}
+        >
+          <option value="">
+            {props.placeholder || t('Выберите…|בחירה…|اختر…|Select…')}
+          </option>
+          {list.map((row) => (
+            <option key={row[0]} value={row[0]}>
+              {row[index]}
+            </option>
+          ))}
+          <option value="other">
+            {t(
+              'Другое · указать свой вариант|אחר · הזנה ידנית|غير ذلك · إدخال يدوي|Other · enter your own',
+            )}
+          </option>
+        </select>
+      </label>
+      {other && (
+        <input
+          {...props}
+          style={{ marginTop: 6 }}
+          aria-label={label + ' · ' + prompt}
+          placeholder={prompt}
+          onFocus={(e) => e.target.select()}
+        />
+      )}
+    </div>
+  )
+}
+
 export function Desk({
   t,
   l,
@@ -444,6 +492,7 @@ export function Desk({
     edit(d)
   }
   function input(field, loc = '') {
+    const translationEditor = !!loc
     if (
       !loc &&
       target !== doc.src &&
@@ -516,6 +565,30 @@ export function Desk({
       },
       dir: 'auto',
       maxLength: ['bio', 'description', 'caption'].includes(field) ? 3000 : 260,
+    }
+    if (!translationEditor && choices[field]) {
+      const index = langs.indexOf(target)
+      return (
+        <ArtworkChoice
+          key={field + target}
+          field={field}
+          label={label}
+          t={t}
+          index={index}
+          props={props}
+          pick={(row) => {
+            const d = structuredClone(doc)
+            d.v[field] = row?.[langs.indexOf(d.src)] || ''
+            langs.forEach((lang, i) => {
+              delete d.manual[lang]?.[field]
+              if (row && lang !== d.src) (d.tr[lang] ??= {})[field] = row[i]
+              else delete d.tr[lang]?.[field]
+            })
+            setNewFields((old) => old.filter((f) => f !== field))
+            edit(d)
+          }}
+        />
+      )
     }
     return (
       <label key={field}>
