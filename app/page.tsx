@@ -1,5 +1,5 @@
 'use client'
-import {CatalogFilters} from './catalog-filters'
+import {CatalogFilters} from './catalog-filter-panel'
 import {attributes, matchesFilters, filterKeys} from './catalog-filters.mjs'
 import {DeskMessages} from './desk-messages'
 import {Cabinet,HeaderAccount} from './account'
