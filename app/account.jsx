@@ -377,8 +377,10 @@ function ChangePassword({ t, login }) {
   )
 }
 
+export const ArtistPortrait = createContext(null)
 export const ArtistIdentity = createContext(null)
 export function Cabinet({ panel, t, l, children, heading, switchCabinet }) {
+  const [portrait, setPortrait] = useState(null)
   const [user, show] = useState(undefined),
     [error, warn] = useState(''),
     [busy, wait] = useState(false),
@@ -580,12 +582,27 @@ export function Cabinet({ panel, t, l, children, heading, switchCabinet }) {
       {name &&
         heading?.current &&
         createPortal(
-          <bdi className={css.headingName}>{name}</bdi>,
+          <span className={css.headingName}>
+            {panel === 'portal' && user.artist && portrait && (
+              <img
+                key={portrait}
+                src={portrait}
+                width="52"
+                height="52"
+                style={{ objectFit: 'cover', borderRadius: '50%', verticalAlign: 'middle', marginInlineEnd: 10 }}
+                alt=""
+                onError={(e) => { e.currentTarget.hidden = true }}
+              />
+            )}
+            <bdi>{name}</bdi>
+          </span>,
           heading.current,
         )}
       {panel === 'portal' && user.artist ? (
         <ArtistIdentity.Provider value={identity}>
-          {children}
+          <ArtistPortrait.Provider value={setPortrait}>
+            {children}
+          </ArtistPortrait.Provider>
         </ArtistIdentity.Provider>
       ) : (
         <>

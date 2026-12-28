@@ -7,7 +7,8 @@ import {
   MessagesSquare,
   ChevronRight,
 } from 'lucide-react'
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useContext } from 'react'
+import { ArtistPortrait } from './account'
 import {
   types,
   spokenLanguages,
@@ -306,6 +307,12 @@ export function Desk({
   const a = data?.identity,
     k = doc?.kind,
     profile = k === 'profile'
+  const setPortrait = useContext(ArtistPortrait)
+  const portrait = (profile ? doc : data?.items.find((item) => item.kind === 'profile'))?.photos?.[0]
+  useEffect(() => {
+    if (data) setPortrait?.(portrait ? url(portrait) : null)
+  }, [data, portrait, setPortrait])
+  useEffect(() => () => setPortrait?.(null), [setPortrait])
   const [originalFor, original] = useState('')
   const [translationError, failTranslation] = useState('')
   const [retry, retryTranslation] = useState(0)
