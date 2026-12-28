@@ -15,6 +15,7 @@ export function createStore(path) {
   CREATE TABLE IF NOT EXISTS artist_accounts(owner TEXT PRIMARY KEY, artist_id TEXT UNIQUE NOT NULL REFERENCES artists(id), accepted INTEGER NOT NULL);
   CREATE TABLE IF NOT EXISTS artist_clips(id TEXT PRIMARY KEY, artist_id TEXT NOT NULL REFERENCES artists(id), work TEXT NOT NULL REFERENCES media(id), file_key TEXT UNIQUE, created INTEGER NOT NULL);
   CREATE TABLE IF NOT EXISTS media(id TEXT PRIMARY KEY,artist_id TEXT NOT NULL REFERENCES artists(id),kind TEXT NOT NULL,title TEXT NOT NULL,artwork_code TEXT NOT NULL,description TEXT NOT NULL,mime TEXT NOT NULL,file_key TEXT NOT NULL,status TEXT NOT NULL,reason TEXT NOT NULL,version INTEGER NOT NULL,created INTEGER NOT NULL,reviewed INTEGER,reviewer TEXT);
+  CREATE TABLE IF NOT EXISTS removed_artworks(work TEXT PRIMARY KEY REFERENCES media(id) ON DELETE CASCADE);
   CREATE TABLE IF NOT EXISTS resales(work TEXT PRIMARY KEY REFERENCES media(id) ON DELETE CASCADE,owner TEXT NOT NULL,author TEXT,phone TEXT NOT NULL,withdrawn INTEGER NOT NULL DEFAULT 0);
   CREATE INDEX IF NOT EXISTS resales_owner ON resales(owner);
   CREATE TABLE IF NOT EXISTS uploaded_videos(video TEXT PRIMARY KEY REFERENCES media(id),work TEXT NOT NULL REFERENCES media(id));
@@ -79,7 +80,9 @@ export function createStore(path) {
     if(!statuses.includes(status))throw new Problem(400,'Некорректное решение')
     if((status==='rejected'||status==='unpublished')&&!reason)throw new Problem(400,'Укажите причину решения')
     if(input.withdraw && status==='unpublished')db.prepare('UPDATE resales SET withdrawn=1 WHERE work=?').run(id)
+    if(input.removeArtwork && status==='unpublished' && old.kind==='artwork_photo')db.prepare('INSERT INTO removed_artworks(work) VALUES(?)').run(id)
     if(status==='approved'){
+      if(db.prepare('SELECT 1 FROM removed_artworks WHERE work=?').get(id))throw new Problem(409,'Картина удалена художником')
       if(db.prepare('SELECT 1 FROM resales WHERE work=? AND withdrawn=1').get(id))throw new Problem(409,'Владелец снял картину с продажи')
       if(a.status!=='active')throw new Problem(409,'Сначала активируйте профиль художника')
       if(!input.rightsChecked||!input.contentChecked)throw new Problem(400,'Подтвердите проверку прав и содержимого')

@@ -687,6 +687,8 @@ export function Desk({
         scan(false)
         return
       }
+      if (op === 'delete' || op === 'hide')
+        window.dispatchEvent(new Event('avira-catalog-change'))
       await load()
       open(null)
       msg(op === 'submit' ? status.pending : 'Готово|בוצע|تم|Done')
@@ -886,15 +888,23 @@ export function Desk({
                     )}
                     <button
                       disabled={busy}
+                      className="secondary"
+                      style={{ color: '#963821' }}
                       onClick={() =>
                         confirm(
-                          t(
-                            'Удалить карточку?|למחוק כרטיס?|حذف البطاقة؟|Delete card?',
-                          ),
+                          (local(d, langs[l]).title || '') +
+                            '\n' +
+                            t(
+                              'Удалить карточку?|למחוק כרטיס?|حذف البطاقة؟|Delete card?',
+                            ),
                         ) && save('delete', d)
                       }
                     >
-                      {t(remove)}
+                      {t(
+                        kind === 'project'
+                          ? 'Удалить проект|מחיקת פרויקט|حذف المشروع|Delete project'
+                          : 'Удалить картину|מחיקת יצירה|حذف اللوحة|Delete painting',
+                      )}
                     </button>
                   </div>
                 </article>
@@ -1127,6 +1137,11 @@ export function Desk({
                                 type="button"
                                 className="link"
                                 onClick={() =>
+                                  confirm(
+                                    t(
+                                      'Убрать работу из портфолио?|להסיר מהתיק?|إزالة العمل من المعرض؟|Remove from portfolio?',
+                                    ),
+                                  ) &&
                                   patch({
                                     portfolio: portfolio.filter(
                                       (x) => x !== id,
@@ -1134,7 +1149,9 @@ export function Desk({
                                   })
                                 }
                               >
-                                {t('Убрать|הסרה|إزالة|Remove')}
+                                {t(
+                                  'Удалить фото|מחיקת תמונה|حذف الصورة|Remove photo',
+                                )}
                               </button>
                             </div>
                           </div>
@@ -1228,10 +1245,15 @@ export function Desk({
                       <button
                         className="link"
                         onClick={() =>
+                          confirm(
+                            t(
+                              'Удалить фото из анкеты?|להסיר תמונה מהטופס?|إزالة الصورة من النموذج؟|Remove photo from the form?',
+                            ),
+                          ) &&
                           patch({ photos: doc.photos.filter((x) => x !== id) })
                         }
                       >
-                        {t(remove)}
+                        {t('Удалить фото|מחיקת תמונה|حذف الصورة|Remove photo')}
                       </button>
                     </div>
                   ))}

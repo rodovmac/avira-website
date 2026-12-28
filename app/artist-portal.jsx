@@ -1418,6 +1418,10 @@ export function ArtistPortal({ t, l, legacy, directUpload, resale }) {
         say(
           'Профиль создан и отправлен на проверку.|הפרופיל נוצר ונשלח לבדיקה.|تم إنشاء الملف وإرساله للمراجعة.|Profile created and submitted for review.',
         )
+      if (op === 'removeArtwork') {
+        window.dispatchEvent(new Event('avira-catalog-change'))
+        say('Картина удалена|היצירה נמחקה|تم حذف اللوحة|Painting removed')
+      }
       if (op === 'photo') setPhoto(null)
       if (op === 'photo')
         say(
@@ -1662,6 +1666,32 @@ export function ArtistPortal({ t, l, legacy, directUpload, resale }) {
                       <article key={w.id}>
                         <img src={media(w.id)} alt={w.title} />
                         <strong>{w.title}</strong>
+                        <button
+                          type="button"
+                          className="secondary"
+                          style={{ color: '#963821' }}
+                          disabled={busy || running}
+                          onClick={() => {
+                            if (
+                              !confirm(
+                                w.title +
+                                  '\n' +
+                                  t(
+                                    'Удалить картину из кабинета и каталога? Ролики останутся в кабинете.|למחוק את היצירה מהאזור האישי ומהקטלוג? הסרטונים יישארו באזור האישי.|حذف اللوحة من الحساب والكتالوج؟ ستبقى الفيديوهات في الحساب.|Remove the painting from your workspace and catalogue? Videos will stay in your workspace.',
+                                  ),
+                              )
+                            )
+                              return
+                            const form = new FormData()
+                            form.set('id', w.id)
+                            form.set('version', String(w.version))
+                            act('removeArtwork', form)
+                          }}
+                        >
+                          {t(
+                            'Удалить картину|מחיקת יצירה|حذف اللوحة|Delete painting',
+                          )}
+                        </button>
                         <small style={{ whiteSpace: 'pre-line' }}>
                           {w.description}
                         </small>

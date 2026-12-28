@@ -97,7 +97,7 @@ export function createPortal({ store, state, stream, body, json }) {
     const { id, name, mode, pseudonym, status, created } = a
     const works = db
       .prepare(
-        "SELECT id,title,description,artwork_code,kind,status,reason FROM media WHERE artist_id=? AND kind='artwork_photo' ORDER BY created DESC",
+        "SELECT id,title,description,artwork_code,kind,status,reason,version FROM media WHERE artist_id=? AND kind='artwork_photo' AND id NOT IN (SELECT work FROM removed_artworks) ORDER BY created DESC",
       )
       .all(id)
     const clips = db
@@ -300,6 +300,28 @@ export function createPortal({ store, state, stream, body, json }) {
     }
     const resale = op === 'resale'
     check(a || resale, 403)
+    if (['removeArtwork', 'cameraPart', 'readyVideo', 'render'].includes(op)) {
+      check(
+        !db.prepare('SELECT 1 FROM removed_artworks WHERE work=?').get(id),
+        404,
+      )
+    }
+    if (op === 'removeArtwork') {
+      const item = store.media(id)
+      check(item.artist_id === a.id && item.kind === 'artwork_photo', 404)
+      check(jobs.get(a.id)?.status !== 'rendering', 409)
+      store.review(
+        id,
+        {
+          version: Number(field('version')),
+          status: 'unpublished',
+          removeArtwork: true,
+          reason: 'Картина удалена художником',
+        },
+        actor,
+      )
+      return json(res, 200, list(a, lang))
+    }
     if (op === 'translateScript' || op === 'speak') {
       const text = field('text', 1200),
         from = field('from')

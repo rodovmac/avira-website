@@ -216,4 +216,13 @@ test('Artist signup, review, private video with audio and owner isolation',async
   assert.equal(pixel[0]>180,red,'overlay at '+at+' pixel '+pixel.toString('hex'))
  }
  assert.equal((await call(params)).status,403)
+ const removeWork={op:'removeArtwork',id:work.id,version:store.media(work.id).version}
+ assert.equal((await call(removeWork,'b')).status,404)
+ assert.equal((await call({...removeWork,version:0})).status,409)
+ const removed=await (await call(removeWork)).json()
+ assert(!removed.works.some(w=>w.id===work.id))
+ assert.equal(removed.clips.length,1)
+ assert.equal(store.publicMedia(work.id),null)
+ assert.equal((await call(removeWork)).status,404)
+ assert.throws(()=>store.review(work.id,{version:store.media(work.id).version,status:'approved',rightsChecked:true,contentChecked:true},'test'),/удалена/)
 })

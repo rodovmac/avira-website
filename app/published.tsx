@@ -72,10 +72,12 @@ export function usePublished(l: number) {
       } catch {}
     }
     refresh()
+    window.addEventListener('avira-catalog-change', refresh)
     window.addEventListener('focus', refresh)
     return () => {
       controller.abort()
       clearTimeout(timer)
+      window.removeEventListener('avira-catalog-change', refresh)
       window.removeEventListener('focus', refresh)
     }
   }, [l])
