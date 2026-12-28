@@ -99,6 +99,7 @@ test('workspace ownership, media, all listing types, privacy and review', async 
       kind === 'profile'
         ? {
             first: 'Secret',
+            alias: 'Do not publish',
             last: 'Painter',
             phone: '972500000000',
             bio: 'Example',
@@ -145,9 +146,17 @@ test('workspace ownership, media, all listing types, privacy and review', async 
         400,
       )
     }
-    const r = await save(d, 'draft')
+    if (d.anon) assert.equal((await save(d, 'draft')).status, 400)
+    const r = await save({...d,anon:false}, 'draft')
     assert.equal(r.status, 200)
     const draft = await r.json()
+    if (kind === 'profile') assert.equal(draft.v.alias, undefined)
+    if (d.anon) {
+      // Model a legacy anonymous draft without creating one through the API.
+      store.db.prepare("UPDATE desk SET payload=json_set(payload,'$.anon',json('true')) WHERE id=?").run(draft.id)
+      assert.equal((await save(draft, 'draft')).status, 400)
+      draft.anon = true
+    }
     assert.equal(
       (await save({ ...draft, rights: true }, 'submit', 'b')).status,
       409,
@@ -196,6 +205,7 @@ test('workspace ownership, media, all listing types, privacy and review', async 
       assert.deepEqual(entry.portfolio, profile.portfolio)
       assert.equal(entry.video, profile.video)
       assert.equal(entry.bio, profile.v.bio)
+      assert(!JSON.stringify(entry).includes("Do not publish"))
       assert(!JSON.stringify(entry).includes(a.phone))
       assert(!profile.portfolio[0].includes(second))
       assert.equal(

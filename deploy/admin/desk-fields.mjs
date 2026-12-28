@@ -30,7 +30,7 @@ export const types = {
 export const labels = {
   first: 'Имя|שם פרטי|الاسم الأول|First name',
   last: 'Фамилия|שם משפחה|اسم العائلة|Last name',
-  alias: 'Псевдоним|שם בדוי|اسم مستعار|Pseudonym',
+
   age: 'Возраст|גיל|العمر|Age',
   country: 'Страна|מדינה|البلد|Country',
   city: 'Город|עיר|المدينة|City',
@@ -97,7 +97,7 @@ export const shipping =
   'ready pickup courier israel world place fee included eta'.split(' ')
 export const fields = (k) =>
   k === 'profile'
-    ? 'first last alias age country city languages phone bio caption'.split(' ')
+    ? 'first last age country city languages phone bio caption'.split(' ')
     : [
         'title',
         'author',

@@ -53,7 +53,6 @@ async function picture(file) {
   return blob
 }
 function Registration({ t, act, busy, upload }) {
-  const [anon, setAnon] = useState(false)
   const [phone, number] = useState('')
   return (
     <form
@@ -73,30 +72,11 @@ function Registration({ t, act, busy, upload }) {
         )}
       </p>
       {upload}
-      <label>
-        {t('Как показывать автора|הצגת האמן|عرض الفنان|Public identity')}
-        <select
-          name="mode"
-          onChange={(e) => setAnon(e.target.value === 'anonymous')}
-        >
-          <option value="named">
-            {t('Под своим именем|בשם מלא|بالاسم الحقيقي|Real name')}
-          </option>
-          <option value="anonymous">
-            {t('Анонимно, под псевдонимом|בשם בדוי|باسم مستعار|Pseudonym')}
-          </option>
-        </select>
-      </label>
+      <input type="hidden" name="mode" value="named" />
       <label>
         {t('Имя и фамилия|שם מלא|الاسم الكامل|Full name')}
         <input name="name" required autoComplete="name" maxLength={120} />
       </label>
-      {anon && (
-        <label>
-          {t('Публичный псевдоним|כינוי פומבי|الاسم المستعار|Public alias')}
-          <input required name="pseudonym" maxLength={120} />
-        </label>
-      )}
       <label>
         {t(
           'WhatsApp для связи с AVIRA · не публикуется|WhatsApp ליצירת קשר בלבד|واتساب للتواصل فقط|Private WhatsApp for AVIRA',
@@ -118,18 +98,16 @@ function Registration({ t, act, busy, upload }) {
           )}
         </small>
       )}
-      {!anon && (
-        <label>
-          {t(
-            'Об авторе · необязательно|על האמן · לא חובה|عن الفنان · اختياري|Artist bio · optional',
-          )}
-          <textarea name="bio" maxLength={1500} />
-        </label>
-      )}
+      <label>
+        {t(
+          'Об авторе · необязательно|על האמן · לא חובה|عن الفنان · اختياري|Artist bio · optional',
+        )}
+        <textarea name="bio" maxLength={1500} />
+      </label>
       <label>
         <input type="checkbox" name="agree" value="yes" required />{' '}
         {t(
-          'Согласен на хранение данных профиля и публикацию после модерации в выбранном режиме.|אני מסכים לשמירת הפרטים ופרסום לאחר בדיקה במצב שנבחר.|أوافق على حفظ البيانات والنشر بعد المراجعة وفق خياري.|I agree to profile storage and publication after review in my selected mode.',
+          'Согласен на хранение данных профиля и публикацию под своим именем после проверки.|אני מסכים לשמירת פרטי הפרופיל ולפרסום בשמי לאחר בדיקה.|أوافق على حفظ بيانات الملف ونشرها باسمي بعد المراجعة.|I agree to profile storage and publication under my name after review.',
         )}
       </label>
       <button className="primary" disabled={busy || !whatsappNumber(phone)}>
@@ -1784,7 +1762,10 @@ export function PaintingDetail({ work, t, l }) {
           className="link"
           href={'/?portfolio=' + encodeURIComponent(work.slug)}
         >
-          {t('Профиль и портфолио|פרופיל ותיק עבודות|الملف ومعرض الأعمال|Profile & portfolio')} · {work.artist}
+          {t(
+            'Профиль и портфолио|פרופיל ותיק עבודות|الملف ومعرض الأعمال|Profile & portfolio',
+          )}{' '}
+          · {work.artist}
         </a>
       )}
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>

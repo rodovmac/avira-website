@@ -211,8 +211,19 @@ export function PublicDesk({ card: c, t, l, previewOnly = false }) {
         </details>
       )}
       {!c.anon && c.slug && (
-        <a className="link" href={c.kind === 'resale' ? '/artists/' + c.slug + '/?lang=' + langs[l] : '/?portfolio=' + encodeURIComponent(c.slug)}>
-          {c.kind !== 'resale' && t('Профиль и портфолио|פרופיל ותיק עבודות|الملف ومعرض الأعمال|Profile & portfolio') + ' · '}{c.seller}
+        <a
+          className="link"
+          href={
+            c.kind === 'resale'
+              ? '/artists/' + c.slug + '/?lang=' + langs[l]
+              : '/?portfolio=' + encodeURIComponent(c.slug)
+          }
+        >
+          {c.kind !== 'resale' &&
+            t(
+              'Профиль и портфолио|פרופיל ותיק עבודות|الملف ومعرض الأعمال|Profile & portfolio',
+            ) + ' · '}
+          {c.seller}
         </a>
       )}
       {!previewOnly && !profile && <Contact card={c} t={t} l={l} />}
@@ -249,7 +260,6 @@ function fresh(kind, src, a) {
             last: rest.join(' '),
             bio: a.bio,
             phone: a.phone,
-            alias: a.alias,
           }
         : {
             currency: 'ILS',
@@ -308,7 +318,9 @@ export function Desk({
     k = doc?.kind,
     profile = k === 'profile'
   const setPortrait = useContext(ArtistPortrait)
-  const portrait = (profile ? doc : data?.items.find((item) => item.kind === 'profile'))?.photos?.[0]
+  const portrait = (
+    profile ? doc : data?.items.find((item) => item.kind === 'profile')
+  )?.photos?.[0]
   useEffect(() => {
     if (data) setPortrait?.(portrait ? url(portrait) : null)
   }, [data, portrait, setPortrait])
@@ -405,7 +417,7 @@ export function Desk({
       warn(
         {
           409: 'Карточка изменилась. Откройте её заново.|הכרטיס השתנה. פתחו שוב.|تم التغيير، أعد الفتح.|Card changed. Reopen it.',
-          422: 'Проверьте анонимность и длительность видео.|בדקו אנונימיות ואורך סרטון.|تحقق من الخصوصية ومدة الفيديو.|Check anonymity and video length.',
+          422: 'Проверьте данные и длительность видео.|בדקו את הפרטים ואת אורך הסרטון.|تحقق من البيانات ومدة الفيديو.|Check the details and video length.',
           429: 'Лимит достигнут. Повторите позже.|נסו שוב מאוחר יותר.|حاول لاحقًا.|Try again later.',
           503: 'Перевод временно недоступен. Сохраните черновик.|תרגום לא זמין. שמרו טיוטה.|الترجمة غير متاحة. احفظ مسودة.|Translation unavailable. Save a draft.',
         }[e] || failed,
@@ -909,22 +921,6 @@ export function Desk({
                           ))}
                         </select>
                       </label>
-                      <label>
-                        <input
-                          type="checkbox"
-                          checked={!!doc.anon}
-                          onChange={(e) =>
-                            patch({
-                              anon: e.target.checked,
-                              video: '',
-                              rights: false,
-                            })
-                          }
-                        />
-                        {t(
-                          'Анонимное объявление|מודעה אנונימית|إعلان مجهول|Anonymous listing',
-                        )}
-                      </label>
                       {!doc.anon && (
                         <small>
                           {t(
@@ -932,26 +928,6 @@ export function Desk({
                           )}{' '}
                           · {a.name}
                         </small>
-                      )}
-                      {doc.anon && (
-                        <>
-                          <label>
-                            {t(labels.alias)}
-                            <input
-                              value={doc.alias || ''}
-                              maxLength={80}
-                              placeholder={t(
-                                k === 'resale' ? seller : anonymous,
-                              )}
-                              onChange={(e) => patch({ alias: e.target.value })}
-                            />
-                          </label>
-                          <small>
-                            {t(
-                              'Уберите лицо, подписи, контакты и личные сведения из фото, видео и текста. При смене режима выберите видео заново.|הסירו פנים, חתימות ופרטים מזהים. בהחלפת מצב בחרו סרטון מחדש.|احذف الوجوه والتوقيعات والبيانات الشخصية وأعد اختيار الفيديو بعد تغيير الوضع.|Remove faces, signatures and identifying details. Reselect video after changing privacy.',
-                            )}
-                          </small>
-                        </>
                       )}
                       {k === 'resale' && (
                         <label>

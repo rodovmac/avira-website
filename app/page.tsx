@@ -275,7 +275,7 @@ export default function Gallery(){
  </>}
  {['offer','order','idea','listing'].includes(panel)&&<form onSubmit={save}>
  {panel==='offer'?<><span>{config(id,v,f)} · {cash(total)}</span>{field('price',money,'number')}</>:<>
- {panel==='listing'&&<><ArtworkPhoto t={t} photo={artPhoto} onChange={setArtPhoto} busy={busy}/>{field('type',cat,'',types.slice(1))}{field('author','Имя или псевдоним|שם או כינוי|اسم أو لقب|Name or alias')}{field('title','Название|שם היצירה|العنوان|Title')}<small>{t('Псевдоним — бесплатно. Имя — 20 ₪ за 90 дней после льгот.|כינוי חינם. שם אמיתי 20 ₪ ל-90 יום אחרי ההטבות.|الاسم المستعار مجاناً. الاسم الحقيقي 20 ₪ لكل 90 يوماً بعد المزايا.|Alias free. Real name ₪20 per 90 days after incentives.')}</small></>}
+ {panel==='listing'&&<><ArtworkPhoto t={t} photo={artPhoto} onChange={setArtPhoto} busy={busy}/>{field('type',cat,'',types.slice(1))}{field('author','Имя и фамилия|שם מלא|الاسم الكامل|Full name')}{field('title','Название|שם היצירה|العنوان|Title')}</>}
  {panel==='idea'&&<small>{t('Локальный генератор ИИ не подключён. Можно сохранить идею.|מחולל AI לא מחובר. ניתן לשמור רעיון.|المولد غير متصل. يمكنك حفظ الفكرة.|Local AI offline. Save your idea for later.')}</small>}
  {panel==='order'&&artist&&<b>{displayArtist(artist)}</b>}
  {field('description',desc,'area')}

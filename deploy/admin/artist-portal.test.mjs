@@ -27,11 +27,15 @@ test('Artist signup, review, private video with audio and owner isolation',async
  }
  assert.equal((await fetch(url)).status,403)
  const input={op:'register',phone:'+972500000000',name:'Test artist',agree:'yes',mode:'anonymous',pseudonym:'Sea'}
- const {artist}=await (await call(input)).json()
+ assert.equal((await call(input)).status,400)
+ // Pre-existing anonymous accounts must remain private.
+ store.addArtist({...input,phone:'972500000000'},'fixture','a'.repeat(64))
+ const {artist}=await (await call(null)).json()
  assert.equal(artist.status,'pending')
  assert.equal(artist.name,'Sea')
  assert.equal((await call(input)).status,409)
- assert.equal((await call({...input,name:'Second'},'b')).status,201)
+ store.addArtist({...input,name:'Second',phone:'972500000000'},'fixture','b'.repeat(64))
+ assert.equal((await call({...input,name:'Third',mode:'named'},'9')).status,201)
  const jpeg=await sharp({create:{width:240,height:160,channels:3,background:'blue'}}).jpeg().toBuffer()
  const data={op:'photo',file:new Blob([jpeg],{type:'image/jpeg'}),medium:'Oil',title:'Sea',size:'60x40',rights:'yes',artist_id:'other'}
  const {works:[work]}=await (await call(data)).json()

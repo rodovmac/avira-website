@@ -266,14 +266,15 @@ export function createPortal({ store, state, stream, body, json }) {
       id = field('id')
     if (op === 'register') {
       check(!a, 409)
+      check(field('mode') === 'named', 400)
       const phone = field('phone', 30).replace(/[+\s()-]/g, '')
       check(/^[1-9]\d{7,14}$/.test(phone) && field('agree') === 'yes')
       const artist = store.addArtist(
         {
           name: field('name'),
           phone,
-          mode: field('mode'),
-          pseudonym: field('pseudonym'),
+          mode: 'named',
+          pseudonym: '',
           bio: field('bio', 1500),
         },
         actor,

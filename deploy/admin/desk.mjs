@@ -192,6 +192,7 @@ export function createDesk({ store, state, stream, body, json }) {
       t = (s) => s.split('|')[langs.indexOf(l)]
     const v = local(d, l)
     delete v.phone
+    delete v.alias
     const p = !d.anon && d.kind !== 'profile' && profile(row.artist)
     const person = p && local(JSON.parse(p.payload), l)
     const name = d.anon
@@ -370,7 +371,6 @@ export function createDesk({ store, state, stream, body, json }) {
           name: a.name,
           phone: a.phone,
           bio: a.bio,
-          alias: a.pseudonym,
           artist: a.id,
         },
         items: db
@@ -459,6 +459,8 @@ export function createDesk({ store, state, stream, body, json }) {
       return json(res, 200, { ok: true })
     }
     ok(['draft', 'submit', 'translate'].includes(op))
+    // Reject stale anonymous forms without converting them to named listings.
+    ok(!!raw.anon === !!(before && JSON.parse(before.payload).anon), 400)
     let d = sanitize(raw, a)
     if (!id)
       ok(
