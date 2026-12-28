@@ -1734,9 +1734,7 @@ export function ArtistPortal({ t, l, legacy, directUpload, resale }) {
                             alt={selectedWork.title}
                           />
                           <h3>{selectedWork.title}</h3>
-                          <small style={{ whiteSpace: 'pre-line' }}>
-                            {selectedWork.description}
-                          </small>
+
                           <small>
                             {t(captions[selectedWork.status])}{' '}
                             {selectedWork.reason}
@@ -1808,7 +1806,14 @@ export function ArtistPortal({ t, l, legacy, directUpload, resale }) {
 
 export function PaintingDetail({ work, t, l }) {
   const [watch, set] = useState(false)
-  if (work?.card) return <PublicDesk card={work.card} t={t} l={l} />
+  if (work?.card)
+    return (
+      <PublicDesk card={work.card} t={t} l={l}>
+        {work.originalVideo && (
+          <PrivatePlayer publicWork t={t} l={l} {...work.originalVideo} />
+        )}
+      </PublicDesk>
+    )
   if (!work)
     return (
       <p>

@@ -147,13 +147,17 @@ test('workspace ownership, media, all listing types, privacy and review', async 
       )
     }
     if (d.anon) assert.equal((await save(d, 'draft')).status, 400)
-    const r = await save({...d,anon:false}, 'draft')
+    const r = await save({ ...d, anon: false }, 'draft')
     assert.equal(r.status, 200)
     const draft = await r.json()
     if (kind === 'profile') assert.equal(draft.v.alias, undefined)
     if (d.anon) {
       // Model a legacy anonymous draft without creating one through the API.
-      store.db.prepare("UPDATE desk SET payload=json_set(payload,'$.anon',json('true')) WHERE id=?").run(draft.id)
+      store.db
+        .prepare(
+          "UPDATE desk SET payload=json_set(payload,'$.anon',json('true')) WHERE id=?",
+        )
+        .run(draft.id)
       assert.equal((await save(draft, 'draft')).status, 400)
       draft.anon = true
     }
@@ -195,17 +199,22 @@ test('workspace ownership, media, all listing types, privacy and review', async 
       assert.equal(profile.v.languages, 'Hebrew, Russian')
       assert.equal(desk.profile(a.id, 'he').v.languages, 'עברית, רוסית')
       assert.equal(profile.portfolio.length, 1)
-      const directory = await fetch(base.replace('/desk','/catalog?profiles=1&lang=en'), {
-        headers: {authorization: 'Bearer ' + process.env.AVIRA_ADMIN_BRIDGE},
-      })
+      const directory = await fetch(
+        base.replace('/desk', '/catalog?profiles=1&lang=en'),
+        {
+          headers: {
+            authorization: 'Bearer ' + process.env.AVIRA_ADMIN_BRIDGE,
+          },
+        },
+      )
       assert.equal(directory.status, 200)
       const artists = await directory.json()
-      const entry = artists.find(x => x.slug === a.id)
+      const entry = artists.find((x) => x.slug === a.id)
       assert.deepEqual(entry.photos, profile.photos)
       assert.deepEqual(entry.portfolio, profile.portfolio)
       assert.equal(entry.video, profile.video)
       assert.equal(entry.bio, profile.v.bio)
-      assert(!JSON.stringify(entry).includes("Do not publish"))
+      assert(!JSON.stringify(entry).includes('Do not publish'))
       assert(!JSON.stringify(entry).includes(a.phone))
       assert(!profile.portfolio[0].includes(second))
       assert.equal(
@@ -259,4 +268,69 @@ test('workspace ownership, media, all listing types, privacy and review', async 
       200,
     )
   }
+
+  const work = store.addMedia(
+    {
+      artist_id: a.id,
+      kind: 'artwork_photo',
+      title: 'Встреча',
+      artwork_code: 'ART-12',
+      description: '25Ч35 · масло · ₪2000 · Жанровая сцена',
+      file_key: '11111111-1111-1111-1111-111111111111.jpg',
+      mime: 'image/jpeg',
+    },
+    'test',
+  )
+  store.review(
+    work.id,
+    {
+      status: 'approved',
+      version: 1,
+      rightsChecked: true,
+      contentChecked: true,
+    },
+    'test',
+  )
+  const open = { op: 'openPainting', id: work.id }
+  assert.equal((await call(open, 'b')).status, 404)
+  const draft = await (await call(open)).json()
+  assert.equal(draft.v.height, '25')
+  assert.equal(draft.v.width, '35')
+  assert.equal(draft.v.price, '2000')
+  assert.equal(draft.v.description, 'Жанровая сцена')
+  assert.equal(draft.v.technique, 'масло')
+  assert.equal(draft.photos[0], work.id)
+  assert.equal((await call(null, 'b', '?file=' + work.id)).status, 404)
+  draft.v.style = 'Реализм'
+  const saved = await (await save(draft, 'draft')).json()
+  assert.equal((await (await call(open)).json()).v.style, 'Реализм')
+  assert(!(await (await call(null)).json()).items.some((x) => x.id === work.id))
+  assert.equal((await save(draft, 'draft')).status, 409)
+  saved.v.ready = 'Сразу'
+  saved.v.pickup = true
+  saved.tr = Object.fromEntries(
+    ['he', 'ar', 'en'].map((l) => [l, { ...saved.v }]),
+  )
+  const pending = await (await save({ ...saved, rights: true })).json()
+  assert.equal(pending.status, 'pending')
+  desk.review({ ...pending, status: 'approved' }, 'test')
+  const items = await (
+    await fetch(base.replace('/desk', '/catalog?lang=ru'), {
+      headers: { authorization: 'Bearer ' + process.env.AVIRA_ADMIN_BRIDGE },
+    })
+  ).json()
+  assert.equal(items.filter((x) => x.id === work.id).length, 1)
+  assert.equal(items.find((x) => x.id === work.id).card.v.style, 'Реализм')
+  store.review(
+    work.id,
+    {
+      status: 'unpublished',
+      version: 2,
+      reason: 'removed',
+      removeArtwork: true,
+    },
+    'test',
+  )
+  assert.equal((await call(open)).status, 404)
+  assert(!desk.catalog('ru').some((x) => x.id === work.id))
 })

@@ -144,7 +144,18 @@ if(path==='/internal/catalog'&&req.method==='GET'){
     const row=video.get(work.id)
     if(row){work.video=true;work.subtitles=JSON.parse(row.subtitles||'null')}
   }
-  return json(res,200,[...desk.catalog(url.searchParams.get('lang')),...works.map(w=>localize(store.db,w,url.searchParams.get('lang')))])
+  const cards=desk.catalog(url.searchParams.get('lang'))
+  const linked=new Map(cards.map(card=>[card.id,card]))
+  const remaining=works.filter(w=>{
+    const card=linked.get(w.id)
+    if(!card)return true
+    if(w.video){
+      card.video=true
+      card.originalVideo={id:w.id,videoLocales:w.videoLocales,subtitles:w.subtitles}
+    }
+    return false
+  })
+  return json(res,200,[...cards,...remaining.map(w=>localize(store.db,w,url.searchParams.get('lang')))])
 }
 if(path==='/internal/desk')return await desk.handle(req,res,url)
 if(path==='/internal/artist')return await portal(req,res,url)

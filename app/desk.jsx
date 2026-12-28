@@ -75,7 +75,7 @@ async function api(data) {
   if (!r.ok) throw r.status
   return r.json()
 }
-export function PublicDesk({ card: c, t, l, previewOnly = false }) {
+export function PublicDesk({ card: c, t, l, previewOnly = false, children }) {
   const [index, choose] = useState(0),
     [line, sub] = useState(0)
   const v = c.v,
@@ -106,6 +106,7 @@ export function PublicDesk({ card: c, t, l, previewOnly = false }) {
           ))}
         </div>
       )}
+      {children}
       {c.video && (
         <div
           className={css.media}
@@ -706,7 +707,9 @@ export function Desk({
         setDoc({ ...res, rights: d.rights })
         set((old) => ({
           ...old,
-          items: [res, ...old.items.filter((item) => item.id !== res.id)],
+          items: linkedId
+            ? old.items
+            : [res, ...old.items.filter((item) => item.id !== res.id)],
         }))
         markDirty(false)
         msg(saved)
@@ -716,6 +719,7 @@ export function Desk({
       if (op === 'delete' || op === 'hide')
         window.dispatchEvent(new Event('avira-catalog-change'))
       await load()
+      if (d.id && d.id === linkedId) chooseWork('')
       open(null)
       msg(op === 'submit' ? status.pending : 'Готово|בוצע|تم|Done')
       top()
@@ -791,7 +795,30 @@ export function Desk({
     )
   }
   const portfolio = doc?.portfolio || []
-  const list = data?.items.filter((x) => x.kind === kind) || []
+  const linkedId = kind === 'art' ? selectedWork?.id : undefined
+  const [attempt, retryOpen] = useState(0)
+  useEffect(() => {
+    if (!linkedId) {
+      if (doc?.id && doc.id === doc.publicId) open(null)
+      return
+    }
+    let active = true
+    warn('')
+    api({ op: 'openPainting', id: linkedId, lang: langs[l] })
+      .then((d) => {
+        if (active) open(d)
+      })
+      .catch(() => {
+        if (active) warn(failed)
+      })
+    return () => {
+      active = false
+    }
+  }, [linkedId, attempt])
+  const list =
+    data?.items.filter(
+      (x) => x.kind === kind && !(kind === 'art' && x.id === x.publicId),
+    ) || []
   const loc = doc && local(doc, target)
   const anonymousName = doc?.alias || t(k === 'resale' ? seller : anonymous)
   const note = (
@@ -861,14 +888,20 @@ export function Desk({
         </div>
       )}
       {kind === 'profile' && profileInfo}
-      {kind === 'art' && selectedWork && (
+      {linkedId && !doc && (
         <>
           <button type="button" className="link" onClick={() => chooseWork('')}>
             {t(
               '‹ К списку картин|חזרה ליצירות ›|العودة إلى اللوحات ›|‹ Back to paintings',
             )}
           </button>
-          {children}
+          {err ? (
+            <button type="button" onClick={() => retryOpen((n) => n + 1)}>
+              {t('Повторить|ניסיון נוסף|إعادة المحاولة|Retry')}
+            </button>
+          ) : (
+            <p role="status">…</p>
+          )}
         </>
       )}
       {kind === 'messages' && <DeskMessages key="inbox" t={t} l={l} expanded />}
@@ -991,6 +1024,7 @@ export function Desk({
                   className="link"
                   onClick={() => {
                     if (!leave()) return
+                    if (linkedId) chooseWork('')
                     if (profile) {
                       tab('')
                       onSection?.('')
@@ -1007,7 +1041,28 @@ export function Desk({
                 {!profile && (
                   <strong>{(k === 'art' && loc.title) || t(types[k])}</strong>
                 )}
-                {k === 'art' && doc.id && (
+                {linkedId && (
+                  <>
+                    <small>
+                      {t(
+                        'Анкета картины|פרטי היצירה|بيانات اللوحة|Painting details',
+                      )}{' '}
+                      · {t(status[doc.status])}
+                    </small>
+                    <button
+                      className="secondary"
+                      type="button"
+                      onClick={() =>
+                        root.current
+                          .querySelector('[data-painting-videos]')
+                          ?.scrollIntoView({ block: 'start' })
+                      }
+                    >
+                      {t('К роликам|לסרטונים|إلى الفيديوهات|Go to videos')}
+                    </button>
+                  </>
+                )}
+                {k === 'art' && doc.id && !linkedId && (
                   <>
                     <small>{t(status[doc.status])}</small>
                     {doc.status === 'approved' && (
@@ -1565,7 +1620,14 @@ export function Desk({
                     : 'Нужны название, срок готовности, способ получения и фото. Для проекта достаточно описания и срока выполнения.|נדרשים שם, מועד מסירה, אופן קבלה ותמונה. לפרויקט אפשר תיאור ומשך ביצוע במקום תמונה.|يلزم العنوان والموعد وطريقة التسليم والصورة. للمشروع يمكن وصف ومدة بدل الصورة.|Enter title, readiness, delivery and a photo. Projects may use a description and production time instead of a photo.',
                 )}
               </small>
-              {doc.status === 'approved' && (
+              {linkedId && (
+                <p>
+                  {t(
+                    'Сохранение меняет только анкету в кабинете. Для обновления каталога отправьте её на проверку. До одобрения в каталоге останется прежняя карточка.|שמירה מעדכנת את הטופס הפרטי. שלחו לבדיקה לעדכון הקטלוג. עד לאישור תוצג הגרסה הקודמת.|يحفظ النموذج في حسابك فقط. أرسله للمراجعة لتحديث الكتالوج. تبقى النسخة السابقة حتى الموافقة.|Saving updates the private form. Submit for review to update the catalogue. The previous listing remains until approval.',
+                  )}
+                </p>
+              )}
+              {!linkedId && doc.status === 'approved' && (
                 <p>
                   {t(
                     'При сохранении опубликованная версия останется на сайте. При отправке на проверку она будет скрыта до одобрения.|שמירה משאירה את הגרסה הנוכחית באתר. שליחה לבדיקה תסתיר אותה עד לאישור.|تبقى النسخة المنشورة عند الحفظ. إرسالها للمراجعة يخفيها حتى الموافقة.|Saving keeps the current version online. Submitting for review hides it until approval.',
@@ -1614,6 +1676,24 @@ export function Desk({
                   )}
                 </div>
               </div>
+              {linkedId && (
+                <div data-painting-videos="" style={{ scrollMarginTop: 100 }}>
+                  <h3>
+                    {t(
+                      'Ролики и видеостудия|סרטונים ואולפן|الفيديوهات والاستوديو|Videos and studio',
+                    )}
+                  </h3>
+                  {dirty ? (
+                    <p>
+                      {t(
+                        'Сохраните анкету, чтобы перейти к роликам.|שמרו את הטופס כדי לעבור לסרטונים.|احفظ النموذج للانتقال إلى الفيديوهات.|Save the form to access videos.',
+                      )}
+                    </p>
+                  ) : (
+                    children
+                  )}
+                </div>
+              )}
             </div>
           )}
         </>

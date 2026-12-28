@@ -186,7 +186,62 @@ export function createDesk({ store, state, stream, body, json }) {
   db.exec(`CREATE TRIGGER IF NOT EXISTS desk_unpublish AFTER UPDATE ON artists
  WHEN NEW.status!='active' OR NEW.mode<>OLD.mode OR NEW.name<>OLD.name
  BEGIN UPDATE desk SET status='hidden', revision=revision+1 WHERE artist=NEW.id AND status IN ('pending','approved'); END;`)
-  const active = `SELECT d.*,a.name,a.mode,a.phone,a.pseudonym FROM desk d JOIN artists a ON a.id=d.artist WHERE a.status='active' AND d.status='approved'`
+  // The original painting id also identifies its extended form. Never publish two cards.
+  function openPainting(a, id, lang) {
+    const work = db
+      .prepare(
+        "SELECT * FROM media WHERE id=? AND artist_id=? AND kind='artwork_photo' AND id NOT IN (SELECT work FROM removed_artworks)",
+      )
+      .get(id, a.id)
+    ok(work && a.mode === 'named', 404)
+    const existing = get(id)
+    if (existing) {
+      ok(existing.artist === a.id && existing.kind === 'art', 404)
+      return forEditor(existing)
+    }
+    const parts = work.description.split(' · ')
+    const size = parts[0].match(
+      /^(\d+(?:[.,]\d+)?)\s*[xX×хХчЧ*]\s*(\d+(?:[.,]\d+)?)\s*(?:см|cm)?$/iu,
+    )
+    const v = { title: work.title, author: a.name, currency: 'ILS' }
+    if (parts.length >= 2 && size) {
+      v.height = size[1].replace(',', '.')
+      v.width = size[2].replace(',', '.')
+      parts.shift()
+      v.technique = parts.shift()
+      if (/^₪\d+$/.test(parts[0])) v.price = parts.shift().slice(1)
+    }
+    v.description = parts.join(' · ')
+    const text = work.title + ' ' + v.description
+    const src = /[а-яё]/i.test(text)
+      ? 'ru'
+      : /[א-ת]/.test(text)
+        ? 'he'
+        : /[ء-ي]/.test(text)
+          ? 'ar'
+          : /[a-z]/i.test(text)
+            ? 'en'
+            : langs.includes(lang)
+              ? lang
+              : 'ru'
+    const d = sanitize({ kind: 'art', state: 'sale', src, photos: [id], v }, a)
+    db.prepare('INSERT OR IGNORE INTO desk_files VALUES(?,?,?,?,?)').run(
+      id,
+      a.id,
+      work.file_key,
+      work.mime,
+      work.created,
+    )
+    db.prepare("INSERT INTO desk VALUES(?,?,'art',1,'draft',?,?,?)").run(
+      id,
+      a.id,
+      JSON.stringify(d),
+      Date.now(),
+      id,
+    )
+    return own(get(id))
+  }
+  const active = `SELECT d.*,a.name,a.mode,a.phone,a.pseudonym FROM desk d JOIN artists a ON a.id=d.artist WHERE a.status='active' AND d.status='approved' AND NOT EXISTS(SELECT 1 FROM media m WHERE m.id=d.id AND m.status<>'approved')`
   function publicCard(row, lang) {
     const d = JSON.parse(row.payload),
       l = langs.includes(lang) ? lang : 'ru',
@@ -264,7 +319,9 @@ export function createDesk({ store, state, stream, body, json }) {
       409,
     )
     ok(
-      x.status !== 'approved' || store.artist(r.artist).status === 'active',
+      x.status !== 'approved' ||
+        (store.artist(r.artist).status === 'active' &&
+          (r.public_id !== r.id || store.media(r.id).status === 'approved')),
       409,
     )
     db.prepare('UPDATE desk SET status=?,revision=revision+1 WHERE id=?').run(
@@ -375,7 +432,9 @@ export function createDesk({ store, state, stream, body, json }) {
           artist: a.id,
         },
         items: db
-          .prepare('SELECT * FROM desk WHERE artist=? ORDER BY updated DESC')
+          .prepare(
+            "SELECT * FROM desk WHERE artist=? AND id NOT IN (SELECT id FROM media WHERE artist_id=desk.artist AND kind='artwork_photo') ORDER BY updated DESC",
+          )
           .all(a.id)
           .map(forEditor),
       })
@@ -387,6 +446,8 @@ export function createDesk({ store, state, stream, body, json }) {
     }).formData()
     const op = form.get('op'),
       id = form.get('id')
+    if (op === 'openPainting')
+      return json(res, 200, openPainting(a, id, form.get('lang')))
     if (op === 'image' || op === 'video') {
       ok(!converting, 429)
       ok(
@@ -450,6 +511,13 @@ export function createDesk({ store, state, stream, body, json }) {
           (savedEdit.get(id)?.version ?? 0) === (raw.editVersion ?? 0),
         409,
       )
+    if (before && before.public_id === id) {
+      ok(
+        !db.prepare('SELECT 1 FROM removed_artworks WHERE work=?').get(id),
+        404,
+      )
+      ok(!raw.anon && op !== 'delete' && op !== 'hide', 409)
+    }
     if (op === 'delete' || op === 'hide') {
       ok(before, 404)
       if (op === 'delete') db.prepare('DELETE FROM desk WHERE id=?').run(id)
