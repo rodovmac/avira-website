@@ -106,3 +106,16 @@ dialog.artistFull>.inside{min-height:100%;padding-inline:clamp(18px,4vw,88px)}
   dialog.artistWindow .top h3{font-size:18px}
   .artistResize{width:34px;height:34px}
 }
+
+.tools,.tabs{flex-wrap:wrap}
+.sort span{color:#635e56;padding-inline-end:10px;margin-inline-end:10px;border-inline-end:1px solid #d2cfc7}
+.catalogFields details{border-bottom:1px solid #ded8ce;padding:12px 0}
+.catalogFields summary{font-weight:bold;color:#26493e}
+.catalogFields details>div,.rangePair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:end}
+.catalogFields details>div{margin-top:12px;font-size:14px}
+.catalogFields label,.catalogFields input,.catalogFields select{width:100%;min-width:0;margin:0}
+.catalogFields input,.catalogFields select{padding:8px;margin-top:5px}
+.rangePair{gap:5px}
+.filterActions{display:flex;gap:12px;position:sticky;bottom:0;background:#fffefa;padding:12px 0;z-index:1}
+.filterActions .primary{flex:1;margin:0}
+@media(max-width:540px){.catalogFields details>div{grid-template-columns:1fr}.tabs button{white-space:normal;flex:1}.tools .sort{padding:8px 10px}.tools{justify-content:flex-start}}
