@@ -186,6 +186,17 @@ test('workspace ownership, media, all listing types, privacy and review', async 
       assert.equal(profile.v.languages, 'Hebrew, Russian')
       assert.equal(desk.profile(a.id, 'he').v.languages, 'עברית, רוסית')
       assert.equal(profile.portfolio.length, 1)
+      const directory = await fetch(base.replace('/desk','/catalog?profiles=1&lang=en'), {
+        headers: {authorization: 'Bearer ' + process.env.AVIRA_ADMIN_BRIDGE},
+      })
+      assert.equal(directory.status, 200)
+      const artists = await directory.json()
+      const entry = artists.find(x => x.slug === a.id)
+      assert.deepEqual(entry.photos, profile.photos)
+      assert.deepEqual(entry.portfolio, profile.portfolio)
+      assert.equal(entry.video, profile.video)
+      assert.equal(entry.bio, profile.v.bio)
+      assert(!JSON.stringify(entry).includes(a.phone))
       assert(!profile.portfolio[0].includes(second))
       assert.equal(
         (

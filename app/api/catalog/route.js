@@ -25,7 +25,9 @@ export async function GET(request) {
             encodeURIComponent(
               new URL(request.url).searchParams.get('lang') || '',
             )
-          : '?lang=' +
+          : (new URL(request.url).searchParams.get('profiles') === '1'
+              ? '?profiles=1&lang='
+              : '?lang=') +
             encodeURIComponent(
               new URL(request.url).searchParams.get('lang') || '',
             )),

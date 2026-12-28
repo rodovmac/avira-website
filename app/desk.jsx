@@ -211,8 +211,8 @@ export function PublicDesk({ card: c, t, l, previewOnly = false }) {
         </details>
       )}
       {!c.anon && c.slug && (
-        <a className="link" href={'/artists/' + c.slug + '/?lang=' + langs[l]}>
-          {c.seller}
+        <a className="link" href={c.kind === 'resale' ? '/artists/' + c.slug + '/?lang=' + langs[l] : '/?portfolio=' + encodeURIComponent(c.slug)}>
+          {c.kind !== 'resale' && t('Профиль и портфолио|פרופיל ותיק עבודות|الملف ومعرض الأعمال|Profile & portfolio') + ' · '}{c.seller}
         </a>
       )}
       {!previewOnly && !profile && <Contact card={c} t={t} l={l} />}

@@ -89,6 +89,29 @@ if(path==='/internal/artist-contact'&&req.method==='GET'){
 if(path==='/internal/catalog'&&req.method==='GET'){
   const key=process.env.AVIRA_ADMIN_BRIDGE
   if(!key||key.length<32||req.headers.authorization!=='Bearer '+key)throw new Problem(403,'Forbidden')
+  if(url.searchParams.get('profiles')==='1'){
+    const lang=url.searchParams.get('lang')
+    const artists=store.db.prepare(`SELECT a.id,a.mode,a.name,a.bio,a.pseudonym,p.slug
+      FROM artists a JOIN public_profiles p ON p.artist_id=a.id
+      WHERE a.status='active' AND (EXISTS(
+        SELECT 1 FROM media m WHERE m.artist_id=a.id AND m.kind='artwork_photo' AND m.status='approved'
+      ) OR EXISTS(SELECT 1 FROM desk d WHERE d.artist=a.id AND d.kind='profile' AND d.status='approved'))
+      ORDER BY a.created DESC`).all()
+    return json(res,200,artists.map(a=>{
+      const anonymous=a.mode==='anonymous'
+      const profile=anonymous?null:desk.profile(a.id,lang)
+      const legacy=localize(store.db,{artist:anonymous?a.pseudonym:a.name,description:anonymous||profile?'':a.bio},lang)
+      const v=profile?.v
+      return {
+        slug:a.slug,
+        artist:[v?.first,v?.last].filter(Boolean).join(' ')||legacy.artist,
+        bio:v?.bio||legacy.description,
+        details:[v?.alias,v?.city,v?.country,v?.languages].filter(Boolean),
+        photos:profile?.photos||[],portfolio:profile?.portfolio||[],video:profile?.video||'',
+        pending:!!legacy.pending
+      }
+    }))
+  }
   const watch=url.searchParams.get('watch')
   if(watch){
     const base=approvedUpload.get(watch)

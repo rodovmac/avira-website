@@ -1782,14 +1782,9 @@ export function PaintingDetail({ work, t, l }) {
       ) : (
         <a
           className="link"
-          href={
-            '/artists/' +
-            encodeURIComponent(work.slug) +
-            '/?lang=' +
-            Object.keys(languages)[l]
-          }
+          href={'/?portfolio=' + encodeURIComponent(work.slug)}
         >
-          {work.artist}
+          {t('Профиль и портфолио|פרופיל ותיק עבודות|الملف ومعرض الأعمال|Profile & portfolio')} · {work.artist}
         </a>
       )}
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
