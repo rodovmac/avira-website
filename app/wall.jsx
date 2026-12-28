@@ -136,7 +136,7 @@ export function ReceiveWall({ t, onPhoto, artwork = false }) {
     </div>
   )
 }
-async function jpeg(file, turn = 0) {
+export async function jpeg(file, turn = 0) {
   const src = URL.createObjectURL(file)
   try {
     const img = new Image()
@@ -166,7 +166,7 @@ async function jpeg(file, turn = 0) {
     URL.revokeObjectURL(src)
   }
 }
-function Turns({ t, file, onChange, busy }) {
+export function Turns({ t, file, onChange, busy }) {
   const [pending, set] = useState(false),
     [error, fail] = useState(false)
   async function rotate(turn) {

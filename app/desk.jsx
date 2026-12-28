@@ -33,6 +33,7 @@ import {
   mergeTranslation,
 } from './desk-language.mjs'
 import { whatsappNumber } from '../lib/whatsapp-number.mjs'
+import { ReceiveProfile, portraitLabel, videoLabel } from './profile-transfer'
 import { ReceiveWall } from './wall'
 import { DeskMovie } from './desk-movie'
 import { DeskMessages, Contact } from './desk-messages'
@@ -591,6 +592,37 @@ export function Desk({
       }
     })
   }
+  function phoneMedia(kind) {
+    const video = kind === 'video'
+    return (
+      <>
+        <button
+          type="button"
+          className="secondary"
+          aria-expanded={qr === kind}
+          onClick={() => scan(qr === kind ? false : kind)}
+        >
+          {t(video ? videoLabel : portraitLabel)}
+        </button>
+        {qr === kind && (
+          <ReceiveProfile
+            key={kind}
+            kind={kind}
+            t={t}
+            onCancel={() => scan(false)}
+            onUse={(id) => {
+              patch(
+                video
+                  ? { video: id, generated: false, rights: false }
+                  : { photos: [id], rights: false },
+              )
+              scan(false)
+            }}
+          />
+        )}
+      </>
+    )
+  }
   const portfolio = doc?.portfolio || []
   const list = data?.items.filter((x) => x.kind === kind) || []
   const loc = doc && local(doc, target)
@@ -1122,15 +1154,19 @@ export function Desk({
                           }}
                         />
                       </label>
-                      <button
-                        className="secondary"
-                        onClick={() => scan(qr !== true)}
-                      >
-                        {t(
-                          'С телефона по QR|מהטלפון ב-QR|من الهاتف عبر QR|From phone via QR',
-                        )}
-                      </button>
-                      {qr === true && (
+                      {profile ? (
+                        phoneMedia('portrait')
+                      ) : (
+                        <button
+                          className="secondary"
+                          onClick={() => scan(qr !== true)}
+                        >
+                          {t(
+                            'С телефона по QR|מהטלפון ב-QR|من الهاتف عبر QR|From phone via QR',
+                          )}
+                        </button>
+                      )}
+                      {!profile && qr === true && (
                         <ReceiveWall
                           key={doc.id || k}
                           t={t}
@@ -1153,6 +1189,7 @@ export function Desk({
                       }}
                     />
                   </label>
+                  {profile && phoneMedia('video')}
                   {doc.video && (
                     <>
                       <video controls playsInline src={url(doc.video)} />
