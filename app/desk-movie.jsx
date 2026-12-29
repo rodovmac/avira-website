@@ -2,12 +2,14 @@
 import { useRef, useState, useEffect } from 'react'
 import { langs, local } from '../deploy/admin/desk-fields.mjs'
 import { SlotTarget } from './video-slots'
+import { MusicLibrary, selectedMusic } from './music-library'
 import css from './desk.module.css'
 export function DeskMovie({ t, doc, l, upload, initial, busy }) {
   const [target, destination] = useState(initial)
   const [lang, set] = useState(initial),
     [duration, time] = useState(15),
     [music, file] = useState(),
+    [fetchingMusic, loadingMusic] = useState(false),
     [volume, gain] = useState(0.35),
     [fade, blend] = useState(true),
     [running, start] = useState(false),
@@ -245,13 +247,30 @@ export function DeskMovie({ t, doc, l, upload, initial, busy }) {
           />
           {t('Плавные переходы|מעבר רך|انتقال تدريجي|Crossfade')}
         </label>
+        <MusicLibrary
+          t={t}
+          file={music}
+          disabled={running || busy}
+          loading={loadingMusic}
+          choose={(f) => {
+            file(f)
+            agree(false)
+            save(null)
+          }}
+        />
         <label>
-          {t('Музыка|מוזיקה|موسيقى|Music')}
+          {t(
+            'Загрузить свою музыку|העלאת מוזיקה משלכם|رفع موسيقاك|Upload your own music',
+          )}
           <input
             type="file"
             accept="audio/*"
+            disabled={running || busy || fetchingMusic}
             onChange={(e) => {
+              if (!e.target.files[0]) return
               file(e.target.files[0])
+              e.target.value = ''
+              save(null)
               agree(false)
             }}
           />
@@ -269,16 +288,18 @@ export function DeskMovie({ t, doc, l, upload, initial, busy }) {
                 onChange={(e) => gain(+e.target.value)}
               />
             </label>
-            <label>
-              <input
-                type="checkbox"
-                checked={rights}
-                onChange={(e) => agree(e.target.checked)}
-              />
-              {t(
-                'У меня есть права на музыку|יש לי זכויות למוזיקה|لدي حقوق الموسيقى|I have music rights',
-              )}
-            </label>
+            {!selectedMusic(music) && (
+              <label>
+                <input
+                  type="checkbox"
+                  checked={rights}
+                  onChange={(e) => agree(e.target.checked)}
+                />
+                {t(
+                  'У меня есть права на музыку|יש לי זכויות למוזיקה|لدي حقوق الموسيقى|I have music rights',
+                )}
+              </label>
+            )}
           </>
         )}
         <canvas width="720" height="960" hidden={!running} ref={canvas} />
@@ -294,7 +315,11 @@ export function DeskMovie({ t, doc, l, upload, initial, busy }) {
         ) : (
           <button
             className="secondary"
-            disabled={!!music && !rights}
+            disabled={
+              fetchingMusic ||
+              busy ||
+              (!!music && !selectedMusic(music) && !rights)
+            }
             onClick={make}
           >
             {t(

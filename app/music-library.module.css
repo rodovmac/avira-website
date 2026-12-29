@@ -1,0 +1,74 @@
+.library {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  grid-column: 1/-1;
+  background: #edf4ef;
+  border: 1px solid #d4e3d9;
+  border-radius: 16px;
+  padding: 16px;
+  color: #214739;
+  overflow-wrap: anywhere;
+}
+.library .top,
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.top {
+  justify-content: space-between;
+}
+.top strong {
+  font-size: 20px;
+}
+.top span {
+  color: white;
+  background: #234c40;
+  border-radius: 20px;
+  padding: 5px 12px;
+  font-size: 14px;
+  font-weight: bold;
+}
+.library p {
+  font-size: 14px;
+  line-height: 1.5;
+  margin: 0;
+}
+.library audio {
+  width: 100%;
+  min-width: 0;
+  height: 42px;
+}
+.fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
+  gap: 10px;
+}
+.fields label {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+.fields select {
+  min-width: 0;
+  width: 100%;
+  background: white;
+  padding: 9px;
+  border-radius: 9px;
+  border: 1px solid #b5c7bc;
+}
+.library a,
+.library summary {
+  cursor: pointer;
+  color: #235243;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.library [role='alert'] {
+  color: #942a13;
+}
+.library button:disabled {
+  opacity: 0.55;
+}

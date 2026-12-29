@@ -1,6 +1,7 @@
 'use client'
 import { useState, useEffect, useRef } from 'react'
 
+import { MusicLibrary } from './music-library'
 import { Timeline } from './studio-timeline'
 import {
   rate,
@@ -234,6 +235,22 @@ export function SoundPanel({
         return (
           <fieldset className="av-mix" key={name}>
             <legend>{title}</legend>
+            {name === 'music' && (
+              <>
+                <MusicLibrary
+                  t={t}
+                  file={track?.file}
+                  disabled={busy || recording || loading}
+                  loading={prepare}
+                  choose={(f) => choose('music', f)}
+                />
+                <small>
+                  {t(
+                    'Загрузить свою музыку|העלאת מוזיקה משלכם|رفع موسيقاك|Upload your own music',
+                  )}
+                </small>
+              </>
+            )}
             {name === 'mic' ? (
               <button
                 className="primary"
