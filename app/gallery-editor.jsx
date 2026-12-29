@@ -1,9 +1,10 @@
 'use client'
 import { useState, useRef, useEffect } from 'react'
 import { MonitorUp, QrCode } from 'lucide-react'
-import { local } from '../deploy/admin/desk-fields.mjs'
-import { SlotTarget } from './video-slots'
-import { MusicLibrary, selectedMusic } from './music-library'
+import { PaintingScript } from './painting-script'
+import { hasSpeech } from './detect-speech.mjs'
+import { names } from './video-slots'
+import { MusicLibrary, selectedMusic, autoMusic } from './music-library'
 import { ReceiveProfile } from './profile-transfer'
 import { GalleryCamera } from './gallery-camera'
 import { groups, rooms, atlasURL } from './gallery-rooms.mjs'
@@ -18,54 +19,90 @@ const frames = [
   'Графит|גרפיט|غرافيت|Graphite',
   'Белая|לבן|أبيض|White',
 ]
-const modes = [
-  'Только картина|יצירה בלבד|اللوحة فقط|Artwork only',
-  'Художник в кадре|האמן בתמונה|الفنان في المشهد|Artist on screen',
-  'Закадровый голос|קריינות|تعليق صوتي|Voice-over',
+const voiceOptions = [
+  'Без озвучки|ללא קריינות|بدون تعليق|No narration',
+  'Озвучка с ИИ · 4 языка|קריינות AI · 4 שפות|تعليق آلي · ٤ لغات|AI voice · 4 languages',
+  'Голос автора|קול האמן|صوت الفنان|Artist’s voice',
 ]
 const load = (url) => {
   const img = new Image()
   img.src = url
   return img.decode().then(() => img)
 }
-export function GalleryEditor({ doc, t, initial, busy, upload }) {
-  const [group, filter] = useState(-1),
-    [room, pick] = useState(0),
+export function GalleryEditor({ doc, t, initial, busy, slideshow, batch }) {
+  const photo = doc.photos[0]
+  const seed = Array.from(photo || '').reduce(
+    (n, c) => (n * 31 + c.charCodeAt(0)) >>> 0,
+    0,
+  )
+  const [room, pick] = useState(seed % rooms.length),
     [frame, trim] = useState(1),
+    [group, filter] = useState(-1),
     [size, scale] = useState(0.94),
-    [mode, select] = useState(0),
-    [duration, time] = useState(30),
     [move, motion] = useState(true)
-  const [target, dest] = useState(initial),
+  const [choice, select] = useState(0),
+    [duration, time] = useState(30),
+    [targets, dest] = useState(Object.keys(names)),
     [side, position] = useState('right'),
-    [remove, cut] = useState(false),
-    [qr, phone] = useState(false)
+    [remove, cut] = useState(false)
   const [media, attach] = useState(null),
-    [recording, record] = useState(false),
+    [audio, audioFile] = useState(null),
     [prompt, write] = useState(''),
-    [caption, words] = useState(local(doc, initial).caption || '')
-  const [music, file] = useState(null),
+    [qr, phone] = useState(false)
+  const [rev, approve] = useState(0),
+    [working, work] = useState(false),
+    [recording, record] = useState(false),
+    [music, file] = useState(null),
     [volume, gain] = useState(0.3),
     [loading, wait] = useState(false),
     [rights, agree] = useState(false)
   const [images, setImages] = useState(null),
     [error, warn] = useState(''),
     [clip, save] = useState(null),
-    [percent, tick] = useState(null)
+    [percent, tick] = useState(null),
+    [status, report] = useState('')
   const input = useRef(),
     canvas = useRef(),
     job = useRef(),
     player = useRef(),
-    result = useRef()
+    result = useRef(),
+    cache = useRef(new Map()),
+    stage = useRef()
+  const [original, keep] = useState(false),
+    [checking, check] = useState(false)
+  const mode = original ? 3 : choice
   useEffect(() => {
-    save(null)
-  }, [room, frame, size, move, duration, volume, mode, side, remove, music, media, caption, initial, doc.photos[0]])
+    if (!media) {
+      keep(false)
+      check(false)
+      return
+    }
+    const ctrl = new AbortController()
+    const signal = ctrl.signal
+    check(true)
+    async function detect() {
+      try {
+        const f =
+          media.blob ||
+          (await fetch(media.url, { signal }).then((r) => r.blob()))
+        const result = await hasSpeech(f, signal)
+        if (!signal.aborted) keep(result)
+      } catch {
+        if (!signal.aborted)
+          keep(
+            !!player.current?.audioTracks?.length ||
+              !!player.current?.webkitAudioDecodedByteCount,
+          )
+      } finally {
+        if (!signal.aborted) check(false)
+      }
+    }
+    detect()
+    return () => ctrl.abort()
+  }, [media])
   const running = percent !== null
-  const lock = running || recording || busy || loading
-  const value = local(doc, initial),
-    photo = doc.photos[0],
-    url = atlasURL(room)
-  const source = mode ? media?.url : null
+  const lock = checking || running || recording || busy || loading || working
+  const url = atlasURL(room)
   const scene = {
     room,
     frame,
@@ -73,23 +110,33 @@ export function GalleryEditor({ doc, t, initial, busy, upload }) {
     move,
     duration,
     side,
-    remove,
-    src: source,
-    voice: mode === 2,
-    presenter: mode === 1 && !!source,
-    music,
+    remove: !!media && remove,
+    src: media?.url,
+    original: mode === 3,
+    presenter: !!media,
     volume,
-    title: value.title,
-    author: value.author,
-    lang: initial,
-    lines: caption.match(/.{1,47}(?:\s|$)|\S{1,47}/gu) || [],
+    plain: true,
   }
-  useEffect(
-    () => () => {
-      job.current?.abort()
-    },
-    [],
-  )
+  useEffect(() => {
+    save(null)
+  }, [
+    room,
+    frame,
+    size,
+    move,
+    duration,
+    volume,
+    mode,
+    side,
+    remove,
+    music,
+    media,
+    audio,
+    initial,
+    photo,
+    rev,
+  ])
+  useEffect(() => () => job.current?.abort(), [])
   useEffect(
     () => () => {
       if (media?.blob) URL.revokeObjectURL(media.url)
@@ -98,8 +145,12 @@ export function GalleryEditor({ doc, t, initial, busy, upload }) {
   )
   useEffect(
     () => () => {
-      if (clip) URL.revokeObjectURL(clip.url)
+      if (audio) URL.revokeObjectURL(audio.url)
     },
+    [audio],
+  )
+  useEffect(
+    () => () => clip?.forEach((c) => URL.revokeObjectURL(c.url)),
     [clip],
   )
   useEffect(() => {
@@ -117,7 +168,7 @@ export function GalleryEditor({ doc, t, initial, busy, upload }) {
           if (live)
             warn(
               t(
-                'Фото недоступно|התמונה אינה זמינה|الصورة غير متاحة|Image unavailable',
+                'Фото недоступно|תמונה לא זמינה|الصورة غير متاحة|Image unavailable',
               ),
             )
         })
@@ -125,7 +176,7 @@ export function GalleryEditor({ doc, t, initial, busy, upload }) {
       live = false
     }
   }, [url, photo])
-  useEffect(() => {
+  function refresh() {
     if (!running && images && canvas.current)
       paintGallery(
         canvas.current.getContext('2d'),
@@ -133,28 +184,29 @@ export function GalleryEditor({ doc, t, initial, busy, upload }) {
         images.art,
         scene,
         0,
-        mode === 1 ? player.current : null,
+        media ? player.current : null,
       )
-  })
+  }
   useEffect(() => {
-    if (!doc.id || !photo) return
-    let active = true
-    fetch('/api/desk?script=1', {
-      method: 'POST',
-      headers: { 'x-avira': '1', 'content-type': 'application/json' },
-      body: JSON.stringify({ id: doc.id, photo, op: 'load', lang: initial }),
-    })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((x) => {
-        if (active && x?.approved && x.narration) write((old) => old || x.narration)
-      })
-      .catch(() => {})
-    return () => {
-      active = false
-    }
-  }, [doc.id, photo, initial])
+    refresh()
+  })
   function changeMedia(f) {
-    if (f && mode === 0) select(1)
+    if (
+      f &&
+      typeof f !== 'string' &&
+      (f.size > 104857600 ||
+        !(
+          /\.(mov|mp4|webm)$/i.test(f.name || '') ||
+          /^video\/(mp4|webm|quicktime)/i.test(f.type)
+        ))
+    ) {
+      warn(
+        t(
+          'Проверьте формат и размер видео.|בדקו פורמט וגודל.|تحقق من حجم ونوع الفيديو.|Check video format and size.',
+        ),
+      )
+      return
+    }
     attach(
       f
         ? typeof f === 'string'
@@ -162,46 +214,82 @@ export function GalleryEditor({ doc, t, initial, busy, upload }) {
           : { url: URL.createObjectURL(f), blob: f }
         : null,
     )
+    keep(false)
     phone(false)
     warn('')
-    save(null)
-  }
-  function refresh() {
-    if (!running && images && mode === 1 && player.current)
-      paintGallery(
-        canvas.current.getContext('2d'),
-        images.atlas,
-        images.art,
-        scene,
-        0,
-        player.current,
-      )
   }
   async function make() {
-    player.current?.pause()
+    const ctrl = (job.current = new AbortController())
+    const signal = ctrl.signal
+    document
+      .querySelectorAll('dialog[open] video, dialog[open] audio')
+      .forEach((el) => el.pause())
     save(null)
     warn('')
     tick(0)
+    report('')
+    stage.current.open = true
     canvas.current.scrollIntoView({ block: 'center' })
-    const ctrl = (job.current = new AbortController())
     try {
-      const blob = await exportClip(
+      const bed = music || (await autoMusic(seed, signal))
+      const voices = []
+      if (mode === 1) {
+        for (const lang of ['ru', 'en', 'he', 'ar']) {
+          const key = [doc.id, photo, initial, rev, lang].join(':')
+          report(
+            t('Озвучка|קריינות|التعليق|Narration') +
+              ' · ' +
+              lang.toUpperCase() +
+              ' · ' +
+              (voices.length + 1) +
+              '/4',
+          )
+          if (!cache.current.has(key)) {
+            const r = await fetch('/api/desk?script=1', {
+              signal,
+              method: 'POST',
+              headers: { 'x-avira': '1', 'content-type': 'application/json' },
+              body: JSON.stringify({
+                id: doc.id,
+                photo,
+                lang: initial,
+                op: 'speech',
+                rev,
+                target: lang,
+              }),
+            })
+            if (!r.ok) throw r.status
+            cache.current.set(key, await r.blob())
+          }
+          voices.push({ lang, file: cache.current.get(key) })
+        }
+      } else
+        voices.push({ lang: initial, file: mode === 2 ? audio.blob : null })
+      signal.throwIfAborted()
+      report(t('Монтаж|עריכה|مونتاج|Rendering'))
+      const out = await exportClip(
         canvas.current,
-        { ...scene, ...images },
+        { ...scene, ...images, voices, music: bed },
         ctrl,
         tick,
       )
-      if (!ctrl.signal.aborted) {
-        save({ url: URL.createObjectURL(blob), blob })
+      if (!signal.aborted) {
+        save(out.map((c) => ({ ...c, url: URL.createObjectURL(c.blob) })))
         requestAnimationFrame(() =>
           result.current?.scrollIntoView({ block: 'center' }),
         )
       }
-    } catch {
-      if (!ctrl.signal.aborted)
+    } catch (e) {
+      if (!signal.aborted)
         warn(
           t(
-            'Не удалось создать клип. Оставьте вкладку открытой, проверьте видео или отключите удаление фона.|לא ניתן ליצור סרטון. השאירו את הלשונית פתוחה, בדקו את הסרטון או בטלו הסרת רקע.|تعذر إنشاء المقطع. أبق الصفحة مفتوحة وتحقق من الفيديو أو أوقف إزالة الخلفية.|Could not render. Keep this tab visible, check the video or disable background removal.',
+            e === 429
+              ? 'Лимит озвучки. Попробуйте позже, оставив редактор открытым. Готовые дорожки сохранятся.|מגבלת קריינות. נסו מאוחר יותר בלי לסגור.|بلغت الحد. أعد المحاولة دون الإغلاق.|Voice quota reached. Retry later without closing to reuse completed tracks.'
+              : e === 422
+                ? 'Запись слишком длинная. Сократите текст или запись.|קצרו את הטקסט או ההקלטה.|قصّر النص أو التسجيل.|Shorten the text or recording.'
+                : e === 409
+                  ? 'Откройте картину заново и утвердите текст.|פתחו מחדש ואשרו את הטקסט.|أعد الفتح واعتمد النص.|Reopen and approve the text.'
+                  : 'Не удалось собрать клип. Проверьте файлы и соединение, оставьте вкладку открытой и повторите.|לא ניתן ליצור סרטון. בדקו חיבור וקבצים והשאירו לשונית פתוחה.|تحقق من الاتصال والملفات واترك الصفحة مفتوحة.|Check files and connection. Keep the tab visible and retry.',
           ),
         )
     } finally {
@@ -213,202 +301,163 @@ export function GalleryEditor({ doc, t, initial, busy, upload }) {
     return (
       <p>
         {t(
-          'Добавьте фото картины.|הוסיפו תמונה.|أضف صورة اللوحة.|Add an artwork photo.',
+          'Добавьте фото картины.|הוסיפו תמונה.|أضف صورة اللوحة.|Add a photo of the artwork.',
         )}
       </p>
     )
   return (
     <section className={s.gallery}>
-      <div className={s.sources}>
-        <strong>
-          {t('Загрузить видео для монтажа|העלאת סרטון לעריכה|تحميل فيديو للمونتاج|Upload video for editing')}
-        </strong>
-        <div className={s.controls}>
-          <input
-            ref={input}
-            type="file"
-            hidden
-            style={{ display: 'none' }}
-            disabled={lock}
-            accept={mode === 2 ? 'audio/*,video/*' : 'video/*'}
-            onChange={(e) => {
-              const f = e.target.files[0]
-              if (f) changeMedia(f)
-              e.target.value = ''
-            }}
-          />
-          <button
-            type="button"
-            className="primary"
-            disabled={lock}
-            onClick={() => input.current.click()}
-          >
-            <MonitorUp size={19} aria-hidden="true" />
-            {t('С компьютера|מהמחשב|من الكمبيوتر|From computer')}
-          </button>
-          <button
-            className="secondary"
-            type="button"
-            disabled={lock}
-            aria-expanded={qr}
-            onClick={() => phone(!qr)}
-          >
-            <QrCode size={19} aria-hidden="true" />
-            {t('С телефона по QR-коду|מהטלפון בקוד QR|من الهاتف برمز QR|From phone via QR code')}
-          </button>
-        </div>
-        {qr && (
-          <ReceiveProfile
-            kind="video"
-            artwork
-            t={t}
-            disabled={lock}
-            onUse={changeMedia}
-            onCancel={() => phone(false)}
-          />
-        )}
-        {media && mode !== 0 && (
-          <small role="status">
-            {t('Запись добавлена|ההקלטה נוספה|تمت إضافة التسجيل|Recording added')} · {t(modes[mode])}
-          </small>
-        )}
-      </div>
-      <div className={s.layout}>
-        <div className={s.stage}>
-          <canvas
-            ref={canvas}
-            width={720}
-            height={960}
-            aria-label={t(rooms[room][1])}
-          />
-          <strong>{t(rooms[room][1])}</strong>
-          {running && (
-            <>
-              <progress value={percent} max={100} />
+      <details className={s.step} hidden={original} open>
+        <summary>
+          1 · {t('Озвучка|קריינות|التعليق الصوتي|Narration')}{' '}
+          <small>{t(voiceOptions[choice])}</small>
+        </summary>
+        <div className={s.settings}>
+          <div className={s.actions}>
+            {voiceOptions.map((x, i) => (
               <button
                 type="button"
-                className="secondary"
-                onClick={() => job.current?.abort()}
+                key={i}
+                disabled={lock}
+                aria-pressed={mode === i}
+                onClick={() => select(i)}
               >
-                {t('Остановить|עצירה|إيقاف|Stop')} · {percent}%
+                {t(x)}
               </button>
+            ))}
+          </div>
+          {choice === 1 && (
+            <>
+              <small>
+                {t(
+                  'Один утверждённый текст для четырёх роликов · русский, английский, иврит и арабский|טקסט אחד לארבעה סרטונים · רוסית, אנגלית, עברית וערבית|نص واحد لأربعة فيديوهات · الروسية والإنجليزية والعبرية والعربية|One approved text for four videos · Russian, English, Hebrew and Arabic',
+                )}
+              </small>
+              <PaintingScript
+                key={[doc.id, photo, initial].join(':')}
+                id={doc.id}
+                photo={photo}
+                lang={initial}
+                t={t}
+                disabled={running || busy}
+                onWorking={work}
+                onApproved={approve}
+              />
+            </>
+          )}
+          {choice === 2 && (
+            <>
+              <label>
+                {t(
+                  'Телесуфлёр · по желанию|טלפרומפטר · לא חובה|الملقن · اختياري|Optional teleprompter',
+                )}
+                <textarea
+                  value={prompt}
+                  disabled={lock}
+                  onChange={(e) => write(e.target.value)}
+                />
+              </label>
+              {!running && !busy && (
+                <GalleryCamera
+                  voice
+                  t={t}
+                  duration={85}
+                  text={prompt}
+                  onBusy={record}
+                  onFile={(f) =>
+                    audioFile({ blob: f, url: URL.createObjectURL(f) })
+                  }
+                />
+              )}
+              {audio && <audio src={audio.url} controls />}
+              <small>
+                {t(
+                  'До 85 секунд. Один голос для всех выбранных языков.|עד 85 שניות. קול אחד לכל השפות שנבחרו.|حتى 85 ثانية. صوت واحد لكل اللغات المحددة.|Up to 85 seconds. One recording for all selected languages.',
+                )}
+              </small>
             </>
           )}
         </div>
-        <fieldset disabled={lock} className={s.settings}>
-          <label>
-            {t('Интерьер|חלל|الداخلية|Interior')}
-            <select
-              value={group}
-              onChange={(e) => {
-                const g = +e.target.value
-                filter(g)
-                if (g !== -1 && rooms[room][0] !== g)
-                  pick(rooms.findIndex((r) => r[0] === g))
-              }}
-            >
-              <option value="-1">
-                {t('Все интерьеры|כל החללים|كل الأماكن|All interiors')} · 30
-              </option>
-              {groups.map((g, i) => (
-                <option key={i} value={i}>
-                  {t(g)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <div className={s.rooms}>
-            {rooms.map(
-              ([g, label], i) =>
-                (group === -1 || group === g) && (
-                  <button
-                    type="button"
-                    aria-pressed={i === room}
-                    key={i}
-                    onClick={() => pick(i)}
-                  >
-                    <span
-                      style={{
-                        backgroundImage: 'url(' + atlasURL(i) + ')',
-                        backgroundPosition:
-                          ((i % 4) * 100) / 3 +
-                          '% ' +
-                          (i % 8 < 4 ? 0 : 100) +
-                          '%',
-                      }}
-                    />
-                    {t(label)}
-                  </button>
-                ),
+      </details>
+      <details className={s.step}>
+        <summary>
+          2 · {t('Видео автора|סרטון האמן|فيديو الفنان|Artist video')}{' '}
+          <small>
+            {media ? '✓' : t('Без видео|ללא סרטון|بدون فيديو|No video')}
+          </small>
+        </summary>
+        <div className={s.settings}>
+          <small>
+            {t(
+              'MP4, MOV, WebM · до 90 секунд, 100 МБ. При обнаружении речи отдельная озвучка скрывается.|MP4, MOV, WebM · עד 90 שניות, 100 MB. בזיהוי דיבור הקריינות מוסתרת.|MP4, MOV, WebM · حتى 90 ثانية، 100 MB. يختفي التعليق عند رصد الكلام.|MP4, MOV, WebM · up to 90 seconds, 100 MB. Speech hides separate narration.',
             )}
-          </div>
+          </small>
           <div className={s.controls}>
-            <label>
-              {t('Рама|מסגרת|الإطار|Frame')}
-              <select value={frame} onChange={(e) => trim(+e.target.value)}>
-                {frames.map((x, i) => (
-                  <option key={i} value={i}>
-                    {t(x)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              {t('Размер картины|גודל היצירה|حجم اللوحة|Art size')}
-              <input
-                type="range"
-                min=".55"
-                max="1"
-                step=".01"
-                value={size}
-                onChange={(e) => scale(+e.target.value)}
-              />
-            </label>
-          </div>
-          <label>
             <input
-              type="checkbox"
-              checked={move}
-              onChange={(e) => motion(e.target.checked)}
-            />{' '}
-            {t('Плавное приближение|תקריב הדרגתי|تقريب تدريجي|Slow zoom')}
-          </label>
-        </fieldset>
-      </div>
-      <div className={s.controls}>
-        <label>
-          {t('Формат клипа|סוג הסרטון|نوع الفيديو|Clip style')}
-          <select
-            value={mode}
-            disabled={lock}
-            onChange={(e) => {
-              select(+e.target.value)
-              phone(false)
-              save(null)
-            }}
-          >
-            {modes.map((x, i) => (
-              <option key={i} value={i}>
-                {t(x)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          {t('Длительность, с|משך בשניות|المدة بالثواني|Seconds')}
-          <select
-            disabled={lock}
-            value={duration}
-            onChange={(e) => time(+e.target.value)}
-          >
-            {[10, 15, 30, 45, 60].map((n) => (
-              <option key={n}>{n}</option>
-            ))}
-          </select>
-        </label>
-      </div>
-      {mode !== 0 && (
-        <>
+              ref={input}
+              type="file"
+              hidden
+              style={{ display: 'none' }}
+              disabled={lock}
+              accept="video/mp4,video/quicktime,video/webm,.mov"
+              onChange={(e) => {
+                const f = e.target.files[0]
+                if (f) changeMedia(f)
+                e.target.value = ''
+              }}
+            />
+            <button
+              type="button"
+              className="primary"
+              disabled={lock}
+              onClick={() => input.current.click()}
+            >
+              <MonitorUp size={19} aria-hidden="true" />
+              {t('С компьютера|מהמחשב|من الكمبيوتر|From computer')}
+            </button>
+            <button
+              className="secondary"
+              type="button"
+              disabled={lock}
+              aria-expanded={qr}
+              onClick={() => phone(!qr)}
+            >
+              <QrCode size={19} aria-hidden="true" />
+              {t(
+                'С телефона по QR-коду|מהטלפון בקוד QR|من الهاتف برمز QR|From phone via QR code',
+              )}
+            </button>
+          </div>
+          {qr && (
+            <ReceiveProfile
+              kind="video"
+              artwork
+              t={t}
+              disabled={lock}
+              onUse={changeMedia}
+              onCancel={() => phone(false)}
+            />
+          )}
+          {checking && (
+            <small role="status">
+              {t(
+                'Проверяем речь в видео…|בדיקת דיבור…|فحص الكلام…|Checking for speech…',
+              )}
+            </small>
+          )}
+          {media && !checking && (
+            <label className={s.check}>
+              <input
+                type="checkbox"
+                checked={original}
+                onChange={(e) => keep(e.target.checked)}
+                disabled={lock}
+              />
+              {t(
+                'В видео есть речь · сохранить исходный звук|יש דיבור בסרטון · שמירת השמע המקורי|الفيديو يحتوي كلامًا · احتفظ بالصوت الأصلي|Video contains speech · retain original audio',
+              )}
+            </label>
+          )}
           {media && (
             <>
               <video
@@ -416,6 +465,18 @@ export function GalleryEditor({ doc, t, initial, busy, upload }) {
                 controls
                 playsInline
                 src={media.url}
+                onLoadedMetadata={(e) => {
+                  const d = e.currentTarget.duration
+                  if (d > 90.05) {
+                    changeMedia(null)
+                    warn(
+                      t(
+                        'Видео длиннее 90 секунд|הסרטון ארוך מ-90 שניות|أطول من 90 ثانية|Video exceeds 90 seconds',
+                      ),
+                    )
+                  } else if (Number.isFinite(d))
+                    time(Math.max(10, Math.min(90, Math.ceil(d))))
+                }}
                 onLoadedData={refresh}
                 onSeeked={refresh}
                 onError={() =>
@@ -436,7 +497,7 @@ export function GalleryEditor({ doc, t, initial, busy, upload }) {
               </button>
             </>
           )}
-          {mode === 1 && (
+          {media && (
             <div className={s.controls}>
               <label>
                 {t(
@@ -464,136 +525,302 @@ export function GalleryEditor({ doc, t, initial, busy, upload }) {
               </label>
             </div>
           )}
-          <label>
-            {t(
-              'Телесуфлёр · текст для чтения|טלפרומפטר · טקסט לקריאה|الملقن · نص للقراءة|Teleprompter · reading text',
-            )}
-            <textarea
-              rows={4}
-              dir="auto"
-              disabled={lock}
-              value={prompt}
-              onChange={(e) => write(e.target.value)}
-            />
-          </label>
-          {!running && !busy && (
-            <GalleryCamera
-              voice={mode === 2}
-              t={t}
-              duration={duration}
-              text={prompt}
-              onBusy={record}
-              onFile={changeMedia}
-            />
-          )}
+        </div>
+      </details>
+      <details className={s.step}>
+        <summary>
+          3 · {t('Музыка|מוזיקה|الموسيقى|Music')}{' '}
           <small>
-            {t(
-              'Запись обрезается по длине клипа. Для съёмки держитесь в центре кадра.|ההקלטה נחתכת לאורך הסרטון. הישארו במרכז הפריים.|يقص التسجيل حسب المدة. ابق وسط الإطار.|Recording is trimmed to clip length. Stay centered in the frame.',
-            )}
+            {music
+              ? '✓'
+              : t(
+                  'Автоматически · CC0|אוטומטי · CC0|تلقائي · CC0|Automatic · CC0',
+                )}
           </small>
-        </>
-      )}
-      <label>
-        {t('Текст на экране|טקסט על המסך|نص على الشاشة|On-screen text')}
-        <textarea
-          dir="auto"
-          rows={2}
-          maxLength={1200}
-          disabled={lock}
-          value={caption}
-          onChange={(e) => words(e.target.value)}
-        />
-      </label>
-      <MusicLibrary
-        file={music}
-        choose={(f) => {
-          file(f)
-          agree(false)
-          save(null)
-        }}
-        t={t}
-        disabled={lock}
-        loading={wait}
-      />
-      <label>
-        {t('Своя музыка|מוזיקה אישית|موسيقاك|Own music')}
-        <input
-          type="file"
-          accept="audio/*"
-          disabled={lock}
-          onChange={(e) => {
-            if (e.target.files[0]) {
-              file(e.target.files[0])
+        </summary>
+        <div className={s.settings}>
+          <MusicLibrary
+            automatic
+            file={music}
+            choose={(f) => {
+              file(f)
               agree(false)
               save(null)
-            }
-            e.target.value = ''
-          }}
-        />
-      </label>
-      {music && (
-        <>
+            }}
+            t={t}
+            disabled={lock}
+            loading={wait}
+          />
           <label>
-            {t('Громкость музыки|עוצמת מוזיקה|مستوى الموسيقى|Music level')}
+            {t('Своя музыка|מוזיקה אישית|موسيقاك|Own music')}
             <input
-              type="range"
-              min="0"
-              max="1"
-              step=".01"
-              value={volume}
+              type="file"
+              accept="audio/*"
               disabled={lock}
-              onChange={(e) => gain(+e.target.value)}
+              onChange={(e) => {
+                if (e.target.files[0]) {
+                  file(e.target.files[0])
+                  agree(false)
+                  save(null)
+                }
+                e.target.value = ''
+              }}
             />
           </label>
-          {!selectedMusic(music) && (
-            <label>
-              <input
-                type="checkbox"
-                checked={rights}
-                onChange={(e) => agree(e.target.checked)}
-              />
-              {t(
-                'У меня есть права на музыку|יש לי זכויות למוזיקה|لدي حقوق الموسيقى|I have music rights',
+          {music && (
+            <>
+              <label>
+                {t('Громкость музыки|עוצמת מוזיקה|مستوى الموسيقى|Music level')}
+                <input
+                  type="range"
+                  min="0"
+                  max="1"
+                  step=".01"
+                  value={volume}
+                  disabled={lock}
+                  onChange={(e) => gain(+e.target.value)}
+                />
+              </label>
+              {!selectedMusic(music) && (
+                <label>
+                  <input
+                    type="checkbox"
+                    disabled={lock}
+                    checked={rights}
+                    onChange={(e) => agree(e.target.checked)}
+                  />
+                  {t(
+                    'У меня есть права на музыку|יש לי זכויות למוזיקה|لدي حقوق الموسيقى|I have music rights',
+                  )}
+                </label>
               )}
-            </label>
+            </>
           )}
-        </>
-      )}
+        </div>
+      </details>
+      <details className={s.step} ref={stage}>
+        <summary>
+          4 · {t('Шаблон|תבנית|القالب|Template')}{' '}
+          <small>{t(rooms[room][1])}</small>
+        </summary>
+        <div className={s.settings}>
+          <label>
+            {t(
+              'Длительность, с · продлим до конца озвучки|משך בשניות · מתארך לפי הקריינות|المدة بالثواني · تمتد لنهاية التعليق|Seconds · extended to fit speech',
+            )}
+            <select
+              disabled={lock}
+              value={duration}
+              onChange={(e) => time(+e.target.value)}
+            >
+              {Array.from(new Set([10, 15, 30, 45, 60, 90, duration]))
+                .sort((a, b) => a - b)
+                .map((n) => (
+                  <option key={n}>{n}</option>
+                ))}
+            </select>
+          </label>
+          {doc.photos.length > 1 && (
+            <button
+              type="button"
+              className="secondary"
+              disabled={lock}
+              onClick={slideshow}
+            >
+              {t(
+                'Открыть отдельный редактор слайд-шоу|עורך מצגות נפרד|محرر الشرائح المنفصل|Open separate slideshow editor',
+              )}
+            </button>
+          )}
+          <div className={s.layout}>
+            <div className={s.stage}>
+              <canvas
+                ref={canvas}
+                width={720}
+                height={960}
+                aria-label={t(rooms[room][1])}
+              />
+              <strong>{t(rooms[room][1])}</strong>
+            </div>
+            <fieldset disabled={lock} className={s.settings}>
+              <label>
+                {t('Интерьер|חלל|الداخلية|Interior')}
+                <select
+                  value={group}
+                  onChange={(e) => {
+                    const g = +e.target.value
+                    filter(g)
+                    if (g !== -1 && rooms[room][0] !== g)
+                      pick(rooms.findIndex((r) => r[0] === g))
+                  }}
+                >
+                  <option value="-1">
+                    {t('Все интерьеры|כל החללים|كل الأماكن|All interiors')} · 30
+                  </option>
+                  {groups.map((g, i) => (
+                    <option key={i} value={i}>
+                      {t(g)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <div className={s.rooms}>
+                {rooms.map(
+                  ([g, label], i) =>
+                    (group === -1 || group === g) && (
+                      <button
+                        type="button"
+                        aria-pressed={i === room}
+                        key={i}
+                        onClick={() => pick(i)}
+                      >
+                        <span
+                          style={{
+                            backgroundImage: 'url(' + atlasURL(i) + ')',
+                            backgroundPosition:
+                              ((i % 4) * 100) / 3 +
+                              '% ' +
+                              (i % 8 < 4 ? 0 : 100) +
+                              '%',
+                          }}
+                        />
+                        {t(label)}
+                      </button>
+                    ),
+                )}
+              </div>
+              <div className={s.controls}>
+                <label>
+                  {t('Рама|מסגרת|الإطار|Frame')}
+                  <select value={frame} onChange={(e) => trim(+e.target.value)}>
+                    {frames.map((x, i) => (
+                      <option key={i} value={i}>
+                        {t(x)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  {t('Размер картины|גודל היצירה|حجم اللوحة|Art size')}
+                  <input
+                    type="range"
+                    min=".55"
+                    max="1"
+                    step=".01"
+                    value={size}
+                    onChange={(e) => scale(+e.target.value)}
+                  />
+                </label>
+              </div>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={move}
+                  onChange={(e) => motion(e.target.checked)}
+                />{' '}
+                {t('Плавное приближение|תקריב הדרגתי|تقريب تدريجي|Slow zoom')}
+              </label>
+            </fieldset>
+          </div>
+        </div>
+      </details>
       <small>
         {t(
-          'Во время монтажа оставьте вкладку открытой.|השאירו לשונית זו פתוחה בעת העריכה.|أبقِ الصفحة مفتوحة أثناء التحرير.|Keep this tab visible while rendering.',
+          'Оставьте вкладку открытой до конца монтажа. Видео автора обрезается по длине клипа.|השאירו את הלשונית פתוחה. סרטון האמן ייחתך לפי האורך.|اترك الصفحة مفتوحة. يُقص فيديو الفنان حسب المدة.|Keep this tab visible. Artist video is trimmed to clip length.',
         )}
       </small>
-      <button
-        className="primary"
-        type="button"
-        onClick={make}
-        disabled={
-          lock ||
-          !images ||
-          (mode !== 0 && !source) ||
-          (mode === 1 && media?.blob?.type.startsWith('audio/')) ||
-          !!(music && !rights && !selectedMusic(music))
-        }
-      >
-        {t(
-          'Создать и просмотреть клип|יצירת סרטון ותצוגה|إنشاء ومعاينة المقطع|Render and preview clip',
-        )}
-      </button>
+      {running ? (
+        <button
+          type="button"
+          className="secondary"
+          onClick={() => job.current?.abort()}
+        >
+          {status} · {percent}% · {t('Остановить|עצירה|إيقاف|Stop')}
+        </button>
+      ) : (
+        <button
+          type="button"
+          disabled={
+            lock ||
+            !images ||
+            (mode === 1 && !rev) ||
+            (mode === 2 && !audio) ||
+            (mode === 3 && !media) ||
+            !!(music && !rights && !selectedMusic(music))
+          }
+          className="primary"
+          onClick={make}
+        >
+          {t('Сгенерировать ролик|יצירת סרטון|إنشاء الفيديو|Generate video')}
+        </button>
+      )}
       {error && <p role="alert">{error}</p>}
       {clip && (
-        <div ref={result} className={s.result}>
-          <video controls playsInline src={clip.url} />
-          <SlotTarget value={target} onChange={dest} t={t} disabled={lock} />
+        <div className={s.result} ref={result}>
+          <div className={s.controls}>
+            {clip.map((c) => (
+              <div key={c.lang}>
+                {clip.length > 1 && <strong>{t(names[c.lang])}</strong>}
+                <video playsInline controls src={c.url} />
+              </div>
+            ))}
+          </div>
+          <fieldset disabled={lock} className={s.settings}>
+            <legend>
+              {t(
+                'Языки сайта для загрузки|שפות האתר להעלאה|لغات الموقع للتحميل|Website languages for upload',
+              )}
+            </legend>
+            {clip.length === 1 && (
+              <small>
+                {t(
+                  'Один ролик без перевода во всех отмеченных ячейках.|אותו סרטון ללא תרגום בכל המשבצות שנבחרו.|نفس الفيديو دون ترجمة في الخانات المحددة.|Same video without translation in every selected slot.',
+                )}
+              </small>
+            )}
+            <div className={s.actions}>
+              {Object.keys(names).map((lang) => (
+                <label key={lang} className={s.check}>
+                  <input
+                    type="checkbox"
+                    checked={targets.includes(lang)}
+                    onChange={(e) =>
+                      dest(
+                        e.target.checked
+                          ? [...targets, lang]
+                          : targets.filter((x) => x !== lang),
+                      )
+                    }
+                  />
+                  {t(names[lang])}
+                </label>
+              ))}
+            </div>
+          </fieldset>
           <button
             type="button"
             className="primary"
-            disabled={lock}
-            onClick={() => upload(clip.blob, initial, target)}
+            disabled={lock || targets.length === 0}
+            onClick={async () => {
+              const ok = await batch(
+                targets.map((lang) => ({
+                  lang,
+                  blob: (clip.length === 1
+                    ? clip[0]
+                    : clip.find((c) => c.lang === lang)
+                  ).blob,
+                })),
+              )
+              if (ok === false)
+                warn(
+                  t(
+                    'Загрузка не завершена. Проверьте файлы и повторите.|ההעלאה לא הסתיימה.|لم يكتمل التحميل.|Upload incomplete. Check files and retry.',
+                  ),
+                )
+            }}
           >
-            {t(
-              'Добавить ролик в карточку|הוספת סרטון לכרטיס|إضافة الفيديو للبطاقة|Attach video to card',
-            )}
+            {t('Загрузить|העלאה|تحميل|Upload')}
+            {' · ' + targets.length}
           </button>
         </div>
       )}

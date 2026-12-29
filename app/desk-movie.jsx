@@ -5,7 +5,7 @@ import { GalleryEditor } from './gallery-editor'
 import { SlotTarget } from './video-slots'
 import { MusicLibrary, selectedMusic } from './music-library'
 import css from './desk.module.css'
-export function DeskMovie({ t, doc, l, upload, initial, busy }) {
+export function DeskMovie({ t, doc, l, upload, initial, busy, batch }) {
   const [gallery, mode] = useState(true)
   const [target, destination] = useState(initial)
   const [lang, set] = useState(initial),
@@ -198,188 +198,181 @@ export function DeskMovie({ t, doc, l, upload, initial, busy }) {
   }
   return (
     <>
-      <div className={css.row}>
-        <button
-          type="button"
-          className={gallery ? 'primary' : 'secondary'}
-          aria-pressed={gallery}
-          disabled={running || busy}
-          onClick={() => mode(true)}
-        >
-          {t(
-            'Виртуальная галерея|גלריה וירטואלית|معرض افتراضي|Virtual gallery',
-          )}
-        </button>
-        <button
-          type="button"
-          className={!gallery ? 'primary' : 'secondary'}
-          aria-pressed={!gallery}
-          disabled={running || busy}
-          onClick={() => mode(false)}
-        >
-          {t('Слайд-шоу|מצגת|عرض شرائح|Slideshow')}
-        </button>
-      </div>
       {gallery ? (
-        <GalleryEditor {...{ doc, t, initial, busy, upload }} />
+        <GalleryEditor
+          {...{ doc, t, initial, busy, batch }}
+          slideshow={() => mode(false)}
+        />
       ) : (
-        <details open>
-          <summary>
+        <>
+          <button
+            type="button"
+            className="secondary"
+            disabled={running || busy}
+            onClick={() => mode(true)}
+          >
             {t(
-              'Видеоредактор · слайд-шоу|עריכת סרטון · מצגת|محرر فيديو · شرائح|Video editor · slideshow',
+              'Вернуться в редактор|חזרה לעורך|العودة إلى المحرر|Return to editor',
             )}
-          </summary>
-          <div className={css.box}>
-            <SlotTarget
-              value={target}
-              onChange={destination}
-              t={t}
-              disabled={running || busy}
-            />
-            <small>
+          </button>
+          <details open>
+            <summary>
               {t(
-                'Порядок кадров соответствует фото. Добавьте заголовок, технику и текст выше. Во время записи оставьте вкладку открытой.|הסדר לפי התמונות. הוסיפו כותרת, טכניקה וטקסט למעלה. השאירו לשונית פתוחה.|ترتيب الصور كما في الأعلى. أضف العنوان والتقنية والنص واترك الصفحة مفتوحة.|Uses the photo order, title, technique and text above. Keep the tab visible during recording.',
+                'Видеоредактор · слайд-шоу|עריכת סרטון · מצגת|محرر فيديو · شرائح|Video editor · slideshow',
               )}
-            </small>
-            <label>
-              {t('Язык надписей|שפת הכיתוב|لغة النص|Overlay language')}
-              <select
-                disabled={running}
-                value={lang || langs[l]}
-                onChange={(e) => set(e.target.value)}
-              >
-                {langs.map((x) => (
-                  <option key={x} value={x}>
-                    {x.toUpperCase()}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              {t(
-                'Длительность, с|משך בשניות|المدة بالثواني|Duration in seconds',
-              )}
-              <select
-                value={duration}
-                disabled={running}
-                onChange={(e) => time(+e.target.value)}
-              >
-                {[10, 15, 30, 45, 60].map((x) => (
-                  <option key={x}>{x}</option>
-                ))}
-              </select>
-            </label>
-            <label>
-              <input
-                type="checkbox"
-                checked={fade}
-                onChange={(e) => blend(e.target.checked)}
+            </summary>
+            <div className={css.box}>
+              <SlotTarget
+                value={target}
+                onChange={destination}
+                t={t}
+                disabled={running || busy}
               />
-              {t('Плавные переходы|מעבר רך|انتقال تدريجي|Crossfade')}
-            </label>
-            <MusicLibrary
-              t={t}
-              file={music}
-              disabled={running || busy}
-              loading={loadingMusic}
-              choose={(f) => {
-                file(f)
-                agree(false)
-                save(null)
-              }}
-            />
-            <label>
-              {t(
-                'Загрузить свою музыку|העלאת מוזיקה משלכם|رفع موسيقاك|Upload your own music',
-              )}
-              <input
-                type="file"
-                accept="audio/*"
-                disabled={running || busy || fetchingMusic}
-                onChange={(e) => {
-                  if (!e.target.files[0]) return
-                  file(e.target.files[0])
-                  e.target.value = ''
-                  save(null)
+              <small>
+                {t(
+                  'Порядок кадров соответствует фото. Добавьте заголовок, технику и текст выше. Во время записи оставьте вкладку открытой.|הסדר לפי התמונות. הוסיפו כותרת, טכניקה וטקסט למעלה. השאירו לשונית פתוחה.|ترتيب الصور كما في الأعلى. أضف العنوان والتقنية والنص واترك الصفحة مفتوحة.|Uses the photo order, title, technique and text above. Keep the tab visible during recording.',
+                )}
+              </small>
+              <label>
+                {t('Язык надписей|שפת הכיתוב|لغة النص|Overlay language')}
+                <select
+                  disabled={running}
+                  value={lang || langs[l]}
+                  onChange={(e) => set(e.target.value)}
+                >
+                  {langs.map((x) => (
+                    <option key={x} value={x}>
+                      {x.toUpperCase()}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                {t(
+                  'Длительность, с|משך בשניות|المدة بالثواني|Duration in seconds',
+                )}
+                <select
+                  value={duration}
+                  disabled={running}
+                  onChange={(e) => time(+e.target.value)}
+                >
+                  {[10, 15, 30, 45, 60].map((x) => (
+                    <option key={x}>{x}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={fade}
+                  onChange={(e) => blend(e.target.checked)}
+                />
+                {t('Плавные переходы|מעבר רך|انتقال تدريجي|Crossfade')}
+              </label>
+              <MusicLibrary
+                t={t}
+                file={music}
+                disabled={running || busy}
+                loading={loadingMusic}
+                choose={(f) => {
+                  file(f)
                   agree(false)
+                  save(null)
                 }}
               />
-            </label>
-            {music && (
-              <>
-                <label>
-                  {t('Громкость|עוצמה|الصوت|Volume')}
-                  <input
-                    type="range"
-                    min="0"
-                    max="1"
-                    step=".01"
-                    value={volume}
-                    onChange={(e) => gain(+e.target.value)}
-                  />
-                </label>
-                {!selectedMusic(music) && (
+              <label>
+                {t(
+                  'Загрузить свою музыку|העלאת מוזיקה משלכם|رفع موسيقاك|Upload your own music',
+                )}
+                <input
+                  type="file"
+                  accept="audio/*"
+                  disabled={running || busy || fetchingMusic}
+                  onChange={(e) => {
+                    if (!e.target.files[0]) return
+                    file(e.target.files[0])
+                    e.target.value = ''
+                    save(null)
+                    agree(false)
+                  }}
+                />
+              </label>
+              {music && (
+                <>
                   <label>
+                    {t('Громкость|עוצמה|الصوت|Volume')}
                     <input
-                      type="checkbox"
-                      checked={rights}
-                      onChange={(e) => agree(e.target.checked)}
+                      type="range"
+                      min="0"
+                      max="1"
+                      step=".01"
+                      value={volume}
+                      onChange={(e) => gain(+e.target.value)}
                     />
-                    {t(
-                      'У меня есть права на музыку|יש לי זכויות למוזיקה|لدي حقوق الموسيقى|I have music rights',
-                    )}
                   </label>
-                )}
-              </>
-            )}
-            <canvas width="720" height="960" hidden={!running} ref={canvas} />
-            {running ? (
-              <button
-                onClick={() => {
-                  job.current?.()
-                  start(false)
-                }}
-              >
-                {t('Остановить|עצירה|إيقاف|Stop')}
-              </button>
-            ) : (
-              <button
-                className="secondary"
-                disabled={
-                  fetchingMusic ||
-                  busy ||
-                  (!!music && !selectedMusic(music) && !rights)
-                }
-                onClick={make}
-              >
-                {t(
-                  'Создать и просмотреть|יצירה ותצוגה|إنشاء ومعاينة|Create and preview',
-                )}
-              </button>
-            )}
-            {error && (
-              <p role="alert">
-                {t(
-                  'Не удалось создать видео. Попробуйте Chrome.|נסו שוב ב-Chrome.|جرب Chrome.|Video failed. Try Chrome.',
-                )}
-              </p>
-            )}
-            {clip && (
-              <>
-                <video src={clip.url} controls playsInline />
+                  {!selectedMusic(music) && (
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={rights}
+                        onChange={(e) => agree(e.target.checked)}
+                      />
+                      {t(
+                        'У меня есть права на музыку|יש לי זכויות למוזיקה|لدي حقوق الموسيقى|I have music rights',
+                      )}
+                    </label>
+                  )}
+                </>
+              )}
+              <canvas width="720" height="960" hidden={!running} ref={canvas} />
+              {running ? (
                 <button
-                  className="primary"
-                  disabled={busy}
-                  onClick={() => upload(clip.blob, clip.language, target)}
+                  onClick={() => {
+                    job.current?.()
+                    start(false)
+                  }}
+                >
+                  {t('Остановить|עצירה|إيقاف|Stop')}
+                </button>
+              ) : (
+                <button
+                  className="secondary"
+                  disabled={
+                    fetchingMusic ||
+                    busy ||
+                    (!!music && !selectedMusic(music) && !rights)
+                  }
+                  onClick={make}
                 >
                   {t(
-                    'Добавить ролик в карточку|הוספת סרטון לכרטיס|إضافة الفيديو للبطاقة|Attach video to card',
+                    'Создать и просмотреть|יצירה ותצוגה|إنشاء ومعاينة|Create and preview',
                   )}
                 </button>
-              </>
-            )}
-          </div>
-        </details>
+              )}
+              {error && (
+                <p role="alert">
+                  {t(
+                    'Не удалось создать видео. Попробуйте Chrome.|נסו שוב ב-Chrome.|جرب Chrome.|Video failed. Try Chrome.',
+                  )}
+                </p>
+              )}
+              {clip && (
+                <>
+                  <video src={clip.url} controls playsInline />
+                  <button
+                    className="primary"
+                    disabled={busy}
+                    onClick={() => upload(clip.blob, clip.language, target)}
+                  >
+                    {t(
+                      'Добавить ролик в карточку|הוספת סרטון לכרטיס|إضافة الفيديو للبطاقة|Attach video to card',
+                    )}
+                  </button>
+                </>
+              )}
+            </div>
+          </details>
+        </>
       )}
     </>
   )

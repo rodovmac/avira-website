@@ -3,7 +3,7 @@ import { useRef, useState } from 'react'
 import { Expand, Upload, Play, Plus, Film, X } from 'lucide-react'
 import { ReceiveProfile } from './profile-transfer'
 import s from './video-slots.module.css'
-const names = {
+export const names = {
   ru: 'Русский|רוסית|الروسية|Russian',
   en: 'Английский|אנגלית|الإنجليزية|English',
   he: 'Иврит|עברית|العبرية|Hebrew',
@@ -37,7 +37,6 @@ export function SlotTarget({ value, onChange, t, disabled }) {
 export function VideoSlots({
   t,
   slots,
-  children,
   busy,
   onSet,
   upload,
@@ -46,7 +45,6 @@ export function VideoSlots({
   withdraw,
   library = [],
 }) {
-  const [blocked, block] = useState(true)
   const [opened, open] = useState(''),
     [editing, edit] = useState('')
   const dialog = useRef(null)
@@ -158,20 +156,17 @@ export function VideoSlots({
           )
         })}
       </div>
-      <div className={s.toolbar}>
-        <h3>{createLabel}</h3>
-      </div>
-      {children(block)}
+
       <div className={s.toolbar}>
         <button
           type="button"
           className={s.create}
-          disabled={busy || blocked}
+          disabled={busy}
           aria-haspopup="dialog"
           onClick={() => showPicker(t('ru|he|ar|en'), 'create')}
         >
           <Film size={17} />
-          {t('Монтаж видео|עריכת וידאו|تحرير الفيديو|Edit video')}
+          {t('Создать видеоролик|יצירת סרטון|إنشاء فيديو|Create video')}
         </button>
       </div>
       <dialog

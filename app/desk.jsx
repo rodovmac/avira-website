@@ -41,7 +41,6 @@ import {
 import { whatsappNumber } from '../lib/whatsapp-number.mjs'
 import { ReceiveProfile, portraitLabel, videoLabel } from './profile-transfer'
 import { ReceiveWall } from './wall'
-import { PaintingScript } from './painting-script'
 import { VideoSlots } from './video-slots'
 import { videosOf } from '../deploy/admin/desk-fields.mjs'
 import { DeskMovie } from './desk-movie'
@@ -749,6 +748,25 @@ export function Desk({
       rights: false,
     })
   }
+  async function postVideo(file) {
+    if (!file || file.size > 104857600) throw 413
+    let token = '',
+      result
+    for (let offset = 0; offset < file.size; offset += 3000000) {
+      result = await api({
+        op: 'video',
+        id: doc.id || doc.kind,
+        size: file.size,
+        token,
+        offset,
+        part: file.slice(offset, offset + 3000000),
+      })
+      token = result.token || ''
+    }
+    if (!result.file) throw 400
+
+    return result
+  }
   function renderSlots() {
     const existing =
       linkedId && legacyVideos && !Object.keys(videosOf(doc)).length
@@ -775,29 +793,63 @@ export function Desk({
         withdraw={existing?.withdraw}
         create={(code, done) => (
           <>
-            {existing && (
-              <button
-                type="button"
-                className="secondary"
-                disabled={dirty || busy || existing.busy}
-                onClick={() => {
-                  done()
-                  existing.studio(code)
-                }}
-              >
-                {t(
-                  'Видеостудия · голос и камера|אולפן · קול ומצלמה|الاستوديو · صوت وكاميرا|Studio · voice and camera',
-                )}
-              </button>
-            )}
-            {existing && dirty && (
-              <small>
-                {t(
-                  'Сохраните анкету перед открытием видеостудии.|שמרו לפני פתיחת האולפן.|احفظ قبل فتح الاستوديو.|Save the form before opening the studio.',
-                )}
-              </small>
-            )}
             <DeskMovie
+              batch={async (entries) => {
+                const occupied = entries
+                  .filter((e) => slots[e.lang]?.id)
+                  .map((e) => e.lang.toUpperCase())
+                if (
+                  occupied.length &&
+                  !confirm(
+                    t(
+                      'Заменить ролики в выбранных ячейках?|להחליף את הסרטונים שנבחרו?|استبدال الفيديوهات المحددة؟|Replace videos in selected slots?',
+                    ) +
+                      ' ' +
+                      occupied.join(', '),
+                  )
+                )
+                  return
+                const ok = await run(async () => {
+                  const videos = { ...videosOf(doc) }
+                  const uploaded = new Map()
+                  // Carry forward the artist's existing private clips when moving a legacy card into the editor.
+                  for (const [lang, item] of Object.entries(slots)) {
+                    if (
+                      !existing ||
+                      !item?.id ||
+                      entries.some((e) => e.lang === lang)
+                    )
+                      continue
+                    if (!uploaded.has(item.id)) {
+                      const r = await fetch(item.src, { cache: 'no-store' })
+                      if (!r.ok) throw 422
+                      uploaded.set(
+                        item.id,
+                        (await postVideo(await r.blob())).file,
+                      )
+                    }
+                    videos[lang] = uploaded.get(item.id)
+                  }
+                  for (const { lang, blob } of entries) {
+                    if (!uploaded.has(blob))
+                      uploaded.set(blob, (await postVideo(blob)).file)
+                    videos[lang] = uploaded.get(blob)
+                  }
+                  const videoLang = entries[0].lang
+                  patch({
+                    videos,
+                    videoLang,
+                    video: videos[videoLang],
+                    generated: false,
+                    rights: false,
+                  })
+                  msg(
+                    'Видео добавлено. Сохраните карточку картины.|הסרטון נוסף. שמרו את הכרטיס.|تمت الإضافة. احفظ البطاقة.|Video attached. Save the artwork card.',
+                  )
+                })
+                if (ok) done()
+                return !!ok
+              }}
               t={t}
               doc={doc}
               l={l}
@@ -823,6 +875,37 @@ export function Desk({
                 if (ok) done()
               }}
             />
+            {existing && (
+              <details>
+                <summary>
+                  {t(
+                    'Дополнительные инструменты|כלים נוספים|أدوات إضافية|Additional tools',
+                  )}
+                </summary>
+                {existing && (
+                  <button
+                    type="button"
+                    className="secondary"
+                    disabled={dirty || busy || existing.busy}
+                    onClick={() => {
+                      done()
+                      existing.studio(code)
+                    }}
+                  >
+                    {t(
+                      'Видеостудия · голос и камера|אולפן · קול ומצלמה|الاستوديو · صوت وكاميرا|Studio · voice and camera',
+                    )}
+                  </button>
+                )}
+                {existing && dirty && (
+                  <small>
+                    {t(
+                      'Сохраните анкету перед открытием видеостудии.|שמרו לפני פתיחת האולפן.|احفظ قبل فتح الاستوديو.|Save the form before opening the studio.',
+                    )}
+                  </small>
+                )}
+              </details>
+            )}
           </>
         )}
         phone={
@@ -873,15 +956,7 @@ export function Desk({
                 </label>
               )
         }
-      >
-        {(onBlock) => <PaintingScript onBlock={onBlock}
-          key={[doc.id, doc.photos[0], langs[l]].join(':')}
-          id={doc.id}
-          photo={doc.photos[0]}
-          lang={langs[l]}
-          t={t}
-        />}
-      </VideoSlots>
+      />
     )
   }
   function upload(
@@ -894,22 +969,7 @@ export function Desk({
     return run(async () => {
       scan(false)
       if (video) {
-        const file = files[0]
-        if (!file || file.size > 104857600) throw 413
-        let token = '',
-          result
-        for (let offset = 0; offset < file.size; offset += 3000000) {
-          result = await api({
-            op: 'video',
-            id: doc.id || doc.kind,
-            size: file.size,
-            token,
-            offset,
-            part: file.slice(offset, offset + 3000000),
-          })
-          token = result.token || ''
-        }
-        if (!result.file) throw 400
+        const result = await postVideo(files[0])
         if (!profile)
           return updateSlots(
             slot || generated || langs[l],

@@ -165,3 +165,66 @@
     font-size: 11px;
   }
 }
+
+.step {
+  background: #faf7f1;
+  border: 1px solid #ded6c8;
+  border-radius: 15px;
+  padding: 0 16px;
+  min-width: 0;
+}
+.step > summary {
+  cursor: pointer;
+  color: #25483d;
+  font-size: 18px;
+  padding: 16px 0;
+}
+.step > summary small {
+  display: inline-block;
+  margin-inline-start: 10px;
+  color: #766554;
+  font-size: 14px;
+}
+.step > .settings {
+  padding-bottom: 16px;
+}
+.gallery .step[hidden] {
+  display: none;
+}
+.gallery .actions button {
+  background: #fff;
+  border: 1px solid #d5ccbc;
+  border-radius: 22px;
+  padding: 10px 15px;
+}
+.gallery .actions button[aria-pressed='true'] {
+  background: #25483d;
+  color: white;
+  border-color: #25483d;
+}
+.gallery label.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  padding: 8px;
+}
+.gallery .check input[type='checkbox'] {
+  height: 18px;
+  width: 18px;
+  accent-color: #25483d;
+}
+.gallery audio,
+.gallery video,
+.gallery canvas {
+  width: 100%;
+  max-width: 100%;
+  object-fit: contain;
+}
+.gallery video {
+  max-height: 38vh;
+}
+.gallery button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}

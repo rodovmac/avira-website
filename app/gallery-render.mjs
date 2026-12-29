@@ -140,6 +140,7 @@ export function paintGallery(ctx, atlas, img, opts, progress, video, mask) {
     )
     ctx.restore()
   }
+  if (opts.plain) return
   const shade = ctx.createLinearGradient(0, 777, 0, 960)
   shade.addColorStop(0, '#12211f00')
   shade.addColorStop(0.37, '#10231fce')

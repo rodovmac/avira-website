@@ -45,7 +45,36 @@ function title(track, t) {
         (no === 28 ? '27–28' : no > 28 ? no : no - 1)) + ' · BWV 988'
   )
 }
-export function MusicLibrary({ t, file, choose, disabled, loading }) {
+async function libraryFile(track, signal) {
+  const r = await fetch(path(track), { signal: signal })
+  if (!r.ok) throw Error()
+  const data = await r.arrayBuffer()
+  const hash = Array.from(
+    new Uint8Array(await crypto.subtle.digest('SHA-256', data)),
+    (b) => b.toString(16).padStart(2, '0'),
+  ).join('')
+  if (hash !== track.sha256) throw Error()
+  signal.throwIfAborted()
+  const f = new File([data], 'AVIRA-' + track.id + '-CC0.mp3', {
+    type: 'audio/mpeg',
+  })
+  selections.set(f, track)
+  return f
+}
+export function autoMusic(seed, signal) {
+  const pool = catalog.tracks.filter(
+    (x) => x.mood === 'calm' || x.mood === 'lyrical',
+  )
+  return libraryFile(pool[seed % pool.length], signal)
+}
+export function MusicLibrary({
+  t,
+  file,
+  choose,
+  disabled,
+  loading,
+  automatic = false,
+}) {
   const current = selectedMusic(file)
   const [genre, selectGenre] = useState(current?.genre || '')
   const [mood, filter] = useState('')
@@ -69,19 +98,7 @@ export function MusicLibrary({ t, file, choose, disabled, loading }) {
     loading(true)
     const c = (controller.current = new AbortController())
     try {
-      const r = await fetch(path(track), { signal: c.signal })
-      if (!r.ok) throw Error()
-      const data = await r.arrayBuffer()
-      const hash = Array.from(
-        new Uint8Array(await crypto.subtle.digest('SHA-256', data)),
-        (b) => b.toString(16).padStart(2, '0'),
-      ).join('')
-      if (hash !== track.sha256) throw Error()
-      if (c.signal.aborted) return
-      const f = new File([data], 'Bach-' + track.id + '-CC0.mp3', {
-        type: 'audio/mpeg',
-      })
-      selections.set(f, track)
+      const f = await libraryFile(track, c.signal)
       await choose(f)
     } catch {
       warn(true)
@@ -209,7 +226,11 @@ export function MusicLibrary({ t, file, choose, disabled, loading }) {
               choose(null)
             }}
           >
-            {t('Без музыки|ללא מוזיקה|بدون موسيقى|No music')}
+            {t(
+              automatic
+                ? 'Автоматический выбор · CC0|בחירה אוטומטית · CC0|اختيار تلقائي · CC0|Automatic selection · CC0'
+                : 'Без музыки|ללא מוזיקה|بدون موسيقى|No music',
+            )}
           </button>
         )}
       </div>
@@ -231,7 +252,11 @@ export function MusicLibrary({ t, file, choose, disabled, loading }) {
             ? t(
                 'Ваш файл · проверьте права|קובץ פרטי · בדקו זכויות|ملف خاص · تحقق من الحقوق|Your file · verify rights',
               )
-            : t('Без музыки|ללא מוזיקה|بدون موسيقى|No music')}
+            : t(
+                automatic
+                  ? 'Автоматический выбор · CC0|בחירה אוטומטית · CC0|اختيار تلقائي · CC0|Automatic selection · CC0'
+                  : 'Без музыки|ללא מוזיקה|بدون موسيقى|No music',
+              )}
       </strong>
       <details key={'rights-' + proof.id}>
         <summary>
