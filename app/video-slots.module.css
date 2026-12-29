@@ -5,6 +5,28 @@
   min-width: 0;
   container-type: inline-size;
 }
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-block: 10px;
+}
+.toolbar .create {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 10px 18px;
+  border-radius: 24px;
+  background: #a7492d;
+  color: white;
+  font-weight: 600;
+  font-size: 15px;
+}
+.toolbar .create:hover {
+  background: #85391f;
+}
 .grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));

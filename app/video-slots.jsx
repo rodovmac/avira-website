@@ -52,6 +52,15 @@ export function VideoSlots({
   const chooser = useRef(null)
   const [method, setMethod] = useState('')
   const [failed, setFailed] = useState(false)
+  const createLabel = t(
+    'Создать новый ролик|יצירת סרטון חדש|إنشاء فيديو جديد|Create new video',
+  )
+  function showPicker(code, mode = '') {
+    edit(code)
+    setMethod(mode)
+    setFailed(false)
+    chooser.current.showModal()
+  }
   function closePicker() {
     chooser.current?.close()
     edit('')
@@ -60,11 +69,23 @@ export function VideoSlots({
   }
   return (
     <section className={s.wrap} data-painting-videos="">
-      <h3>
-        {t(
-          'Ролики по языкам сайта|סרטונים לפי שפת האתר|الفيديوهات حسب لغة الموقع|Videos by site language',
-        )}
-      </h3>
+      <div className={s.toolbar}>
+        <h3>
+          {t(
+            'Ролики по языкам сайта|סרטונים לפי שפת האתר|الفيديوهات حسب لغة الموقع|Videos by site language',
+          )}
+        </h3>
+        <button
+          type="button"
+          className={s.create}
+          disabled={busy}
+          aria-haspopup="dialog"
+          onClick={() => showPicker(t('ru|he|ar|en'), 'create')}
+        >
+          <Plus size={17} />
+          {createLabel}
+        </button>
+      </div>
       <small>
         {t(
           'Пустая ячейка — на этом языке видео не показывается. Звук не переводится.|בתא ריק לא יוצג סרטון בשפה זו. השמע לא מתורגם.|إذا كانت الخانة فارغة فلن يظهر فيديو بهذه اللغة. الصوت لا يترجم.|An empty slot hides the video in that language. Audio is not translated.',
@@ -74,12 +95,7 @@ export function VideoSlots({
         {Object.keys(names).map((code) => {
           const clip = slots[code],
             name = t(names[code])
-          const pick = () => {
-            edit(code)
-            setMethod('')
-            setFailed(false)
-            chooser.current.showModal()
-          }
+          const pick = () => showPicker(code)
           const zoom = t('Развернуть|הגדלה|تكبير|Expand')
           const add = t('Загрузить|העלאה|رفع|Upload')
           return (
@@ -120,21 +136,11 @@ export function VideoSlots({
                 type="button"
                 className={s.add}
                 disabled={busy}
-                aria-expanded={editing === code}
+                aria-expanded={editing === code && method !== 'create'}
                 onClick={pick}
               >
                 <Upload size={14} />
                 {add}
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => {
-                  pick()
-                  setMethod('create')
-                }}
-              >
-                {t('Создать ролик|יצירת סרטון|إنشاء فيديو|Create video')}
               </button>
               {clip && (
                 <>
@@ -177,12 +183,14 @@ export function VideoSlots({
           <div className={s.editor} key={editing}>
             <div className={s.head}>
               <strong>
-                {method === 'create'
-                  ? t('Создать ролик|יצירת סרטון|إنشاء فيديو|Create video')
-                  : t(
-                      'Загрузить ролик|העלאת סרטון|رفع فيديو|Upload video',
-                    )}{' '}
-                · {t(names[editing])}
+                {method === 'create' ? (
+                  createLabel
+                ) : (
+                  <>
+                    {t('Загрузить ролик|העלאת סרטון|رفع فيديو|Upload video')} ·{' '}
+                    {t(names[editing])}
+                  </>
+                )}
               </strong>
               <button
                 type="button"
