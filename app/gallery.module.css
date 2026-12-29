@@ -42,15 +42,23 @@
   gap: 12px;
   align-items: center;
 }
-.actions {
+.sources {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 14px;
+  background: #f5f1ea;
+}
+.sources .controls button {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 10px;
+  justify-content: center;
+  gap: 9px;
+  padding-inline: 12px;
+  white-space: normal;
 }
-.actions label {
-  flex: 1 1 220px;
-  min-width: 0;
+.sources small {
+  color: #25483d;
 }
 .rooms {
   display: grid;

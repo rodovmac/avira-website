@@ -1,5 +1,6 @@
 'use client'
 import { useState, useRef, useEffect } from 'react'
+import { MonitorUp, QrCode } from 'lucide-react'
 import { local } from '../deploy/admin/desk-fields.mjs'
 import { SlotTarget } from './video-slots'
 import { MusicLibrary, selectedMusic } from './music-library'
@@ -51,7 +52,8 @@ export function GalleryEditor({ doc, t, initial, busy, upload }) {
     [error, warn] = useState(''),
     [clip, save] = useState(null),
     [percent, tick] = useState(null)
-  const canvas = useRef(),
+  const input = useRef(),
+    canvas = useRef(),
     job = useRef(),
     player = useRef(),
     result = useRef()
@@ -152,6 +154,7 @@ export function GalleryEditor({ doc, t, initial, busy, upload }) {
     }
   }, [doc.id, photo, initial])
   function changeMedia(f) {
+    if (f && mode === 0) select(1)
     attach(
       f
         ? typeof f === 'string'
@@ -216,6 +219,60 @@ export function GalleryEditor({ doc, t, initial, busy, upload }) {
     )
   return (
     <section className={s.gallery}>
+      <div className={s.sources}>
+        <strong>
+          {t('Загрузить видео для монтажа|העלאת סרטון לעריכה|تحميل فيديو للمونتاج|Upload video for editing')}
+        </strong>
+        <div className={s.controls}>
+          <input
+            ref={input}
+            type="file"
+            hidden
+            style={{ display: 'none' }}
+            disabled={lock}
+            accept={mode === 2 ? 'audio/*,video/*' : 'video/*'}
+            onChange={(e) => {
+              const f = e.target.files[0]
+              if (f) changeMedia(f)
+              e.target.value = ''
+            }}
+          />
+          <button
+            type="button"
+            className="primary"
+            disabled={lock}
+            onClick={() => input.current.click()}
+          >
+            <MonitorUp size={19} aria-hidden="true" />
+            {t('С компьютера|מהמחשב|من الكمبيوتر|From computer')}
+          </button>
+          <button
+            className="secondary"
+            type="button"
+            disabled={lock}
+            aria-expanded={qr}
+            onClick={() => phone(!qr)}
+          >
+            <QrCode size={19} aria-hidden="true" />
+            {t('С телефона по QR-коду|מהטלפון בקוד QR|من الهاتف برمز QR|From phone via QR code')}
+          </button>
+        </div>
+        {qr && (
+          <ReceiveProfile
+            kind="video"
+            artwork
+            t={t}
+            disabled={lock}
+            onUse={changeMedia}
+            onCancel={() => phone(false)}
+          />
+        )}
+        {media && mode !== 0 && (
+          <small role="status">
+            {t('Запись добавлена|ההקלטה נוספה|تمت إضافة التسجيل|Recording added')} · {t(modes[mode])}
+          </small>
+        )}
+      </div>
       <div className={s.layout}>
         <div className={s.stage}>
           <canvas
@@ -352,41 +409,6 @@ export function GalleryEditor({ doc, t, initial, busy, upload }) {
       </div>
       {mode !== 0 && (
         <>
-          <div className={s.actions}>
-            <label>
-              {t('С компьютера|מהמחשב|من الكمبيوتر|From computer')}
-              <input
-                type="file"
-                disabled={lock}
-                accept={mode === 1 ? 'video/*' : 'audio/*,video/*'}
-                onChange={(e) => {
-                  const f = e.target.files[0]
-                  if (f) changeMedia(f)
-                  e.target.value = ''
-                }}
-              />
-            </label>
-            <button
-              className="secondary"
-              type="button"
-              disabled={lock}
-              onClick={() => phone(!qr)}
-            >
-              {t(
-                'Видео с телефона · QR|סרטון מהטלפון · QR|فيديو من الهاتف · QR|Phone video · QR',
-              )}
-            </button>
-          </div>
-          {qr && (
-            <ReceiveProfile
-              kind="video"
-              artwork
-              t={t}
-              disabled={lock}
-              onUse={changeMedia}
-              onCancel={() => phone(false)}
-            />
-          )}
           {media && (
             <>
               <video
