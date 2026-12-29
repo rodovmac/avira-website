@@ -1,0 +1,2 @@
+MediaPipe Selfie Segmentation by Google, distributed unmodified from @mediapipe/selfie_segmentation 0.1.1675465747 (Apache License 2.0, see LICENSE.txt).
+https://www.npmjs.com/package/@mediapipe/selfie_segmentation/v/0.1.1675465747

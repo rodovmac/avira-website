@@ -290,3 +290,14 @@
   outline: 3px solid #af672e;
   outline-offset: 3px;
 }
+
+.chooser[open][data-studio='yes'] {
+  width: 940px;
+}
+.chooser[data-studio='yes'] .head {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  padding: 10px 0;
+  background: #fffefa;
+}

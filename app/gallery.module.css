@@ -1,0 +1,153 @@
+.gallery,
+.settings,
+.camera,
+.result,
+.stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  min-width: 0;
+}
+.gallery {
+  container-type: inline-size;
+}
+.settings {
+  padding: 0;
+  border: none;
+  align-content: start;
+  margin: 0;
+}
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.15fr);
+  gap: 20px;
+  align-items: start;
+}
+.stage {
+  text-align: center;
+  color: #25483d;
+  gap: 8px;
+}
+.stage canvas {
+  background: #eee7dc;
+  aspect-ratio: 3/4;
+}
+.stage progress {
+  width: 100%;
+  accent-color: #25483d;
+}
+.controls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(176px, 100%), 1fr));
+  gap: 12px;
+  align-items: center;
+}
+.actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.actions label {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.rooms {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  max-height: 310px;
+  overflow: auto;
+  padding: 2px;
+  overscroll-behavior: contain;
+}
+.rooms button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 5px;
+  border: 2px solid transparent;
+  background: #f5f1ea;
+  border-radius: 10px;
+  line-height: 1.15;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.rooms button[aria-pressed='true'] {
+  border-color: #285542;
+  color: white;
+  background: #285542;
+}
+.rooms span {
+  width: 100%;
+  aspect-ratio: 3/4;
+  background-size: 400% 200%;
+  border-radius: 6px;
+}
+.rooms button:hover {
+  border-color: #b55735;
+}
+.gallery .result video {
+  max-height: 55vh;
+  background: #18221d;
+  border-radius: 14px;
+}
+.lens {
+  position: relative;
+  isolation: isolate;
+  background: #16221f;
+  overflow: hidden;
+  border-radius: 14px;
+}
+.lens video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover !important;
+  max-height: none !important;
+  transform: scaleX(-1);
+  opacity: 0.55;
+  z-index: -1;
+}
+.lens strong {
+  position: absolute;
+  top: 10px;
+  inset-inline-end: 10px;
+  padding: 4px 12px;
+  background: #8b3821;
+  border-radius: 20px;
+  color: white;
+}
+.read {
+  height: 38vh;
+  overflow: hidden;
+  color: white;
+  text-shadow: 0 1px 6px black;
+  line-height: 1.5;
+  padding: 60px 24px 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.read:after {
+  content: '';
+  display: block;
+  height: 32vh;
+}
+@container (max-width:650px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  .rooms {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    max-height: 165px;
+  }
+  .gallery .stage canvas {
+    max-height: 32vh;
+  }
+  .rooms button {
+    font-size: 11px;
+  }
+}

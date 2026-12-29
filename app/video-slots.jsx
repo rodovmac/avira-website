@@ -175,6 +175,7 @@ export function VideoSlots({
       </div>
       <dialog
         className={s.chooser}
+        data-studio={method === 'create' ? 'yes' : undefined}
         ref={chooser}
         onCancel={(e) => {
           e.stopPropagation()
