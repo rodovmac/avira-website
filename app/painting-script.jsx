@@ -1,5 +1,6 @@
 'use client'
 import { useState, useEffect } from 'react'
+import { VoiceBrief } from './voice-brief'
 import s from './video-slots.module.css'
 const errors = {
   404: 'Сохраните картину с главным фото и откройте её снова.|שמרו את התמונה הראשית ופתחו שוב.|احفظ الصورة الرئيسية وافتح اللوحة مجددًا.|Save the main photo and reopen this painting.',
@@ -10,6 +11,7 @@ const errors = {
 }
 export function PaintingScript({ id, photo, lang, t }) {
   const [form, set] = useState({ mode: 'idea', idea: '', script: '', rev: 0 })
+  const [dictating, voice] = useState(false)
   const [busy, wait] = useState('load'),
     [error, fail] = useState(0),
     [dirty, change] = useState(false)
@@ -61,6 +63,8 @@ export function PaintingScript({ id, photo, lang, t }) {
   }, [id, photo, lang])
   if (!id || !photo) return <p>{t(errors[404])}</p>
   const ai = form.mode === 'auto'
+  const locked = !!busy || dictating
+  const prefix = form.idea.trimEnd() ? form.idea.trimEnd() + ' ' : ''
   return (
     <section className={s.script}>
       <h4>
@@ -82,7 +86,7 @@ export function PaintingScript({ id, photo, lang, t }) {
               <button
                 type="button"
                 key={mode}
-                disabled={!!busy}
+                disabled={locked}
                 aria-pressed={form.mode === mode}
                 onClick={() => form.mode !== mode && edit({ mode })}
               >
@@ -95,22 +99,34 @@ export function PaintingScript({ id, photo, lang, t }) {
             ))}
           </div>
           {!ai ? (
-            <label>
-              {t(
-                'Какой сюжет вы хотите увидеть?|איזה סיפור תרצו לראות?|ما القصة التي تريدها؟|What story do you have in mind?',
-              )}
-              <textarea
-                dir="auto"
-                rows={3}
-                maxLength={1500}
-                disabled={!!busy}
-                value={form.idea}
-                placeholder={t(
-                  'Например, пусть герои картины оживут и встретятся у входа в винодельню…|למשל, הדמויות מתעוררות לחיים ונפגשות בכניסה ליקב…|مثلاً، تدب الحياة في الشخصيات وتلتقي عند مدخل مصنع النبيذ…|For example, the figures come to life and meet at the winery entrance…',
+            <>
+              <label>
+                {t(
+                  'Какой сюжет вы хотите увидеть?|איזה סיפור תרצו לראות?|ما القصة التي تريدها؟|What story do you have in mind?',
                 )}
-                onChange={(e) => edit({ idea: e.target.value })}
+                <textarea
+                  dir="auto"
+                  rows={3}
+                  maxLength={1500}
+                  disabled={locked}
+                  value={form.idea}
+                  placeholder={t(
+                    'Например, пусть герои картины оживут и встретятся у входа в винодельню…|למשל, הדמויות מתעוררות לחיים ונפגשות בכניסה ליקב…|مثلاً، تدب الحياة في الشخصيات وتلتقي عند مدخل مصنع النبيذ…|For example, the figures come to life and meet at the winery entrance…',
+                  )}
+                  onChange={(e) => edit({ idea: e.target.value })}
+                />
+              </label>
+              <VoiceBrief
+                id={id}
+                photo={photo}
+                lang={lang}
+                t={t}
+                disabled={locked || !form.ready}
+                remaining={1500 - prefix.length}
+                onBusy={voice}
+                onText={(text) => edit({ idea: prefix + text })}
               />
-            </label>
+            </>
           ) : (
             <p>
               {t(
@@ -126,7 +142,7 @@ export function PaintingScript({ id, photo, lang, t }) {
           <button
             type="button"
             className="primary"
-            disabled={!!busy || !form.ready || (!ai && !form.idea.trim())}
+            disabled={locked || !form.ready || (!ai && !form.idea.trim())}
             onClick={() => action('generate')}
           >
             {t(
@@ -140,12 +156,12 @@ export function PaintingScript({ id, photo, lang, t }) {
       {form.ready === false && <small>{t(errors[503])}</small>}
       <label>
         {t(
-          'Сценарий · 30 секунд|תסריט · 30 שניות|سيناريو · ٣٠ ثانية|Script · 30 seconds',
+          'Сценарий · 30 секунд · можно редактировать|תסריט · 30 שניות · ניתן לעריכה|سيناريو · ٣٠ ثانية · قابل للتعديل|Script · 30 seconds · editable',
         )}
         <textarea
           dir="auto"
           rows={form.script ? 10 : 4}
-          disabled={!!busy}
+          disabled={locked}
           maxLength={5000}
           value={form.script}
           onChange={(e) => edit({ script: e.target.value })}
@@ -155,7 +171,7 @@ export function PaintingScript({ id, photo, lang, t }) {
         <button
           type="button"
           className="secondary"
-          disabled={!!busy || !dirty}
+          disabled={locked || !dirty}
           onClick={() => action('save')}
         >
           {t('Сохранить черновик|שמירת טיוטה|حفظ المسودة|Save draft')}
@@ -163,7 +179,7 @@ export function PaintingScript({ id, photo, lang, t }) {
         <button
           type="button"
           className="primary"
-          disabled={!!busy || !!form.approved || !form.script.trim()}
+          disabled={locked || !!form.approved || !form.script.trim()}
           onClick={() => action('approve')}
         >
           {t('Одобрить сценарий|אישור התסריט|اعتماد النص|Approve script')}

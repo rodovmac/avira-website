@@ -266,3 +266,27 @@
     max-height: 140px;
   }
 }
+
+.dictation {
+  display: grid;
+  gap: 8px;
+}
+.dictation .mic,
+.dictation .stopMic {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 15px;
+  padding: 11px 16px;
+  border-radius: 24px;
+  color: #fff;
+  background: #24483d;
+}
+.dictation .stopMic {
+  background: #a63e23;
+}
+.dictation button:focus-visible {
+  outline: 3px solid #af672e;
+  outline-offset: 3px;
+}

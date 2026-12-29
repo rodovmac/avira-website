@@ -71,3 +71,38 @@ test('Gemini receives a resized JPEG and only the requested brief', async () => 
     assert.equal(answer.script, 'script')
   }
 })
+
+test('dictation sends mono 16 kHz WAV, validates limits and rejects silence', async () => {
+  const { transcribe } = await import('../lib/painting-script.mjs')
+  const send = async (_, options) => {
+    const [{ inlineData }, { text }] = JSON.parse(options.body).contents[0]
+      .parts
+    assert.match(text, /Russian/)
+    assert.equal(inlineData.mimeType, 'audio/wav')
+    const wav = Buffer.from(inlineData.data, 'base64')
+    assert.equal(wav.readUInt32LE(24), 16000)
+    assert.equal(wav.readUInt16LE(22), 1)
+    assert.equal(wav.readUInt32LE(40), 32000)
+    return Response.json({
+      candidates: [
+        {
+          finishReason: 'STOP',
+          content: { parts: [{ text: wav[44] ? 'hello' : 'NO_SPEECH' }] },
+        },
+      ],
+    })
+  }
+  for (const size of [0, 8001, 1920002])
+    assert.equal(
+      (await transcribe(Buffer.alloc(size), 'ru', 'test', send)).error,
+      400,
+    )
+  assert.equal(
+    (await transcribe(Buffer.alloc(32000), 'ru', 'test', send)).error,
+    422,
+  )
+  assert.equal(
+    (await transcribe(Buffer.alloc(32000, 1), 'ru', 'test', send)).transcript,
+    'hello',
+  )
+})

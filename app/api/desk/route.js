@@ -41,8 +41,29 @@ async function handle(req) {
       return reply(null, 413)
     if (post && q.has('script')) {
       if (!owner) return reply(null, 401)
+      if (q.has('dictate')) {
+        if (req.headers.get('content-type') !== 'application/octet-stream')
+          return reply(null, 415)
+        if (+req.headers.get('content-length') > 1920000)
+          return reply(null, 413)
+        const pcm = Buffer.from(await req.arrayBuffer())
+        return await paintingScript(
+          getDb(),
+          internal,
+          {
+            op: 'dictate',
+            id: q.get('id'),
+            photo: q.get('photo'),
+            lang: q.get('lang'),
+            pcm,
+          },
+          reply,
+        )
+      }
       if (+req.headers.get('content-length') > 42000) return reply(null, 413)
-      return await paintingScript(getDb(), internal, await req.json(), reply)
+      const data = await req.json()
+      if (data?.op === 'dictate') return reply(null, 400)
+      return await paintingScript(getDb(), internal, data, reply)
     }
     if (post && q.has('chat')) {
       if (+req.headers.get('content-length') > 20000) return reply(null, 413)
