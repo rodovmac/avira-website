@@ -1,6 +1,7 @@
 'use client'
 import { useContext, useMemo, useEffect, useState, useRef } from 'react'
 
+import { SlotTarget } from './video-slots'
 import { Desk, PublicDesk, VideoHeading } from './desk'
 import { ArtistIdentity, Login } from './account'
 import { ArtworkPhoto } from './wall'
@@ -437,7 +438,8 @@ function compact(samples) {
   }
   return data
 }
-function Editor({ work, t, l, act, busy, back, named, full }) {
+function Editor({ work, t, l, act, busy, back, named, full, initial }) {
+  const [target, destination] = useState(initial)
   const [lang, selectLang] = useState(Object.keys(languages)[l] || 'he')
   const [subMode, mode] = useState(false)
   const [source, from] = useState(Object.keys(languages)[l] || 'he')
@@ -609,6 +611,16 @@ function Editor({ work, t, l, act, busy, back, named, full }) {
       return
     const form = new FormData()
     form.set('id', work.id)
+    if (
+      !confirm(
+        t(
+          'Подтверждаете права на видео и звук и отправку на проверку для выбранных квадратов?|לאשר זכויות ושליחה לבדיקה למשבצות שנבחרו?|تأكيد الحقوق والإرسال للمراجعة للخانات المحددة؟|Confirm video and audio rights and submit for review in the selected slots?',
+        ),
+      )
+    )
+      return
+    form.set('destination', target)
+    form.set('rights', 'yes')
     form.set('lang', versions[0])
     if (subtitles) {
       form.set('subtitleMode', 'yes')
@@ -669,7 +681,19 @@ function Editor({ work, t, l, act, busy, back, named, full }) {
       <h3>AVIRA Video Studio</h3>
       <img className={css.cover} src={media(work.id)} alt={work.title} />
       <strong>{work.title}</strong>
-      <p>{t(privacy)}</p>
+      <SlotTarget
+        value={target}
+        onChange={destination}
+        t={t}
+        disabled={blocked}
+      />
+      {full && (
+        <small>
+          {t(
+            'Достигнут лимит. Удалите ролик из архива или отзовите загрузку.|הגעתם למכסה. הסירו סרטון.|تم بلوغ الحد. أزل فيديو.|Limit reached. Remove an archived video or withdraw an upload.',
+          )}
+        </small>
+      )}
       <div className="row">
         <label>
           {t('Длительность, сек.|משך בשניות|المدة بالثواني|Seconds')}
@@ -996,7 +1020,7 @@ function ReadyVideo({ w, t, busy, send, code, done }) {
           new FormData(e.currentTarget).get('video'),
           setProgress,
           code,
-          new FormData(e.currentTarget).has('allSlots'),
+          false,
         )
         setProgress(null)
         if (ok) {
@@ -1006,12 +1030,6 @@ function ReadyVideo({ w, t, busy, send, code, done }) {
         }
       }}
     >
-      <label>
-        <input type="checkbox" name="allSlots" disabled={busy} />
-        {t(
-          'Назначить на все четыре языка с заменой прежних версий|החלפת כל ארבע הגרסאות|استبدال النسخ الأربع|Replace all four language versions',
-        )}
-      </label>
       <label>
         {t(invalidVideo)}
         <input
@@ -1319,6 +1337,7 @@ export function PrivatePlayer({
 
 export function ArtistPortal({ t, l, legacy, directUpload, resale }) {
   const identity = useContext(ArtistIdentity)
+  const [studioLang, setStudioLang] = useState('ru')
   const [selectedID, selectPainting] = useState('')
   const [archive, showArchive] = useState(false)
   const [returnSection, setReturnSection] = useState(directUpload ? 'art' : '')
@@ -1364,6 +1383,20 @@ export function ArtistPortal({ t, l, legacy, directUpload, resale }) {
     warn('')
     say('')
     try {
+      if (typeof file === 'string') {
+        const form = new FormData()
+        for (const [key, value] of Object.entries({
+          id,
+          op: 'readyVideo',
+          phoneFile: file,
+          videoLang,
+          rights: 'yes',
+        }))
+          form.set(key, value)
+        const result = await request(form, locale)
+        show(result)
+        return !result.login
+      }
       let token = ''
       const step = 3 * 1024 * 1024
       for (let offset = 0; offset < file.size; offset += step) {
@@ -1456,7 +1489,7 @@ export function ArtistPortal({ t, l, legacy, directUpload, resale }) {
         .forEach((video) => video.pause())
   }
   function renderVideos(matches, mode = 'archive') {
-    const clips = mode === 'painting' ? [] : data.clips.filter(matches)
+    const clips = data.clips.filter(matches)
     const uploads =
       mode === 'studio' ? [] : (data.uploads || []).filter(matches)
     return (
@@ -1610,7 +1643,13 @@ export function ArtistPortal({ t, l, legacy, directUpload, resale }) {
               <>
                 {renderVideos((c) => c.work === work.id, 'studio')}
                 <Editor
-                  full={data.clips.length >= 5}
+                  initial={studioLang}
+                  full={
+                    data.clips.length >= 5 ||
+                    data.uploads?.filter((c) =>
+                      ['approved', 'pending'].includes(c.status),
+                    ).length >= 5
+                  }
                   named={a.mode === 'named'}
                   key={screen}
                   {...{ work, t, l, act, busy }}
@@ -1706,6 +1745,17 @@ export function ArtistPortal({ t, l, legacy, directUpload, resale }) {
                         form.set('video', clip?.id || '')
                         act('setVideoSlot', form)
                       },
+                      phone: (code, id) => {
+                        if (
+                          !confirm(
+                            t(
+                              'Подтверждаете права на видео и звук и отправку ролика на проверку?|לאשר זכויות על הסרטון והשמע ולשלוח לבדיקה?|تأكيد حقوق الفيديو والصوت وإرساله للمراجعة؟|Confirm rights to video and audio and submit for review?',
+                            ),
+                          )
+                        )
+                          return
+                        return sendReady(selectedID, id, () => {}, code, false)
+                      },
                       upload: (code, done) => (
                         <ReadyVideo
                           code={code}
@@ -1716,12 +1766,21 @@ export function ArtistPortal({ t, l, legacy, directUpload, resale }) {
                           send={sendReady}
                         />
                       ),
-                      send: (file, code) =>
+                      withdraw: (id) => {
+                        const form = new FormData()
+                        form.set('id', id)
+                        act('withdrawVideo', form)
+                      },
+                      studio: (code) => {
+                        setStudioLang(code)
+                        move(selectedID)
+                      },
+                      send: (file, code, all) =>
                         confirm(
                           t(
                             'Подтверждаете права на видео и звук и отправку на проверку для публикации?|לאשר זכויות על הסרטון והשמע ולשלוח לבדיקה לפרסום?|تأكيد حقوق الفيديو والصوت وإرساله للمراجعة للنشر؟|Confirm rights to the video and audio and submit for publication review?',
                           ),
-                        ) && sendReady(selectedID, file, () => {}, code, false),
+                        ) && sendReady(selectedID, file, () => {}, code, all),
                     }
                   }
                   chooseWork={(id) => {
@@ -1760,61 +1819,32 @@ export function ArtistPortal({ t, l, legacy, directUpload, resale }) {
                             )}
                           </p>
                         )}
-                      {data.clips.length >= 5 && (
-                        <small>
-                          {t(
-                            'Сохранено 5 роликов. Откройте видеостудию и удалите один из архива, чтобы создать новый.|מחקו סרטון כדי ליצור חדש.|احذف فيديو لإنشاء آخر.|Remove one of your five videos to create another.',
-                          )}
-                        </small>
-                      )}
-                      <div className={css.grid}>
-                        <article key={selectedWork.id}>
-                          <img
-                            src={media(selectedWork.id)}
-                            alt={selectedWork.title}
-                          />
-                          <h3>{selectedWork.title}</h3>
-
-                          <small>
-                            {t(captions[selectedWork.status])}{' '}
-                            {selectedWork.reason}
-                          </small>
-                          <button
-                            className="secondary"
-                            disabled={busy || running}
-                            onClick={() => move(selectedWork.id)}
-                          >
-                            {t(studio)}
-                          </button>
-                          <button
-                            type="button"
-                            className="secondary"
-                            style={{ color: '#963821' }}
-                            disabled={busy || running}
-                            onClick={() => {
-                              if (
-                                !confirm(
-                                  selectedWork.title +
-                                    '\n' +
-                                    t(
-                                      'Удалить картину из кабинета и каталога? Ролики останутся в кабинете.|למחוק את היצירה מהאזור האישי ומהקטלוג? הסרטונים יישארו באזור האישי.|حذف اللوحة من الحساب والكتالوج؟ ستبقى الفيديوهات في الحساب.|Remove the painting from your workspace and catalogue? Videos will stay in your workspace.',
-                                    ),
-                                )
-                              )
-                                return
-                              const form = new FormData()
-                              form.set('id', selectedWork.id)
-                              form.set('version', String(selectedWork.version))
-                              act('removeArtwork', form)
-                            }}
-                          >
-                            {t(
-                              'Удалить картину|מחיקת יצירה|حذف اللوحة|Delete painting',
-                            )}
-                          </button>
-                        </article>
-                      </div>
-                      {renderVideos((c) => c.work === selectedID, 'painting')}
+                      <button
+                        type="button"
+                        className="secondary"
+                        style={{ color: '#963821' }}
+                        disabled={busy || running}
+                        onClick={() => {
+                          if (
+                            !confirm(
+                              selectedWork.title +
+                                '\n' +
+                                t(
+                                  'Удалить картину из кабинета и каталога? Ролики останутся в кабинете.|למחוק את היצירה מהאזור האישי ומהקטלוג? הסרטונים יישארו באזור האישי.|حذف اللوحة من الحساب والكتالوج؟ ستبقى الفيديوهات في الحساب.|Remove the painting from your workspace and catalogue? Videos will stay in your workspace.',
+                                ),
+                            )
+                          )
+                            return
+                          const form = new FormData()
+                          form.set('id', selectedWork.id)
+                          form.set('version', String(selectedWork.version))
+                          act('removeArtwork', form)
+                        }}
+                      >
+                        {t(
+                          'Удалить картину|מחיקת יצירה|حذف اللوحة|Delete painting',
+                        )}
+                      </button>
                     </>
                   )}
                 </Desk>

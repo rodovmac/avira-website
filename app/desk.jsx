@@ -509,6 +509,7 @@ export function Desk({
     msg('')
     try {
       await fn()
+      return true
     } catch (e) {
       warn(
         {
@@ -770,6 +771,67 @@ export function Desk({
         key={doc.id || doc.kind}
         t={t}
         slots={slots}
+        withdraw={existing?.withdraw}
+        create={(code, done) => (
+          <>
+            {existing && (
+              <button
+                type="button"
+                className="secondary"
+                disabled={dirty || busy || existing.busy}
+                onClick={() => {
+                  done()
+                  existing.studio(code)
+                }}
+              >
+                {t(
+                  'Видеостудия · голос и камера|אולפן · קול ומצלמה|الاستوديو · صوت وكاميرا|Studio · voice and camera',
+                )}
+              </button>
+            )}
+            {existing && dirty && (
+              <small>
+                {t(
+                  'Сохраните анкету перед открытием видеостудии.|שמרו לפני פתיחת האולפן.|احفظ قبل فتح الاستوديو.|Save the form before opening the studio.',
+                )}
+              </small>
+            )}
+            <DeskMovie
+              t={t}
+              doc={doc}
+              l={l}
+              initial={code}
+              busy={busy || existing?.busy}
+              upload={async (file, language, destination) => {
+                if (
+                  destination === 'all' &&
+                  !confirm(
+                    t(
+                      'Заменить видео во всех четырёх квадратах?|להחליף את כל ארבעת הסרטונים?|استبدال الفيديو في الخانات الأربع؟|Replace videos in all four slots?',
+                    ),
+                  )
+                )
+                  return
+                const ok = existing
+                  ? await existing.send(
+                      file,
+                      destination === 'all' ? language : destination,
+                      destination === 'all',
+                    )
+                  : await upload([file], true, language, false, destination)
+                if (ok) done()
+              }}
+            />
+          </>
+        )}
+        phone={
+          existing
+            ? existing.phone
+            : (code, id) => {
+                updateSlots(code, id)
+                return true
+              }
+        }
         busy={busy || existing?.busy}
         library={
           existing?.library ||
@@ -1160,6 +1222,7 @@ export function Desk({
                     >
                       {t('К роликам|לסרטונים|إلى الفيديوهات|Go to videos')}
                     </button>
+                    {children}
                   </>
                 )}
                 {k === 'art' && doc.id && !linkedId && (
@@ -1649,21 +1712,6 @@ export function Desk({
                     renderSlots()
                   )}
                   {input('caption')}
-                  {!profile && (
-                    <DeskMovie
-                      key={String(!!doc.anon)}
-                      t={t}
-                      doc={doc}
-                      l={l}
-                      upload={(file, language) =>
-                        linkedId &&
-                        legacyVideos &&
-                        !Object.keys(videosOf(doc)).length
-                          ? legacyVideos.send(file, language)
-                          : upload([file], true, language)
-                      }
-                    />
-                  )}
                   <h3>{t('Переводы|תרגומים|الترجمات|Translations')}</h3>
                   <small>
                     {t(
@@ -1771,24 +1819,6 @@ export function Desk({
                   )}
                 </div>
               </div>
-              {linkedId && (
-                <div data-painting-videos="" style={{ scrollMarginTop: 100 }}>
-                  <h3>
-                    {t(
-                      'Ролики и видеостудия|סרטונים ואולפן|الفيديوهات والاستوديو|Videos and studio',
-                    )}
-                  </h3>
-                  {dirty ? (
-                    <p>
-                      {t(
-                        'Сохраните анкету, чтобы перейти к роликам.|שמרו את הטופס כדי לעבור לסרטונים.|احفظ النموذج للانتقال إلى الفيديوهات.|Save the form to access videos.',
-                      )}
-                    </p>
-                  ) : (
-                    children
-                  )}
-                </div>
-              )}
             </div>
           )}
         </>

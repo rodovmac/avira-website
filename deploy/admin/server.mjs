@@ -132,7 +132,12 @@ if(path==='/internal/catalog'&&req.method==='GET'){
     const {slots,managed}=mapping.read(work.id,true)
     if(managed){
       work.videoLocales=Object.keys(slots)
-      work.video=work.videoLocales.includes(url.searchParams.get('lang')||'ru')
+      const chosen=slots[url.searchParams.get('lang')||'ru']
+      work.video=!!chosen?.id
+      if(work.video){
+        const captions=store.db.prepare('SELECT subtitles FROM upload_captions WHERE video=?').get(chosen.id)
+        if(captions)work.subtitles=JSON.parse(captions.subtitles)
+      }
       continue
     }
     const row=video.get(work.id)

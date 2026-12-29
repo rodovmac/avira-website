@@ -5,6 +5,7 @@ import { localize, locales } from './catalog-languages.mjs'
 import { translate } from './translate.mjs'
 import { randomUUID } from 'node:crypto'
 import { readFile, writeFile, rm } from 'node:fs/promises'
+import { copyFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import sharp from 'sharp'
 import { Problem, clean } from './store.mjs'
@@ -71,7 +72,8 @@ export function createPortal({ store, state, stream, body, json }) {
     jobs.set(a.id, { work: w.id, status: 'rendering', upload: true })
     const key = randomUUID() + '.mp4'
     try {
-      await normalizeVideo(s.input, path(key), s.format)
+      if (s.deskFile) await copyFile(path(s.deskFile), path(key))
+      else await normalizeVideo(s.input, path(key), s.format)
       check(store.artist(a.id).status !== 'suspended')
       const added = store.addMedia(
         {
@@ -86,6 +88,11 @@ export function createPortal({ store, state, stream, body, json }) {
         },
         actor,
       )
+      if (s.subtitles)
+        db.prepare('INSERT INTO upload_captions VALUES(?,?)').run(
+          added.id,
+          JSON.stringify(s.subtitles),
+        )
       if (videoLang) mapping.set(w.id, allSlots ? 'all' : videoLang, added.id)
       jobs.delete(a.id)
     } catch {
@@ -158,7 +165,7 @@ export function createPortal({ store, state, stream, body, json }) {
       job: jobs.get(id) || null,
     }
   }
-  async function generate(a, work, options, versions) {
+  async function generate(a, work, options, versions, destination, actor) {
     rendering = true
     jobs.set(a.id, { work: work.id, status: 'rendering' })
     const files = []
@@ -206,7 +213,21 @@ export function createPortal({ store, state, stream, body, json }) {
         db.exec('ROLLBACK')
         throw e
       }
-      jobs.delete(a.id)
+      if (destination) {
+        const selected = files.find((f) => f.lang === destination) || first
+        await finishUpload(
+          a,
+          work,
+          actor,
+          {
+            deskFile: selected.key,
+            subtitles: options.subtitles,
+            dispose: async () => {},
+          },
+          destination === 'all' ? selected.lang : destination,
+          destination === 'all',
+        )
+      } else jobs.delete(a.id)
     } catch {
       for (const f of files)
         await rm(path(f.key), { force: true }).catch(() => {})
@@ -511,9 +532,36 @@ export function createPortal({ store, state, stream, body, json }) {
       )
       uploading = true
       try {
-        const s = await receive(a.id, id, form)
-        if (s.token) return json(res, 200, s)
-        void finishUpload(a, work, actor, s, videoLang, allSlots)
+        const phoneFile = field('phoneFile')
+        if (phoneFile) {
+          check(
+            langs.includes(videoLang) &&
+              !allSlots &&
+              !db
+                .prepare('SELECT 1 FROM removed_artworks WHERE work=?')
+                .get(id),
+            400,
+          )
+          const file = db
+            .prepare(
+              "SELECT file_key FROM desk_files WHERE artist=? AND id=? AND mime='video/mp4'",
+            )
+            .get(a.id, phoneFile)
+          check(file, 404)
+          await finishUpload(
+            a,
+            work,
+            actor,
+            { deskFile: file.file_key, dispose: async () => {} },
+            videoLang,
+            false,
+          )
+          check(!jobs.has(a.id), 422)
+        } else {
+          const s = await receive(a.id, id, form)
+          if (s.token) return json(res, 200, s)
+          void finishUpload(a, work, actor, s, videoLang, allSlots)
+        }
       } finally {
         uploading = false
       }
@@ -531,6 +579,20 @@ export function createPortal({ store, state, stream, body, json }) {
         actor,
       )
     } else if (op === 'render') {
+      const destination = field('destination')
+      if (destination) {
+        check(
+          field('rights') === 'yes' &&
+            (destination === 'all' || langs.includes(destination)),
+        )
+        check(
+          uploaded
+            .all(a.id)
+            .filter((v) => ['approved', 'pending'].includes(v.status)).length <
+            5,
+          409,
+        )
+      }
       check(!rendering && !processing, 429)
       const work = store.media(id)
       check(work.artist_id === a.id && work.kind === 'artwork_photo', 404)
@@ -609,6 +671,8 @@ export function createPortal({ store, state, stream, body, json }) {
         work,
         { seconds, format, template, voiceVolume: 1, subtitles, camera },
         versions,
+        destination,
+        actor,
       )
     } else if (op === 'remove') {
       const clip = db

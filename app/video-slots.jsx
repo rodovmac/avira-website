@@ -1,6 +1,7 @@
 'use client'
 import { useRef, useState } from 'react'
 import { Expand, Upload, Play, Plus, X } from 'lucide-react'
+import { ReceiveProfile } from './profile-transfer'
 import s from './video-slots.module.css'
 const names = {
   ru: 'Русский|רוסית|الروسية|Russian',
@@ -8,14 +9,55 @@ const names = {
   he: 'Иврит|עברית|العبرية|Hebrew',
   ar: 'Арабский|ערבית|العربية|Arabic',
 }
-export function VideoSlots({ t, slots, busy, onSet, upload, library = [] }) {
+export function SlotTarget({ value, onChange, t, disabled }) {
+  return (
+    <label>
+      {t(
+        'Куда добавить ролик|לאן להוסיף את הסרטון|مكان إضافة الفيديو|Video destination',
+      )}
+      <select
+        value={value}
+        disabled={disabled}
+        onChange={(e) => onChange(e.target.value)}
+      >
+        {Object.entries(names).map(([code, name]) => (
+          <option value={code} key={code}>
+            {t(name)}
+          </option>
+        ))}
+        <option value="all">
+          {t(
+            'Во все четыре квадрата|לכל ארבע המשבצות|إلى الخانات الأربع|All four slots',
+          )}
+        </option>
+      </select>
+    </label>
+  )
+}
+export function VideoSlots({
+  t,
+  slots,
+  busy,
+  onSet,
+  upload,
+  phone,
+  create,
+  withdraw,
+  library = [],
+}) {
   const [opened, open] = useState(''),
     [editing, edit] = useState('')
   const dialog = useRef(null)
   const current = slots[opened]
-  const replace = t(
-    'Заменить ролики во всех четырёх языковых версиях этим видео? Звук останется прежним.|להחליף את כל ארבע הגרסאות בסרטון זה? השמע יישאר ללא שינוי.|استبدال النسخ الأربع بهذا الفيديو؟ سيبقى الصوت كما هو.|Replace all four versions with this video? Audio will stay unchanged.',
-  )
+  const chooser = useRef(null)
+  const [method, setMethod] = useState('')
+  const [failed, setFailed] = useState(false)
+  function closePicker() {
+    chooser.current?.close()
+    edit('')
+    setMethod('')
+    setFailed(false)
+  }
   return (
     <section className={s.wrap} data-painting-videos="">
       <h3>
@@ -32,7 +74,12 @@ export function VideoSlots({ t, slots, busy, onSet, upload, library = [] }) {
         {Object.keys(names).map((code) => {
           const clip = slots[code],
             name = t(names[code])
-          const pick = () => edit(editing === code ? '' : code)
+          const pick = () => {
+            edit(code)
+            setMethod('')
+            setFailed(false)
+            chooser.current.showModal()
+          }
           const zoom = t('Развернуть|הגדלה|تكبير|Expand')
           const add = t('Загрузить|העלאה|رفع|Upload')
           return (
@@ -79,17 +126,18 @@ export function VideoSlots({ t, slots, busy, onSet, upload, library = [] }) {
                 <Upload size={14} />
                 {add}
               </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  pick()
+                  setMethod('create')
+                }}
+              >
+                {t('Создать ролик|יצירת סרטון|إنشاء فيديو|Create video')}
+              </button>
               {clip && (
                 <>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => {
-                      if (confirm(replace)) onSet('all', clip)
-                    }}
-                  >
-                    {t('На все языки|לכל השפות|لكل اللغات|Use for all')}
-                  </button>
                   <button
                     type="button"
                     disabled={busy}
@@ -112,36 +160,151 @@ export function VideoSlots({ t, slots, busy, onSet, upload, library = [] }) {
           )
         })}
       </div>
-      {editing && (
-        <div className={s.editor} key={editing}>
-          <strong>{t(names[editing])}</strong>
-          {library.length > 0 && (
-            <select
-              disabled={busy}
-              value=""
-              onChange={(e) => {
-                const c = library.find((c) => c.id === e.target.value)
-                if (c) {
-                  onSet(editing, c)
-                  edit('')
-                }
-              }}
-            >
-              <option value="">
-                {t(
-                  'Выбрать загруженный ролик|בחירת סרטון שהועלה|اختر فيديو مرفوعًا|Choose an uploaded video',
+      <dialog
+        className={s.chooser}
+        ref={chooser}
+        onCancel={(e) => {
+          e.stopPropagation()
+          if (busy) e.preventDefault()
+        }}
+        onClose={() => {
+          edit('')
+          setMethod('')
+          setFailed(false)
+        }}
+      >
+        {editing && (
+          <div className={s.editor} key={editing}>
+            <div className={s.head}>
+              <strong>
+                {method === 'create'
+                  ? t('Создать ролик|יצירת סרטון|إنشاء فيديو|Create video')
+                  : t(
+                      'Загрузить ролик|העלאת סרטון|رفع فيديو|Upload video',
+                    )}{' '}
+                · {t(names[editing])}
+              </strong>
+              <button
+                type="button"
+                disabled={busy}
+                aria-label={t('Закрыть|סגירה|إغلاق|Close')}
+                onClick={closePicker}
+              >
+                <X />
+              </button>
+            </div>
+            {method === 'create' ? (
+              create(editing, closePicker)
+            ) : (
+              <>
+                <button
+                  className="secondary"
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    setMethod('pc')
+                    setFailed(false)
+                    chooser.current.querySelector('input[type=file]')?.click()
+                  }}
+                >
+                  {t('С компьютера|מהמחשב|من الكمبيوتر|From computer')}
+                </button>
+                <button
+                  className="secondary"
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    setMethod('qr')
+                    setFailed(false)
+                  }}
+                >
+                  {t(
+                    'С телефона по QR-коду|מהטלפון באמצעות QR|من الهاتف برمز QR|From phone via QR code',
+                  )}
+                </button>
+                <div style={{ display: method === 'pc' ? 'block' : 'none' }}>
+                  {upload(editing, closePicker)}
+                </div>
+                {method === 'qr' && (
+                  <ReceiveProfile
+                    kind="video"
+                    artwork
+                    t={t}
+                    disabled={busy}
+                    onCancel={() => setMethod('')}
+                    onUse={async (id) => {
+                      setFailed(false)
+                      const result = await phone(editing, id)
+                      if (result) closePicker()
+                      else if (result === false) setFailed(true)
+                    }}
+                  />
                 )}
-              </option>
-              {library.map((clip, i) => (
-                <option key={clip.id} value={clip.id}>
-                  {i + 1} · {clip.label}
-                </option>
-              ))}
-            </select>
-          )}
-          {upload(editing, () => edit(''))}
-        </div>
-      )}
+                {failed && (
+                  <p role="alert">
+                    {t(
+                      'Ролик не добавлен. Проверьте лимит загрузок и повторите попытку.|הסרטון לא נוסף. בדקו את המכסה ונסו שוב.|لم تتم إضافة الفيديو. تحقق من الحد وحاول مجددًا.|Video not added. Check the upload limit and retry.',
+                    )}
+                  </p>
+                )}
+                {library.length > 0 && (
+                  <select
+                    disabled={busy}
+                    value=""
+                    onChange={(e) => {
+                      const c = library.find((c) => c.id === e.target.value)
+                      if (c) {
+                        onSet(editing, c)
+                        closePicker()
+                      }
+                    }}
+                  >
+                    <option value="">
+                      {t(
+                        'Выбрать загруженный ролик|בחירת סרטון שהועלה|اختر فيديو مرفوعًا|Choose an uploaded video',
+                      )}
+                    </option>
+                    {library.map((clip, i) => (
+                      <option key={clip.id} value={clip.id}>
+                        {i + 1} · {clip.label}
+                      </option>
+                    ))}
+                  </select>
+                )}
+
+                {withdraw && library.length > 0 && (
+                  <details>
+                    <summary>
+                      {t('Отозвать ролик|הסרת סרטון|سحب فيديو|Withdraw video')}
+                    </summary>
+                    {library.map((c) => (
+                      <button
+                        key={c.id}
+                        type="button"
+                        disabled={busy}
+                        onClick={() => {
+                          if (
+                            confirm(
+                              t(
+                                'Снять ролик с проверки или публикации во всех версиях?|להסיר את הסרטון מכל הגרסאות?|سحب الفيديو من جميع النسخ؟|Withdraw video from all versions?',
+                              ),
+                            )
+                          ) {
+                            withdraw(c.id)
+                            closePicker()
+                          }
+                        }}
+                      >
+                        {c.label}
+                      </button>
+                    ))}
+                  </details>
+                )}
+              </>
+            )}
+          </div>
+        )}
+      </dialog>
       <dialog
         className={s.viewer}
         ref={dialog}

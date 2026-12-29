@@ -129,3 +129,42 @@
     padding: 7px;
   }
 }
+
+.chooser[open] {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  padding: 0 14px;
+  max-width: 94vw;
+  width: 470px;
+  max-height: 90dvh;
+  overflow: auto;
+  border: none;
+  border-radius: 18px;
+  background: #fffefa;
+}
+.chooser::backdrop {
+  background: #13251fa6;
+}
+.chooser .editor {
+  border: 0;
+  padding: 8px 4px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  color: #26493e;
+}
+.chooser video {
+  max-height: 35dvh;
+  width: 100%;
+  object-fit: contain;
+}
+.chooser img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: auto;
+}

@@ -3,6 +3,9 @@ export function videoSlots(db) {
   db.exec(`CREATE TABLE IF NOT EXISTS artwork_video_slots (
     work TEXT NOT NULL REFERENCES media(id), lang TEXT NOT NULL,
     video TEXT REFERENCES uploaded_videos(video), PRIMARY KEY(work,lang))`)
+  db.exec(
+    'CREATE TABLE IF NOT EXISTS upload_captions(video TEXT PRIMARY KEY REFERENCES uploaded_videos(video) ON DELETE CASCADE, subtitles TEXT NOT NULL)',
+  )
   const explicit = db.prepare(
     'SELECT lang,video FROM artwork_video_slots WHERE work=?',
   )

@@ -203,6 +203,33 @@ test('Artist signup, review, private video with audio and owner isolation',async
  assert.equal((await call({op:'withdrawVideo',id:vid})).status,200)
  assert.notEqual(await language('he'),'test')
  assert.deepEqual((await catalog())[0].subtitles,sub)
+ const phone={op:'readyVideo',id:work.id,videoLang:'en',phoneFile:'phone-clip',rights:'yes'}
+ assert.equal((await call(phone)).status,404)
+ const key='cd7fa069-fcb8-4c60-a71b-86403c21d2c9.mp4'
+ await writeFile(join(root,'media',key),Buffer.from(await raw.arrayBuffer()))
+ store.db.prepare('INSERT INTO desk_files VALUES(?,?,?,?,?)').run('phone-clip',artist.id,key,'video/mp4',Date.now())
+ assert.equal((await call(phone,'b')).status,404)
+ assert.equal((await call({...phone,rights:'no'})).status,400)
+ const received=await (await call(phone)).json()
+ assert.equal(received.uploads[0].status,'pending')
+ assert.equal(received.works.find(w=>w.id===work.id).videoSlots.en,received.uploads[0].id)
+ const createAll={...silent,lang:'ru',captions:'',destination:'all',subtitleMode:'yes',...Object.fromEntries(Object.entries(sub).map(([k,v])=>['sub_'+k,v]))}
+ assert.equal((await call(createAll)).status,400)
+ assert.equal((await call({...createAll,rights:'yes'})).status,200)
+ let finished
+ for(let i=0;i<100;i++){
+   await new Promise(done=>setTimeout(done,250))
+   finished=await (await call()).json()
+   if(finished.job?.status!=='rendering')break
+ }
+ assert.equal(finished.job,null)
+ const fresh=finished.uploads[0]
+ assert.notEqual(fresh.id,received.uploads[0].id)
+ const assigned=finished.works.find(w=>w.id===work.id).videoSlots
+ for(const code of ['ru','en','he','ar'])assert.equal(assigned[code],fresh.id)
+ store.review(fresh.id,{version:1,status:'approved',rightsChecked:true,contentChecked:true,anonymityChecked:true},'test')
+ assert.deepEqual((await localized('en')).subtitles,sub)
+ assert.equal((await call({op:'remove',id:finished.clips[0].id})).status,200)
  store.review(work.id,{version:4,status:'unpublished',reason:'test'},'test')
  assert.equal((await watch()).status,404)
  assert.deepEqual(await catalog(),[])

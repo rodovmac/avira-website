@@ -1,9 +1,11 @@
 'use client'
 import { useRef, useState, useEffect } from 'react'
 import { langs, local } from '../deploy/admin/desk-fields.mjs'
+import { SlotTarget } from './video-slots'
 import css from './desk.module.css'
-export function DeskMovie({ t, doc, l, upload }) {
-  const [lang, set] = useState(''),
+export function DeskMovie({ t, doc, l, upload, initial, busy }) {
+  const [target, destination] = useState(initial)
+  const [lang, set] = useState(initial),
     [duration, time] = useState(15),
     [music, file] = useState(),
     [volume, gain] = useState(0.35),
@@ -191,13 +193,19 @@ export function DeskMovie({ t, doc, l, upload }) {
     }
   }
   return (
-    <details>
+    <details open>
       <summary>
         {t(
           'Видеоредактор · слайд-шоу|עריכת סרטון · מצגת|محرر فيديو · شرائح|Video editor · slideshow',
         )}
       </summary>
       <div className={css.box}>
+        <SlotTarget
+          value={target}
+          onChange={destination}
+          t={t}
+          disabled={running || busy}
+        />
         <small>
           {t(
             'Порядок кадров соответствует фото. Добавьте заголовок, технику и текст выше. Во время записи оставьте вкладку открытой.|הסדר לפי התמונות. הוסיפו כותרת, טכניקה וטקסט למעלה. השאירו לשונית פתוחה.|ترتيب الصور كما في الأعلى. أضف العنوان والتقنية والنص واترك الصفحة مفتوحة.|Uses the photo order, title, technique and text above. Keep the tab visible during recording.',
@@ -304,12 +312,10 @@ export function DeskMovie({ t, doc, l, upload }) {
         {clip && (
           <>
             <video src={clip.url} controls playsInline />
-            <a className="link" href={clip.url} download={'AVIRA.' + clip.ext}>
-              {t('Скачать ролик|הורדת הסרטון|تنزيل الفيديو|Download video')}
-            </a>
             <button
               className="primary"
-              onClick={() => upload(clip.blob, clip.language)}
+              disabled={busy}
+              onClick={() => upload(clip.blob, clip.language, target)}
             >
               {t(
                 'Добавить ролик в карточку|הוספת סרטון לכרטיס|إضافة الفيديو للبطاقة|Attach video to card',

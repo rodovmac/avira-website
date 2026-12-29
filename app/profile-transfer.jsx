@@ -63,7 +63,16 @@ function watch(key, action, update, error) {
     clearTimeout(timer)
   }
 }
-export function ReceiveProfile({ t, kind, onUse, onCancel }) {
+const paintingVideoLabel =
+  'Ролик картины · QR|סרטון היצירה · QR|فيديو اللوحة · QR|Painting video · QR'
+export function ReceiveProfile({
+  t,
+  kind,
+  onUse,
+  onCancel,
+  artwork = false,
+  disabled = false,
+}) {
   const video = kind === 'video'
   const [qr, setQR] = useState(''),
     [state, set] = useState({}),
@@ -88,7 +97,7 @@ export function ReceiveProfile({ t, kind, onUse, onCancel }) {
           return
         }
         const image = await lib.default.toDataURL(
-          location.origin + '/#profile=' + room.writer,
+          location.origin + (artwork ? '/#movie=' : '/#profile=') + room.writer,
           { width: 360, margin: 4 },
         )
         if (!live) return
@@ -104,10 +113,12 @@ export function ReceiveProfile({ t, kind, onUse, onCancel }) {
       stop?.()
       close()
     }
-  }, [attempt, kind])
+  }, [attempt, kind, artwork])
   return (
     <div className={css.box}>
-      <strong>{t(video ? videoLabel : portraitLabel)}</strong>
+      <strong>
+        {t(artwork ? paintingVideoLabel : video ? videoLabel : portraitLabel)}
+      </strong>
       {error ? (
         <p role="alert">{t(error)}</p>
       ) : state.done ? (
@@ -124,17 +135,22 @@ export function ReceiveProfile({ t, kind, onUse, onCancel }) {
           <button
             type="button"
             className="primary"
+            disabled={disabled}
             onClick={() => onUse(state.file)}
           >
             {t(
-              'Добавить в профиль|הוספה לפרופיל|إضافة إلى الملف الشخصي|Add to profile',
+              artwork
+                ? 'Добавить ролик|הוספת סרטון|إضافة الفيديو|Add video'
+                : 'Добавить в профиль|הוספה לפרופיל|إضافة إلى الملف الشخصي|Add to profile',
             )}
           </button>
-          <small>
-            {t(
-              'После добавления нажмите «Сохранить».|לאחר ההוספה לחצו על שמירה.|بعد الإضافة اضغط حفظ.|After adding, press Save.',
-            )}
-          </small>
+          {!artwork && (
+            <small>
+              {t(
+                'После добавления нажмите «Сохранить».|לאחר ההוספה לחצו על שמירה.|بعد الإضافة اضغط حفظ.|After adding, press Save.',
+              )}
+            </small>
+          )}
         </>
       ) : (
         <>
@@ -178,7 +194,7 @@ export function ReceiveProfile({ t, kind, onUse, onCancel }) {
     </div>
   )
 }
-export function SendProfile({ t, code, lang }) {
+export function SendProfile({ t, code, lang, artwork = false }) {
   const [state, set] = useState({}),
     [file, choose] = useState(null),
     [url, preview] = useState(''),
@@ -232,11 +248,17 @@ export function SendProfile({ t, code, lang }) {
     <main className={css.mobile}>
       {lang}
       <h2>AVIRA</h2>
-      {state.kind && <strong>{t(video ? videoLabel : portraitLabel)}</strong>}
+      {state.kind && (
+        <strong>
+          {t(artwork ? paintingVideoLabel : video ? videoLabel : portraitLabel)}
+        </strong>
+      )}
       {state.done ? (
         <p role="status">
           {t(
-            'Файл передан. На компьютере нажмите «Добавить в профиль», затем «Сохранить».|הקובץ הועבר. במחשב לחצו על הוספה לפרופיל ואז על שמירה.|تم النقل. اضغط إضافة إلى الملف ثم حفظ على الكمبيوتر.|Transferred. On the computer, click Add to profile, then Save.',
+            artwork
+              ? 'Видео передано. На компьютере нажмите «Добавить ролик».|הסרטון הועבר. לחצו במחשב על הוספת סרטון.|تم النقل. اضغط إضافة الفيديو على الكمبيوتر.|Transferred. Click Add video on the computer.'
+              : 'Файл передан. На компьютере нажмите «Добавить в профиль», затем «Сохранить».|הקובץ הועבר. במחשב לחצו על הוספה לפרופיל ואז על שמירה.|تم النقل. اضغط إضافة إلى الملف ثم حفظ على الكمبيوتر.|Transferred. On the computer, click Add to profile, then Save.',
           )}
         </p>
       ) : (
