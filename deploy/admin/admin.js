@@ -37,7 +37,7 @@ async function mountDesk(){
  ${d.spoken?.length ? '<p>Языки: '+e(d.spoken.join(', '))+'</p>' : ''}
  ${d.portfolio?.length ? '<h4>Портфолио</h4>' : ''}
  ${(d.portfolio||[]).map(p=>`<a href="${file(p)}" target="_blank" rel="noopener"><img width="160" src="${file(p)}"></a>`).join('')}
- ${d.video?`<video controls width="300" preload="metadata" src="${file(d.video)}"></video>`:''}
+ ${Object.entries(d.videos || (d.video ? {[d.videoLang||d.src]:d.video} : {})).map(([code,id])=>`<div>${e(code)} <video controls width="300" preload="metadata" src="${file(id)}"></video></div>`).join('')}
  <div>${Object.entries(d.v).filter(([k])=>k!=='phone').map(([k,v])=>'<p>'+e(k)+' · '+e(v)+'</p>').join('')}</div>
  <details><summary>Переводы</summary>${e(JSON.stringify(d.tr))}</details>
  <p>Проверьте права, тексты, личные данные и все кадры видео. Для анонимных работ исключите лицо, подпись, голос и контакты.</p>

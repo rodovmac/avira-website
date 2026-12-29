@@ -47,6 +47,7 @@ function parse(work: PublicWork) {
 }
 export function usePublished(l: number) {
   const [works, set] = useState<ReturnType<typeof parse>[]>([])
+  const [loadedLanguage, setLoadedLanguage] = useState(-1)
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>,
       tries = 0
@@ -63,6 +64,7 @@ export function usePublished(l: number) {
         if (response.ok) {
           const rows = await response.json()
           if (Array.isArray(rows) && !controller.signal.aborted) {
+            setLoadedLanguage(l)
             set(rows.map(parse))
             clearTimeout(timer)
             if (rows.some((r) => r.pending) && tries++ < 20)
@@ -81,7 +83,7 @@ export function usePublished(l: number) {
       window.removeEventListener('focus', refresh)
     }
   }, [l])
-  return works
+  return loadedLanguage === l ? works : []
 }
 export function PublicTile({
   work: x,

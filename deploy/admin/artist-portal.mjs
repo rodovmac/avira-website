@@ -1,3 +1,4 @@
+import { videoSlots } from './video-slots.mjs'
 import { createUploads, normalizeVideo } from './ready-video.mjs'
 import { createConnection } from 'node:net'
 import { localize, locales } from './catalog-languages.mjs'
@@ -61,17 +62,18 @@ export function createPortal({ store, state, stream, body, json }) {
     }
   }
   const receive = createUploads()
+  const mapping = videoSlots(db)
   const uploaded = db.prepare(
     'SELECT v.id,v.title,v.status,v.reason,u.work,l.lang FROM uploaded_videos u JOIN media v ON v.id=u.video LEFT JOIN video_locales l ON l.video=v.id WHERE v.artist_id=? ORDER BY v.created DESC',
   )
-  async function finishUpload(a, w, actor, s, videoLang) {
+  async function finishUpload(a, w, actor, s, videoLang, allSlots) {
     rendering = true
     jobs.set(a.id, { work: w.id, status: 'rendering', upload: true })
     const key = randomUUID() + '.mp4'
     try {
       await normalizeVideo(s.input, path(key), s.format)
       check(store.artist(a.id).status !== 'suspended')
-      store.addMedia(
+      const added = store.addMedia(
         {
           artist_id: a.id,
           kind: 'artwork_video',
@@ -84,6 +86,7 @@ export function createPortal({ store, state, stream, body, json }) {
         },
         actor,
       )
+      if (videoLang) mapping.set(w.id, allSlots ? 'all' : videoLang, added.id)
       jobs.delete(a.id)
     } catch {
       jobs.set(a.id, { work: w.id, status: 'error', upload: true })
@@ -119,6 +122,13 @@ export function createPortal({ store, state, stream, body, json }) {
           .get(c.id)?.subtitles || 'null',
       )
     const uploads = uploaded.all(id)
+    for (const work of works)
+      work.videoSlots = Object.fromEntries(
+        Object.entries(mapping.read(work.id).slots).map(([code, row]) => [
+          code,
+          row.id,
+        ]),
+      )
     if (lang) {
       for (const work of works) {
         const { title, description, reason, pending } = localize(db, work, lang)
@@ -461,7 +471,32 @@ export function createPortal({ store, state, stream, body, json }) {
       } finally {
         uploading = false
       }
+    } else if (op === 'setVideoSlot') {
+      const work = store.media(id)
+      check(
+        work.artist_id === a.id &&
+          work.kind === 'artwork_photo' &&
+          !db.prepare('SELECT 1 FROM removed_artworks WHERE work=?').get(id),
+        404,
+      )
+      const code = field('slot'),
+        video = field('video')
+      check(locales.includes(code) || (code === 'all' && video))
+      check(
+        !video ||
+          uploaded
+            .all(a.id)
+            .some(
+              (v) =>
+                v.id === video &&
+                v.work === id &&
+                ['approved', 'pending'].includes(v.status),
+            ),
+        404,
+      )
+      mapping.set(id, code, video)
     } else if (op === 'readyVideo') {
+      const allSlots = field('allSlots') === 'yes'
       check(!uploading && !rendering && !processing, 429)
       const work = store.media(id)
       check(work.artist_id === a.id && work.kind === 'artwork_photo', 404)
@@ -478,7 +513,7 @@ export function createPortal({ store, state, stream, body, json }) {
       try {
         const s = await receive(a.id, id, form)
         if (s.token) return json(res, 200, s)
-        void finishUpload(a, work, actor, s, videoLang)
+        void finishUpload(a, work, actor, s, videoLang, allSlots)
       } finally {
         uploading = false
       }

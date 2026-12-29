@@ -41,6 +41,8 @@ import {
 import { whatsappNumber } from '../lib/whatsapp-number.mjs'
 import { ReceiveProfile, portraitLabel, videoLabel } from './profile-transfer'
 import { ReceiveWall } from './wall'
+import { VideoSlots } from './video-slots'
+import { videosOf } from '../deploy/admin/desk-fields.mjs'
 import { DeskMovie } from './desk-movie'
 import { DeskMessages, Contact } from './desk-messages'
 import css from './desk.module.css'
@@ -384,6 +386,7 @@ export function Desk({
   initialKind = '',
   onSection,
   selectedWork,
+  legacyVideos,
   chooseWork,
   works = [],
   onQuickAdd,
@@ -725,7 +728,98 @@ export function Desk({
       top()
     })
   }
-  function upload(files, video = false, generated = false, past = false) {
+  function updateSlots(code, id, generated = false) {
+    const videos = { ...videosOf(doc) }
+    for (const lang of code === 'all' ? langs : [code]) {
+      if (id) videos[lang] = id
+      else delete videos[lang]
+    }
+    const videoLang = Object.keys(videos)[0] || ''
+    const generatedVideos = { ...doc.generatedVideos }
+    if (doc.generated && doc.video) generatedVideos[doc.video] = doc.generated
+    if (generated) generatedVideos[id] = generated
+    patch({
+      videos,
+      videoLang,
+      video: videos[videoLang] || '',
+      generatedVideos,
+      generated: generatedVideos[videos[videoLang]] || false,
+      rights: false,
+    })
+  }
+  function renderSlots() {
+    const existing =
+      linkedId && legacyVideos && !Object.keys(videosOf(doc)).length
+        ? legacyVideos
+        : null
+    const slots = existing
+      ? Object.fromEntries(
+          Object.entries(selectedWork.videoSlots || {}).map(([code, id]) => [
+            code,
+            existing.library.find((c) => c.id === id),
+          ]),
+        )
+      : Object.fromEntries(
+          Object.entries(videosOf(doc)).map(([code, id]) => [
+            code,
+            { id, src: url(id), label: loc.title },
+          ]),
+        )
+    return (
+      <VideoSlots
+        key={doc.id || doc.kind}
+        t={t}
+        slots={slots}
+        busy={busy || existing?.busy}
+        library={
+          existing?.library ||
+          Object.values(slots)
+            .filter(
+              (clip, i, all) => all.findIndex((c) => c.id === clip.id) === i,
+            )
+            .map((c) => ({
+              ...c,
+              label: langs
+                .filter((k) => slots[k]?.id === c.id)
+                .join(' / ')
+                .toUpperCase(),
+            }))
+        }
+        onSet={
+          existing ? existing.set : (code, clip) => updateSlots(code, clip?.id)
+        }
+        upload={
+          existing
+            ? existing.upload
+            : (code, done) => (
+                <label>
+                  {t(
+                    'Готовое видео · до 90 с, 100 МБ|סרטון עד 90 שניות, 100 MB|فيديو حتى 90 ثانية، 100 MB|Ready video · up to 90 s, 100 MB',
+                  )}
+                  <input
+                    type="file"
+                    accept="video/mp4,video/quicktime,video/webm"
+                    onChange={async (e) => {
+                      const file = e.target.files[0]
+                      if (file) {
+                        await upload([file], true, false, false, code)
+                        done()
+                      }
+                    }}
+                  />
+                </label>
+              )
+        }
+      />
+    )
+  }
+  function upload(
+    files,
+    video = false,
+    generated = false,
+    past = false,
+    slot = '',
+  ) {
     return run(async () => {
       scan(false)
       if (video) {
@@ -745,6 +839,12 @@ export function Desk({
           token = result.token || ''
         }
         if (!result.file) throw 400
+        if (!profile)
+          return updateSlots(
+            slot || generated || langs[l],
+            result.file,
+            generated,
+          )
         patch({
           video: result.file,
           generated,
@@ -1192,7 +1292,9 @@ export function Desk({
                     },
                     photos: doc.photos.map(url),
                     portfolio: portfolio.map(url),
-                    video: doc.video && url(doc.video),
+                    video: profile
+                      ? doc.video && url(doc.video)
+                      : videosOf(doc)[langs[l]] && url(videosOf(doc)[langs[l]]),
                     seller: doc.anon ? anonymousName : a.name,
                   }}
                   t={t}
@@ -1493,69 +1595,58 @@ export function Desk({
                       )}
                     </>
                   )}
-                  <label>
-                    {t(
-                      'Готовое видео · до 90 с, 100 МБ|סרטון עד 90 שניות, 100 MB|فيديو حتى 90 ثانية، 100 MB|Ready video · up to 90 s, 100 MB',
-                    )}
-                    <input
-                      type="file"
-                      accept="video/mp4,video/quicktime,video/webm"
-                      onChange={(e) => {
-                        if (e.target.files[0]) upload([e.target.files[0]], true)
-                        e.target.value = ''
-                      }}
-                    />
-                  </label>
-                  {profile && phoneMedia('video')}
-                  {!profile && !doc.generated && (
-                    <label>
-                      {t('Язык ролика|שפת הסרטון|لغة الفيديو|Video language')}
-                      <select
-                        value={doc.videoLang || (doc.video ? '' : langs[l])}
-                        onChange={(e) => patch({ videoLang: e.target.value })}
-                      >
-                        {doc.video && !doc.videoLang && (
-                          <option value="">—</option>
-                        )}
-                        {langs.map((code, i) => (
-                          <option key={code} value={code}>
-                            {['Русский', 'עברית', 'العربية', 'English'][i]}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  )}
-                  {doc.video && (
+                  {profile ? (
                     <>
-                      {!profile && (
-                        <VideoHeading
-                          title={loc.title || t('Ролик|סרטון|فيديو|Video')}
-                          code={doc.generated || doc.videoLang}
-                          t={t}
+                      <label>
+                        {t(
+                          'Готовое видео · до 90 с, 100 МБ|סרטון עד 90 שניות, 100 MB|فيديو حتى 90 ثانية، 100 MB|Ready video · up to 90 s, 100 MB',
+                        )}
+                        <input
+                          type="file"
+                          accept="video/mp4,video/quicktime,video/webm"
+                          onChange={(e) => {
+                            if (e.target.files[0])
+                              upload([e.target.files[0]], true)
+                            e.target.value = ''
+                          }}
                         />
+                      </label>
+                      {profile && phoneMedia('video')}
+                      {doc.video && (
+                        <>
+                          {!profile && (
+                            <VideoHeading
+                              title={loc.title || t('Ролик|סרטון|فيديو|Video')}
+                              code={doc.generated || doc.videoLang}
+                              t={t}
+                            />
+                          )}
+                          <video controls playsInline src={url(doc.video)} />
+                          <div className={css.row}>
+                            <a
+                              className="link"
+                              download="AVIRA.mp4"
+                              href={url(doc.video)}
+                            >
+                              {t('Скачать|הורדה|تنزيل|Download')}
+                            </a>
+                            <button
+                              onClick={() =>
+                                patch({
+                                  video: '',
+                                  generated: false,
+                                  videoLang: '',
+                                })
+                              }
+                            >
+                              {t(remove)}
+                            </button>
+                          </div>
+                        </>
                       )}
-                      <video controls playsInline src={url(doc.video)} />
-                      <div className={css.row}>
-                        <a
-                          className="link"
-                          download="AVIRA.mp4"
-                          href={url(doc.video)}
-                        >
-                          {t('Скачать|הורדה|تنزيل|Download')}
-                        </a>
-                        <button
-                          onClick={() =>
-                            patch({
-                              video: '',
-                              generated: false,
-                              videoLang: '',
-                            })
-                          }
-                        >
-                          {t(remove)}
-                        </button>
-                      </div>
                     </>
+                  ) : (
+                    renderSlots()
                   )}
                   {input('caption')}
                   {!profile && (
@@ -1565,7 +1656,11 @@ export function Desk({
                       doc={doc}
                       l={l}
                       upload={(file, language) =>
-                        upload([file], true, language)
+                        linkedId &&
+                        legacyVideos &&
+                        !Object.keys(videosOf(doc)).length
+                          ? legacyVideos.send(file, language)
+                          : upload([file], true, language)
                       }
                     />
                   )}

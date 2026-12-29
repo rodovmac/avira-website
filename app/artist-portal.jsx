@@ -971,13 +971,10 @@ function Editor({ work, t, l, act, busy, back, named }) {
     </section>
   )
 }
-const uploadVideo =
-  'Загрузить готовый ролик|העלאת סרטון מוכן|رفع فيديو جاهز|Upload a finished video'
 const invalidVideo =
   'Выберите видео MP4, MOV или WebM до 1:30 и 100 МБ.|בחרו סרטון MP4, MOV או WebM עד 1:30 ו-100 MB.|اختر فيديو MP4 أو MOV أو WebM حتى 1:30 و100 ميغابايت.|Choose MP4, MOV or WebM up to 1:30 and 100 MB.'
-function ReadyVideo({ w, t, busy, send }) {
-  const [open, toggle] = useState(false),
-    [url, preview] = useState(''),
+function ReadyVideo({ w, t, busy, send, code, done }) {
+  const [url, preview] = useState(''),
     [seconds, duration] = useState(0),
     [progress, setProgress] = useState(null)
   useEffect(
@@ -987,124 +984,99 @@ function ReadyVideo({ w, t, busy, send }) {
     [url],
   )
   return (
-    <>
+    <form
+      className={css.portal}
+      onSubmit={async (e) => {
+        e.preventDefault()
+        if (busy || !(seconds > 0 && seconds <= 90)) return
+        setProgress(0)
+        const ok = await send(
+          w.id,
+          new FormData(e.currentTarget).get('video'),
+          setProgress,
+          code,
+          new FormData(e.currentTarget).has('allSlots'),
+        )
+        setProgress(null)
+        if (ok) {
+          preview('')
+          duration(0)
+          done()
+        }
+      }}
+    >
+      <label>
+        <input type="checkbox" name="allSlots" disabled={busy} />
+        {t(
+          'Назначить на все четыре языка с заменой прежних версий|החלפת כל ארבע הגרסאות|استبدال النسخ الأربع|Replace all four language versions',
+        )}
+      </label>
+      <label>
+        {t(invalidVideo)}
+        <input
+          type="file"
+          accept="video/mp4,video/quicktime,video/webm,.mov,.mp4,.webm"
+          name="video"
+          required
+          disabled={busy}
+          onChange={(e) => {
+            const file = e.target.files?.[0]
+            duration(0)
+            if (!file) {
+              preview('')
+              return
+            }
+            if (!file.size || file.size > 100 * 1024 * 1024) {
+              preview('')
+              duration(-1)
+              return
+            }
+            preview(URL.createObjectURL(file))
+          }}
+        />
+      </label>
+      {url && (
+        <video
+          key={url}
+          src={url}
+          style={{ width: '100%', maxHeight: 320 }}
+          preload="metadata"
+          controls
+          controlsList="nodownload noremoteplayback"
+          playsInline
+          onLoadedMetadata={(e) => duration(e.currentTarget.duration)}
+          onError={() => duration(-1)}
+        />
+      )}
+      {seconds > 0 && Number.isFinite(seconds) && (
+        <small>
+          {Math.floor(seconds / 60)}:
+          {String(Math.floor(seconds % 60)).padStart(2, '0')} / 1:30
+        </small>
+      )}
+      {(seconds < 0 || seconds > 90) && (
+        <strong role="alert">{t(invalidVideo)}</strong>
+      )}
+      <label>
+        <input key={url} type="checkbox" required disabled={busy} />{' '}
+        {t(
+          'У меня есть права на видео и звук. После проверки ролик будет показан в карточке картины вместо прежнего.|יש לי זכויות לסרטון ולשמע. לאחר אישור הסרטון יחליף את הסרטון הקודם ביצירה.|لدي حقوق الفيديو والصوت. بعد الموافقة سيحل الفيديو محل السابق في صفحة اللوحة.|I have rights to the video and audio. Once approved it will replace the previous video on the painting page.',
+        )}
+      </label>
+      {progress !== null && (
+        <progress value={progress} max="100">
+          {progress}%
+        </progress>
+      )}
       <button
         className="primary"
-        disabled={busy}
-        aria-expanded={open}
-        onClick={() => {
-          if (open) {
-            preview('')
-            duration(0)
-          }
-          toggle(!open)
-        }}
+        disabled={busy || !(seconds > 0 && seconds <= 90)}
       >
-        {t(uploadVideo)} · 1:30
+        {t(
+          'Отправить ролик на проверку|שליחה לבדיקה|إرسال للمراجعة|Submit for review',
+        )}
       </button>
-      {open && (
-        <form
-          className={css.portal}
-          onSubmit={async (e) => {
-            e.preventDefault()
-            if (busy || !(seconds > 0 && seconds <= 90)) return
-            setProgress(0)
-            const ok = await send(
-              w.id,
-              new FormData(e.currentTarget).get('video'),
-              setProgress,
-              new FormData(e.currentTarget).get('videoLang'),
-            )
-            setProgress(null)
-            if (ok) {
-              preview('')
-              duration(0)
-              toggle(false)
-            }
-          }}
-        >
-          <label>
-            {t('Язык ролика|שפת הסרטון|لغة الفيديو|Video language')}
-            <select
-              name="videoLang"
-              defaultValue={t('ru|he|ar|en')}
-              disabled={busy}
-            >
-              {Object.entries(languages).map(([code, name]) => (
-                <option key={code} value={code}>
-                  {name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            {t(invalidVideo)}
-            <input
-              type="file"
-              accept="video/mp4,video/quicktime,video/webm,.mov,.mp4,.webm"
-              name="video"
-              required
-              disabled={busy}
-              onChange={(e) => {
-                const file = e.target.files?.[0]
-                duration(0)
-                if (!file) {
-                  preview('')
-                  return
-                }
-                if (!file.size || file.size > 100 * 1024 * 1024) {
-                  preview('')
-                  duration(-1)
-                  return
-                }
-                preview(URL.createObjectURL(file))
-              }}
-            />
-          </label>
-          {url && (
-            <video
-              key={url}
-              src={url}
-              style={{ width: '100%', maxHeight: 320 }}
-              preload="metadata"
-              controls
-              controlsList="nodownload noremoteplayback"
-              playsInline
-              onLoadedMetadata={(e) => duration(e.currentTarget.duration)}
-              onError={() => duration(-1)}
-            />
-          )}
-          {seconds > 0 && Number.isFinite(seconds) && (
-            <small>
-              {Math.floor(seconds / 60)}:
-              {String(Math.floor(seconds % 60)).padStart(2, '0')} / 1:30
-            </small>
-          )}
-          {(seconds < 0 || seconds > 90) && (
-            <strong role="alert">{t(invalidVideo)}</strong>
-          )}
-          <label>
-            <input key={url} type="checkbox" required disabled={busy} />{' '}
-            {t(
-              'У меня есть права на видео и звук. После проверки ролик будет показан в карточке картины вместо прежнего.|יש לי זכויות לסרטון ולשמע. לאחר אישור הסרטון יחליף את הסרטון הקודם ביצירה.|لدي حقوق الفيديو والصوت. بعد الموافقة سيحل الفيديو محل السابق في صفحة اللوحة.|I have rights to the video and audio. Once approved it will replace the previous video on the painting page.',
-            )}
-          </label>
-          {progress !== null && (
-            <progress value={progress} max="100">
-              {progress}%
-            </progress>
-          )}
-          <button
-            className="primary"
-            disabled={busy || !(seconds > 0 && seconds <= 90)}
-          >
-            {t(
-              'Отправить ролик на проверку|שליחה לבדיקה|إرسال للمراجعة|Submit for review',
-            )}
-          </button>
-        </form>
-      )}
-    </>
+    </form>
   )
 }
 export function PrivatePlayer({
@@ -1385,7 +1357,7 @@ export function ArtistPortal({ t, l, legacy, directUpload, resale }) {
     say('')
     top.current?.closest('dialog')?.scrollTo(0, 0)
   }
-  async function sendReady(id, file, progress, videoLang) {
+  async function sendReady(id, file, progress, videoLang, allSlots) {
     if (busy || !file) return false
     wait(true)
     warn('')
@@ -1398,6 +1370,7 @@ export function ArtistPortal({ t, l, legacy, directUpload, resale }) {
         for (const [k, v] of Object.entries({
           id,
           op: 'readyVideo',
+          allSlots: allSlots ? 'yes' : 'no',
           videoLang,
           offset,
           token,
@@ -1415,7 +1388,7 @@ export function ArtistPortal({ t, l, legacy, directUpload, resale }) {
         if (result.token) token = result.token
         else {
           show(result)
-          move('')
+          window.dispatchEvent(new Event('avira-catalog-change'))
           return true
         }
       }
@@ -1443,7 +1416,9 @@ export function ArtistPortal({ t, l, legacy, directUpload, resale }) {
       const next = await request(form, locale)
       show(next)
       if (op === 'register') setReturnSection('art')
-      move(op === 'register' ? 'add' : '')
+      if (['setVideoSlot', 'withdrawVideo'].includes(op))
+        window.dispatchEvent(new Event('avira-catalog-change'))
+      else move(op === 'register' ? 'add' : '')
       if (op === 'register')
         say(
           'Профиль создан и отправлен на проверку.|הפרופיל נוצר ונשלח לבדיקה.|تم إنشاء الملف وإرساله للمراجعة.|Profile created and submitted for review.',
@@ -1473,6 +1448,12 @@ export function ArtistPortal({ t, l, legacy, directUpload, resale }) {
   const a = data?.artist
   const selectedWork = data?.works?.find((w) => w.id === selectedID)
   const archived = (c) => !data.works.some((w) => w.id === c.work)
+  function stopHidden(e) {
+    if (!e.currentTarget.open)
+      e.currentTarget
+        .querySelectorAll('video')
+        .forEach((video) => video.pause())
+  }
   function renderVideos(matches) {
     const clips = data.clips.filter(matches)
     const uploads = (data.uploads || []).filter(matches)
@@ -1480,7 +1461,12 @@ export function ArtistPortal({ t, l, legacy, directUpload, resale }) {
       <>
         {' '}
         {!!uploads?.length && (
-          <>
+          <details onToggle={stopHidden}>
+            <summary>
+              {t(
+                'Управление загрузками|ניהול העלאות|إدارة الملفات|Manage uploads',
+              )}
+            </summary>
             <h3>
               {t(
                 'Загруженные ролики|סרטונים שהועלו|الفيديوهات المرفوعة|Uploaded videos',
@@ -1501,7 +1487,10 @@ export function ArtistPortal({ t, l, legacy, directUpload, resale }) {
                     }
                     code={c.lang}
                   />
-                  <PrivatePlayer t={t} l={l} id={c.id} />
+                  <details onToggle={stopHidden}>
+                    <summary>{t('Просмотр|צפייה|عرض|Preview')}</summary>
+                    <PrivatePlayer t={t} l={l} id={c.id} />
+                  </details>
                   <small>
                     {t(captions[c.status])} {c.reason}
                   </small>
@@ -1531,10 +1520,11 @@ export function ArtistPortal({ t, l, legacy, directUpload, resale }) {
                 </article>
               ))}
             </div>
-          </>
+          </details>
         )}
         {clips.length > 0 && (
-          <>
+          <details onToggle={stopHidden}>
+            <summary>{t(videoTitle)}</summary>
             <h3>{t(videoTitle)}</h3>
             <small>{t(privacy)}</small>
             <div className={css.grid}>
@@ -1575,7 +1565,7 @@ export function ArtistPortal({ t, l, legacy, directUpload, resale }) {
                 </article>
               ))}
             </div>
-          </>
+          </details>
         )}
       </>
     )
@@ -1684,6 +1674,51 @@ export function ArtistPortal({ t, l, legacy, directUpload, resale }) {
                   }
                   works={data.works}
                   selectedWork={selectedWork}
+                  legacyVideos={
+                    selectedWork && {
+                      busy: busy || running,
+                      library: (data.uploads || [])
+                        .filter(
+                          (c) =>
+                            c.work === selectedID &&
+                            ['pending', 'approved'].includes(c.status),
+                        )
+                        .map((c) => ({
+                          id: c.id,
+                          src: media(c.id),
+                          label: [
+                            c.title,
+                            languages[c.lang],
+                            t(captions[c.status]),
+                          ]
+                            .filter(Boolean)
+                            .join(' · '),
+                        })),
+                      set: (slot, clip) => {
+                        const form = new FormData()
+                        form.set('id', selectedID)
+                        form.set('slot', slot)
+                        form.set('video', clip?.id || '')
+                        act('setVideoSlot', form)
+                      },
+                      upload: (code, done) => (
+                        <ReadyVideo
+                          code={code}
+                          done={done}
+                          w={selectedWork}
+                          t={t}
+                          busy={busy || running}
+                          send={sendReady}
+                        />
+                      ),
+                      send: (file, code) =>
+                        confirm(
+                          t(
+                            'Подтверждаете права на видео и звук и отправку на проверку для публикации?|לאשר זכויות על הסרטון והשמע ולשלוח לבדיקה לפרסום?|تأكيد حقوق الفيديو والصوت وإرساله للمراجعة للنشر؟|Confirm rights to the video and audio and submit for publication review?',
+                          ),
+                        ) && sendReady(selectedID, file, () => {}, code, false),
+                    }
+                  }
                   chooseWork={(id) => {
                     selectPainting(id)
                     move('')
@@ -1746,22 +1781,6 @@ export function ArtistPortal({ t, l, legacy, directUpload, resale }) {
                           >
                             {t(studio)}
                           </button>
-                          {data.uploads?.filter((c) =>
-                            ['pending', 'approved'].includes(c.status),
-                          ).length >= 5 ? (
-                            <small>
-                              {t(
-                                'Лимит 5 загрузок. Отзовите один ролик.|עד 5 סרטונים. הסירו אחד.|الحد 5. اسحب فيديو أولاً.|Five uploads allowed. Withdraw one first.',
-                              )}
-                            </small>
-                          ) : (
-                            <ReadyVideo
-                              w={selectedWork}
-                              t={t}
-                              busy={busy || running}
-                              send={sendReady}
-                            />
-                          )}
                           <button
                             type="button"
                             className="secondary"

@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { rm } from 'node:fs/promises'
 import sharp from 'sharp'
 import { Problem, clean } from './store.mjs'
+import { videosOf, videoFiles } from './desk-fields.mjs'
 import { normalizeVideo, createUploads } from './ready-video.mjs'
 import { translate } from './translate.mjs'
 import {
@@ -49,6 +50,29 @@ function sanitize(d, a) {
     tr: {},
     manual: {},
     unknown: d.kind === 'resale' && !!d.unknown,
+  }
+  if (!profile) {
+    const videos = videosOf(d)
+    ok(
+      typeof videos === 'object' &&
+        !Array.isArray(videos) &&
+        Object.keys(videos).every((k) => langs.includes(k)),
+    )
+    out.videos = videos
+    out.videoLang =
+      Object.keys(videos).find((k) => videos[k] === d.video) ||
+      Object.keys(videos)[0] ||
+      ''
+    out.video = videos[out.videoLang] || ''
+    out.generatedVideos = Object.fromEntries(
+      Object.values(videos)
+        .map((id) => [
+          id,
+          d.generatedVideos?.[id] || (id === d.video && d.generated),
+        ])
+        .filter(([, lang]) => langs.includes(lang)),
+    )
+    out.generated = out.generatedVideos[out.video] || false
   }
   ok(
     Array.isArray(out.spoken) &&
@@ -246,6 +270,7 @@ export function createDesk({ store, state, stream, body, json }) {
     const d = JSON.parse(row.payload),
       l = langs.includes(lang) ? lang : 'ru',
       t = (s) => s.split('|')[langs.indexOf(l)]
+    const selectedVideo = d.kind === 'profile' ? d.video : videosOf(d)[l]
     const v = local(d, l)
     delete v.phone
     delete v.alias
@@ -278,8 +303,11 @@ export function createDesk({ store, state, stream, body, json }) {
       seller: name,
       photos: d.photos.map(url),
       portfolio: (d.portfolio || []).map(url),
-      video: d.video ? url(d.video) : '',
-      generated: d.generated,
+      video: selectedVideo ? url(selectedVideo) : '',
+      generated:
+        d.generatedVideos?.[selectedVideo] ||
+        (selectedVideo === d.video && d.generated) ||
+        false,
       ...(d.anon || d.kind === 'profile'
         ? {}
         : p
@@ -543,7 +571,7 @@ export function createDesk({ store, state, stream, body, json }) {
           .prepare(
             'SELECT 1 FROM desk_files WHERE artist=? AND id=? AND mime=?',
           )
-          .get(a.id, f, d.video === f ? 'video/mp4' : 'image/jpeg'),
+          .get(a.id, f, videoFiles(d).includes(f) ? 'video/mp4' : 'image/jpeg'),
         403,
       )
     if (

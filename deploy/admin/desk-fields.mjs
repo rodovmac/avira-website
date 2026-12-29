@@ -126,9 +126,25 @@ export const local = (d, l) => ({
       }
     : {}),
 })
+export function videosOf(d) {
+  if (d.kind === 'profile') return {}
+  if (d.videos) return d.videos
+  return d.video
+    ? { [d.videoLang || d.generated || d.src || 'ru']: d.video }
+    : {}
+}
+export const videoFiles = (d) => [
+  ...new Set(
+    d.kind === 'profile'
+      ? d.video
+        ? [d.video]
+        : []
+      : Object.values(videosOf(d)),
+  ),
+]
 export const refs = (d) => [
   ...d.photos,
-  ...(d.video ? [d.video] : []),
+  ...videoFiles(d),
   ...(d.portfolio || []),
 ]
 export const anonymous =

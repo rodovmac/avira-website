@@ -133,6 +133,7 @@ test('workspace ownership, media, all listing types, privacy and review', async 
         : {}),
       photos: kind === 'project' ? [] : kind === 'profile' ? [f] : [second, f],
       video,
+      ...(kind==='art'?{videos:{ru:video,he:video}}:{}),
       anon: ['resale', 'project'].includes(kind),
       src: 'ru',
       state: 'sale',
@@ -242,6 +243,7 @@ test('workspace ownership, media, all listing types, privacy and review', async 
     }
     for (const lang of langs) {
       const item = desk.catalog(lang).find((w) => w.id === row.publicId)
+      assert.equal(item.video, lang==='ru' || (kind==='art' && lang==='he'))
       const raw = JSON.stringify(item)
       assert(
         !raw.includes('972500000000') &&

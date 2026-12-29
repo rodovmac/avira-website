@@ -1,3 +1,4 @@
+import {videoSlots} from './video-slots.mjs'
 import {createDesk} from './desk.mjs'
 import {createPortal} from './artist-portal.mjs'
 import {localize,locales} from './catalog-languages.mjs'
@@ -65,14 +66,7 @@ else{if(!['image/jpeg','image/png','image/webp'].includes(file.type))throw new P
 const row=store.addMedia({artist_id:artist.id,kind,title:String(form.get('title')??''),artwork_code:String(form.get('artwork_code')??''),description:String(form.get('description')??''),mime:video?'video/mp4':'image/jpeg',file_key:key},user.email);output=null;return row
 }finally{processing=false;if(temporary)await rm(temporary,{force:true});if(output)await rm(output,{force:true})}}
 async function stream(req,res,row){const path=join(state,'media',row.file_key),info=await stat(path);let start=0,end=info.size-1,status=200;const range=req.headers.range;if(range){const match=/^bytes=(\d+)-(\d*)$/.exec(range);if(!match||Number(match[1])>=info.size){res.writeHead(416,{...headers,'Content-Range':`bytes */${info.size}`});res.end();return}start=Number(match[1]);end=match[2]?Math.min(Number(match[2]),end):end;if(end<start)throw new Problem(416,'Некорректный диапазон');status=206}res.writeHead(status,{...headers,'Content-Type':row.mime,'Content-Length':end-start+1,'Accept-Ranges':'bytes',...(status===206?{'Content-Range':`bytes ${start}-${end}/${info.size}`}:{})});createReadStream(path,{start,end}).pipe(res)}
-const approvedUpload=store.db.prepare(`SELECT v.id,v.file_key,v.mime FROM uploaded_videos u JOIN media v ON v.id=u.video
-JOIN media w ON w.id=u.work AND w.artist_id=v.artist_id JOIN artists a ON a.id=w.artist_id
-WHERE w.id=? AND w.status='approved' AND v.status='approved' AND a.status='active' AND v.kind='artwork_video' AND w.kind='artwork_photo'
-AND NOT EXISTS (SELECT 1 FROM video_locales l WHERE l.video=v.id AND l.parent IS NOT NULL)
-ORDER BY v.reviewed DESC,v.rowid DESC LIMIT 1`)
-const variants=store.db.prepare(`SELECT l.lang,m.file_key,m.mime FROM video_locales l JOIN uploaded_videos u ON u.video=l.video
-JOIN media m ON m.id=l.video JOIN media w ON w.id=u.work AND w.artist_id=m.artist_id
-WHERE l.parent=? AND u.work=? AND m.status='approved' AND m.kind='artwork_video' ORDER BY m.reviewed DESC,m.rowid DESC`)
+const mapping=videoSlots(store.db)
 const desk=createDesk({store,state,stream,body,json})
 const portal=createPortal({store,state,stream,body,json})
 export const server=createServer(async(req,res)=>{try{const url=new URL(req.url,origin),path=url.pathname
@@ -114,12 +108,12 @@ if(path==='/internal/catalog'&&req.method==='GET'){
   }
   const watch=url.searchParams.get('watch')
   if(watch){
-    const base=approvedUpload.get(watch)
-    const file=(base&&variants.all(base.id,watch).find(v=>v.lang===url.searchParams.get('lang')))||base||store.db.prepare(`SELECT c.file_key,'video/mp4' mime FROM catalog_videos v
+    const {slots,managed}=mapping.read(watch,true)
+    const file=managed ? slots[url.searchParams.get('lang')||'ru'] : store.db.prepare(`SELECT c.file_key,'video/mp4' mime FROM catalog_videos v
       JOIN media m ON m.id=v.work AND v.version=m.version JOIN artists a ON a.id=m.artist_id
       JOIN artist_clips c ON c.id=v.clip AND c.work=m.id AND c.artist_id=a.id
       WHERE m.id=? AND m.status='approved' AND a.status='active' AND m.kind='artwork_photo'`).get(watch)
-    if(!file)throw new Problem(404,'Unavailable')
+    if(!file?.file_key)throw new Problem(404,'Unavailable')
     return await stream(req,res,file)
   }
   const works=store.db.prepare(`SELECT m.id,m.title,m.description,p.slug,
@@ -135,10 +129,10 @@ if(path==='/internal/catalog'&&req.method==='GET'){
     JOIN artist_clips c ON c.id=v.clip AND c.work=m.id AND c.artist_id=m.artist_id
     LEFT JOIN clip_subtitles s ON s.clip=c.id WHERE v.work=?`)
   for(const work of works){
-    const base=approvedUpload.get(work.id)
-    if(base){
-      work.video=true
-      work.videoLocales=[...new Set(variants.all(base.id,work.id).map(v=>v.lang))]
+    const {slots,managed}=mapping.read(work.id,true)
+    if(managed){
+      work.videoLocales=Object.keys(slots)
+      work.video=work.videoLocales.includes(url.searchParams.get('lang')||'ru')
       continue
     }
     const row=video.get(work.id)
@@ -149,7 +143,7 @@ if(path==='/internal/catalog'&&req.method==='GET'){
   const remaining=works.filter(w=>{
     const card=linked.get(w.id)
     if(!card)return true
-    if(w.video){
+    if(w.video && !card.video){
       card.video=true
       card.originalVideo={id:w.id,videoLocales:w.videoLocales,subtitles:w.subtitles}
     }
