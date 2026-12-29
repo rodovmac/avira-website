@@ -9,6 +9,7 @@ function release(session) {
 }
 
 export function VoiceBrief({
+  label,
   id,
   photo,
   lang,
@@ -192,7 +193,9 @@ export function VoiceBrief({
             onClick={begin}
           >
             <Mic size={18} />
-            {t('Надиктовать идею|הכתבת רעיון|إملاء الفكرة|Dictate idea')}
+            {t(
+              label || 'Надиктовать идею|הכתבת רעיון|إملاء الفكرة|Dictate idea',
+            )}
           </button>
         )}
         {phase === 'recording' && (

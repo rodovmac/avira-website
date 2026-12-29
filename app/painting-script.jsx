@@ -9,24 +9,51 @@ const errors = {
   502: 'Gemini не вернул сценарий. Попробуйте ещё раз.|לא התקבל תסריט. נסו שוב.|لم يصل النص. حاول مجددًا.|No script from Gemini. Try again.',
   503: 'Gemini пока не подключён. Можно написать и сохранить сценарий вручную.|Gemini עדיין לא מחובר. אפשר לכתוב ולשמור ידנית.|لم يتصل Gemini بعد. يمكنك كتابة النص وحفظه يدويًا.|Gemini is not connected yet. You can write and save a script manually.',
 }
-export function PaintingScript({ id, photo, lang, t }) {
-  const [form, set] = useState({ mode: 'idea', idea: '', script: '', rev: 0 })
+const outputs = {
+  narration: [
+    'Текст для озвучки|טקסט לקריינות|نص التعليق الصوتي|Narration',
+    'Только слова, которые прозвучат в ролике|רק המילים שיישמעו בסרטון|الكلمات المنطوقة فقط|Spoken words only',
+    'Утвердить текст|אישור הטקסט|اعتماد النص|Approve narration',
+  ],
+  script: [
+    'Сценарий по кадрам|תסריט לפי שוטים|سيناريو المشاهد|Shot-by-shot script',
+    'Время, действие и движение камеры|זמן, פעולה ותנועת מצלמה|التوقيت والحركة وحركة الكاميرا|Timing, action and camera movement',
+    'Утвердить сценарий|אישור התסריט|اعتماد السيناريو|Approve script',
+  ],
+}
+export function PaintingScript({ id, photo, lang, t, onBlock }) {
+  const [targets, choose] = useState([])
+  const [comment, note] = useState('')
+  const addition = comment.trimEnd() ? comment.trimEnd() + ' ' : ''
+  const [form, set] = useState({
+    mode: 'idea',
+    idea: '',
+    script: '',
+    narration: '',
+    rev: 0,
+  })
   const [dictating, voice] = useState(false)
   const [busy, wait] = useState('load'),
     [error, fail] = useState(0),
     [dirty, change] = useState(false)
   function edit(x) {
-    set({ ...form, ...x, approved: 0 })
+    const next = { ...form, ...x }
+    for (const field of Object.keys(outputs))
+      if (field in x) {
+        next[field + 'Approved'] = 0
+        next.approved = 0
+      }
+    set(next)
     change(true)
     fail(0)
   }
-  async function action(op) {
+  async function action(op, target) {
     if (
       op === 'generate' &&
-      form.script.trim() &&
+      (form.script.trim() || form.narration.trim()) &&
       !window.confirm(
         t(
-          'Заменить текущий сценарий новым черновиком? Его нужно будет одобрить заново.|להחליף את התסריט בטיוטה חדשה שתדרוש אישור מחדש?|هل تريد استبدال النص بمسودة تتطلب موافقة جديدة؟|Replace the script with a new draft requiring approval?',
+          'Заменить текст и сценарий? Оба нужно будет утвердить заново.|להחליף את הטקסט והתסריט בטיוטה חדשה שתדרוש אישור מחדש?|هل تريد استبدال النص والسيناريو بمسودة تتطلب موافقة جديدة؟|Replace both narration and script with a new draft requiring approval?',
         ),
       )
     )
@@ -45,12 +72,19 @@ export function PaintingScript({ id, photo, lang, t }) {
           mode: form.mode,
           idea: form.idea,
           script: form.script,
+          narration: form.narration,
+          target,
+          ...(op === 'revise' ? { targets, comment } : {}),
           rev: form.rev,
         }),
       })
       if (!r.ok) throw r.status
       const data = await r.json()
       set((old) => ({ ...old, ...data }))
+      if (op === 'generate' || op === 'revise') {
+        note('')
+        choose([])
+      }
       change(false)
     } catch (e) {
       fail(typeof e === 'number' ? e : 500)
@@ -61,6 +95,16 @@ export function PaintingScript({ id, photo, lang, t }) {
   useEffect(() => {
     if (id && photo) action('load')
   }, [id, photo, lang])
+  const pending =
+    !!(form.script.trim() || form.narration.trim()) && !form.approved
+  const block = !!(
+    id &&
+    photo &&
+    (busy || dictating || pending || (dirty && form.rev && !form.approved))
+  )
+  useEffect(() => {
+    onBlock(block)
+  }, [block, onBlock])
   if (!id || !photo) return <p>{t(errors[404])}</p>
   const ai = form.mode === 'auto'
   const locked = !!busy || dictating
@@ -147,44 +191,119 @@ export function PaintingScript({ id, photo, lang, t }) {
           >
             {t(
               busy === 'generate'
-                ? 'Пишем сценарий…|מכינים תסריט…|جارٍ إنشاء النص…|Writing…'
-                : 'Создать сценарий с Gemini|יצירת תסריט עם Gemini|إنشاء نص مع Gemini|Generate script with Gemini',
+                ? 'Готовим текст и сценарий…|מכינים תסריט…|جارٍ إنشاء النص…|Writing…'
+                : 'Создать текст и сценарий|יצירת טקסט ותסריט|إنشاء النص والسيناريو|Generate narration and script',
             )}
           </button>
         </div>
       </div>
       {form.ready === false && <small>{t(errors[503])}</small>}
-      <label>
-        {t(
-          'Сценарий · 30 секунд · можно редактировать|תסריט · 30 שניות · ניתן לעריכה|سيناريو · ٣٠ ثانية · قابل للتعديل|Script · 30 seconds · editable',
-        )}
-        <textarea
-          dir="auto"
-          rows={form.script ? 10 : 4}
-          disabled={locked}
-          maxLength={5000}
-          value={form.script}
-          onChange={(e) => edit({ script: e.target.value })}
-        />
-      </label>
-      <div className={s.modes}>
-        <button
-          type="button"
-          className="secondary"
-          disabled={locked || !dirty}
-          onClick={() => action('save')}
-        >
-          {t('Сохранить черновик|שמירת טיוטה|حفظ المسودة|Save draft')}
-        </button>
-        <button
-          type="button"
-          className="primary"
-          disabled={locked || !!form.approved || !form.script.trim()}
-          onClick={() => action('approve')}
-        >
-          {t('Одобрить сценарий|אישור התסריט|اعتماد النص|Approve script')}
-        </button>
+      <div className={s.outputs}>
+        {Object.entries(outputs).map(([name, [title, hint, approve]]) => {
+          const ok = !!form[name + 'Approved']
+          return (
+            <div key={name} className={s.output}>
+              <label>
+                <strong>{t(title)}</strong>
+                <small>{t(hint)}</small>
+                <textarea
+                  dir="auto"
+                  rows={10}
+                  maxLength={5000}
+                  disabled={locked}
+                  value={form[name]}
+                  onChange={(e) => edit({ [name]: e.target.value })}
+                />
+              </label>
+              <button
+                type="button"
+                className={ok ? 'secondary' : 'primary'}
+                disabled={locked || ok || !form[name].trim()}
+                onClick={() => action('approve', name)}
+              >
+                {ok ? t('✓ Утверждено|✓ אושר|✓ معتمد|✓ Approved') : t(approve)}
+              </button>
+              <label className={s.revise}>
+                <input
+                  type="checkbox"
+                  checked={targets.includes(name)}
+                  disabled={locked}
+                  onChange={(e) =>
+                    choose(
+                      e.target.checked
+                        ? [...targets, name]
+                        : targets.filter((x) => x !== name),
+                    )
+                  }
+                />
+                {t(
+                  'Доработать с Gemini|שיפור עם Gemini|تعديل مع Gemini|Revise with Gemini',
+                )}
+              </label>
+            </div>
+          )
+        })}
       </div>
+      {!!targets.length && (
+        <div className={s.output}>
+          <label>
+            {t(
+              'Что изменить?|מה לשנות?|ما الذي تريد تغييره؟|What should change?',
+            )}
+            <strong>
+              {targets.map((name) => t(outputs[name][0])).join(' · ')}
+            </strong>
+            <textarea
+              dir="auto"
+              rows={3}
+              disabled={locked}
+              maxLength={1500}
+              value={comment}
+              onChange={(e) => note(e.target.value)}
+              placeholder={t(
+                'Например, сократи вступление и добавь крупный план картины.|למשל, לקצר את הפתיחה ולהוסיף תקריב.|مثلا اختصر المقدمة وأضف لقطة قريبة.|For example, shorten the opening and add a close-up.',
+              )}
+            />
+          </label>
+          <VoiceBrief
+            id={id}
+            photo={photo}
+            lang={lang}
+            t={t}
+            label="Надиктовать комментарий|הכתבת הערה|إملاء ملاحظة|Dictate feedback"
+            disabled={locked || !form.ready}
+            remaining={1500 - addition.length}
+            onBusy={voice}
+            onText={(text) => note(addition + text)}
+          />
+          <small>
+            {t(
+              'Gemini получит фото, задание, обе части и комментарий. Заменятся только отмеченные части. Утвердите их заново.|Gemini יקבל תמונה, הנחיות, שני חלקים והערה. רק החלקים שסומנו יוחלפו וידרשו אישור מחדש.|سيتلقى Gemini الصورة والتعليمات والجزأين والتعليق. ستتغير الأجزاء المحددة فقط وستحتاج إلى موافقة جديدة.|Gemini will receive the image, brief, both parts and feedback. Only selected parts will change and need approval again.',
+            )}
+          </small>
+          <button
+            className="primary"
+            type="button"
+            disabled={
+              locked ||
+              !form.ready ||
+              !comment.trim() ||
+              !(form.script.trim() || form.narration.trim())
+            }
+            onClick={() => action('revise')}
+          >
+            {t('Изменить выбранное|עדכון הבחירה|تعديل المحدد|Revise selection')}
+          </button>
+        </div>
+      )}
+      <button
+        type="button"
+        className="secondary"
+        disabled={locked || !dirty}
+        onClick={() => action('save')}
+      >
+        {t('Сохранить черновик|שמירת טיוטה|حفظ المسودة|Save draft')}
+      </button>
       {error ? (
         <p role="alert">
           {t(
@@ -198,12 +317,14 @@ export function PaintingScript({ id, photo, lang, t }) {
             busy
               ? 'Подождите…|נא להמתין…|انتظر…|Please wait…'
               : dirty
-                ? 'Есть правки. Сохраните сценарий отдельно.|שמרו את השינויים בתסריט בנפרד.|احفظ تعديلات النص بشكل منفصل.|Save script changes separately.'
+                ? 'Есть правки. Сохраните черновик или утвердите изменения.|שמרו את השינויים בתסריט בנפרד.|احفظ تعديلات النص بشكل منفصل.|Save script changes separately.'
                 : form.approved
-                  ? 'Сценарий одобрен и сохранён|התסריט אושר ונשמר|تم اعتماد النص وحفظه|Script approved and saved'
-                  : form.rev
-                    ? 'Черновик сохранён. Требуется одобрение.|טיוטה נשמרה. נדרש אישור.|حُفظت المسودة بانتظار الموافقة.|Draft saved. Approval required.'
-                    : '',
+                  ? 'Текст и сценарий утверждены. Можно перейти к монтажу.|הטקסט והתסריט אושרו. אפשר לערוך.|تم اعتماد النص والسيناريو. يمكنك المونتاج.|Both approved. Ready to edit.'
+                  : pending
+                    ? 'Для монтажа утвердите обе части.|אשרו את שני החלקים לפני העריכה.|اعتمد الجزأين قبل المونتاج.|Approve both parts before editing.'
+                    : form.rev
+                      ? 'Черновик сохранён|הטיוטה נשמרה|حُفظت المسودة|Draft saved'
+                      : '',
           )}
         </strong>
       )}

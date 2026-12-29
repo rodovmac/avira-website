@@ -146,7 +146,7 @@ export function GalleryEditor({ doc, t, initial, busy, upload }) {
     })
       .then((r) => (r.ok ? r.json() : null))
       .then((x) => {
-        if (active && x?.approved) write((old) => old || x.script)
+        if (active && x?.approved && x.narration) write((old) => old || x.narration)
       })
       .catch(() => {})
     return () => {

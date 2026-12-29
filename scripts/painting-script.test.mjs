@@ -12,6 +12,8 @@ test('private scripts match stored work, artist, image, language and version', a
     lang: 'ru',
     mode: 'auto',
     script: 'Scene 1',
+    narration: 'Hello',
+    target: 'script',
     idea: '',
     rev: 0,
   }
@@ -30,11 +32,35 @@ test('private scripts match stored work, artist, image, language and version', a
   assert.equal(await run('load', { photo: 'other' }), 404)
   assert.equal((await run('save')).approved, 0)
   assert.equal(await run('approve'), 409)
-  assert.equal((await run('approve', { rev: 1 })).approved, 1)
+  assert.equal((await run('approve', { rev: 1 })).approved, 0)
+  assert.equal(
+    (await run('approve', { rev: 2, target: 'narration' })).approved,
+    1,
+  )
   assert.equal((await run('load')).script, input.script)
   assert.equal((await run('load', {}, 'b')).script, undefined)
   assert.equal((await run('load', { lang: 'he' })).approved, undefined)
-  assert.equal((await run('save', { rev: 2, script: 'Revised' })).approved, 0)
+  const updated = await run('save', { rev: 3, script: 'Revised' })
+  assert.equal(updated.approved, 0)
+  assert.equal(updated.narrationApproved, 1)
+  assert.equal(updated.scriptApproved, 0)
+  assert.equal(await run('approve', { rev: 4, target: 'both' }), 400)
+  assert.equal(
+    await run('revise', { rev: 4, targets: [], comment: 'shorter' }),
+    400,
+  )
+  assert.equal(
+    await run('revise', { rev: 4, targets: ['script'], comment: ' ' }),
+    400,
+  )
+  db.exec(
+    "INSERT INTO painting_scripts VALUES('z','art-1','ru','photo-1','auto','','Old script',1,9)",
+  )
+  const legacy = await run('load', {}, 'z')
+  assert.equal(legacy.script, 'Old script')
+  assert.equal(legacy.narration, '')
+  assert.equal(legacy.scriptApproved, 1)
+  assert.equal(legacy.approved, 0)
   db.close()
 })
 test('Gemini receives a resized JPEG and only the requested brief', async () => {
@@ -63,12 +89,25 @@ test('Gemini receives a resized JPEG and only the requested brief', async () => 
         assert.equal(text.includes('A summer evening'), !!brief)
         return Response.json({
           candidates: [
-            { finishReason: 'STOP', content: { parts: [{ text: 'script' }] } },
+            {
+              finishReason: 'STOP',
+              content: {
+                parts: [
+                  {
+                    text: JSON.stringify({
+                      script: 'script',
+                      narration: 'hello',
+                    }),
+                  },
+                ],
+              },
+            },
           ],
         })
       },
     )
     assert.equal(answer.script, 'script')
+    assert.equal(answer.narration, 'hello')
   }
 })
 
@@ -105,4 +144,45 @@ test('dictation sends mono 16 kHz WAV, validates limits and rejects silence', as
     (await transcribe(Buffer.alloc(32000, 1), 'ru', 'test', send)).transcript,
     'hello',
   )
+})
+
+test('Gemini can replace only requested fields and cannot erase the rest', async () => {
+  const img = await sharp({
+    create: { width: 8, height: 8, channels: 3, background: 'blue' },
+  })
+    .png()
+    .toBuffer()
+  for (const targets of [['script'], ['narration'], ['narration', 'script']]) {
+    const result = await compose(
+      img,
+      'ru',
+      '',
+      'test',
+      async (_, opts) => {
+        const { generationConfig, contents } = JSON.parse(opts.body)
+        assert.deepEqual(generationConfig.responseSchema.required, targets)
+        assert.match(contents[0].parts[1].text, /shorter/)
+        return Response.json({
+          candidates: [
+            {
+              finishReason: 'STOP',
+              content: {
+                parts: [
+                  {
+                    text: JSON.stringify({
+                      script: 'new',
+                      narration: 'new',
+                      approved: 1,
+                    }),
+                  },
+                ],
+              },
+            },
+          ],
+        })
+      },
+      { targets, script: 'old', narration: 'old', comment: 'shorter' },
+    )
+    assert.deepEqual(Object.keys(result), targets)
+  }
 })

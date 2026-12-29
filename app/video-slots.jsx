@@ -46,6 +46,7 @@ export function VideoSlots({
   withdraw,
   library = [],
 }) {
+  const [blocked, block] = useState(true)
   const [opened, open] = useState(''),
     [editing, edit] = useState('')
   const dialog = useRef(null)
@@ -160,12 +161,12 @@ export function VideoSlots({
       <div className={s.toolbar}>
         <h3>{createLabel}</h3>
       </div>
-      {children}
+      {children(block)}
       <div className={s.toolbar}>
         <button
           type="button"
           className={s.create}
-          disabled={busy}
+          disabled={busy || blocked}
           aria-haspopup="dialog"
           onClick={() => showPicker(t('ru|he|ar|en'), 'create')}
         >

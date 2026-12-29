@@ -874,13 +874,13 @@ export function Desk({
               )
         }
       >
-        <PaintingScript
+        {(onBlock) => <PaintingScript onBlock={onBlock}
           key={[doc.id, doc.photos[0], langs[l]].join(':')}
           id={doc.id}
           photo={doc.photos[0]}
           lang={langs[l]}
           t={t}
-        />
+        />}
       </VideoSlots>
     )
   }

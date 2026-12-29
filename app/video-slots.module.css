@@ -301,3 +301,34 @@
   padding: 10px 0;
   background: #fffefa;
 }
+
+.outputs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
+  gap: 12px;
+}
+.output {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  min-width: 0;
+  background: #fffdf9;
+  border: 1px solid #ded4c7;
+  border-radius: 14px;
+}
+.output label {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+}
+.output label.revise {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.revise input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  accent-color: #24483d;
+}
