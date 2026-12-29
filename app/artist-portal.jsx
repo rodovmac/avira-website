@@ -23,7 +23,8 @@ const errorText =
   'Не удалось выполнить действие. Проверьте поля и повторите попытку.|בדקו את הפרטים ונסו שוב.|تحقق من البيانات وحاول مجدداً.|Check the fields and try again.'
 const waitText =
   'Создаём ролик. Он появится в этом кабинете.|הסרטון בהכנה ויופיע כאן.|جارٍ إنشاء الفيديو وسيظهر هنا.|Rendering your video. It will appear here.'
-const videoTitle = 'Мои ролики|הסרטונים שלי|فيديوهاتي|My videos'
+const studioArchive =
+  'Архив видеостудии|ארכיון הסטודיו|أرشيف الاستوديو|Studio archive'
 const studio = 'Создать ролик|יצירת סרטון|إنشاء فيديو|Create video'
 const add = 'Добавить картину|הוספת יצירה|إضافة لوحة|Add artwork'
 const privacy =
@@ -436,7 +437,7 @@ function compact(samples) {
   }
   return data
 }
-function Editor({ work, t, l, act, busy, back, named }) {
+function Editor({ work, t, l, act, busy, back, named, full }) {
   const [lang, selectLang] = useState(Object.keys(languages)[l] || 'he')
   const [subMode, mode] = useState(false)
   const [source, from] = useState(Object.keys(languages)[l] || 'he')
@@ -963,7 +964,7 @@ function Editor({ work, t, l, act, busy, back, named }) {
       )}
       <button
         className="primary"
-        disabled={blocked || invalid}
+        disabled={blocked || invalid || full}
         onClick={render}
       >
         {t(studio)}
@@ -1454,9 +1455,10 @@ export function ArtistPortal({ t, l, legacy, directUpload, resale }) {
         .querySelectorAll('video')
         .forEach((video) => video.pause())
   }
-  function renderVideos(matches) {
-    const clips = data.clips.filter(matches)
-    const uploads = (data.uploads || []).filter(matches)
+  function renderVideos(matches, mode = 'archive') {
+    const clips = mode === 'painting' ? [] : data.clips.filter(matches)
+    const uploads =
+      mode === 'studio' ? [] : (data.uploads || []).filter(matches)
     return (
       <>
         {' '}
@@ -1483,7 +1485,7 @@ export function ArtistPortal({ t, l, legacy, directUpload, resale }) {
                         '',
                       ) ||
                       selectedWork?.title ||
-                      t(videoTitle)
+                      t(studioArchive)
                     }
                     code={c.lang}
                   />
@@ -1524,8 +1526,7 @@ export function ArtistPortal({ t, l, legacy, directUpload, resale }) {
         )}
         {clips.length > 0 && (
           <details onToggle={stopHidden}>
-            <summary>{t(videoTitle)}</summary>
-            <h3>{t(videoTitle)}</h3>
+            <summary>{t(studioArchive)}</summary>
             <small>{t(privacy)}</small>
             <div className={css.grid}>
               {clips.map((c) => (
@@ -1606,12 +1607,16 @@ export function ArtistPortal({ t, l, legacy, directUpload, resale }) {
         a && (
           <>
             {work ? (
-              <Editor
-                named={a.mode === 'named'}
-                key={screen}
-                {...{ work, t, l, act, busy }}
-                back={home}
-              />
+              <>
+                {renderVideos((c) => c.work === work.id, 'studio')}
+                <Editor
+                  full={data.clips.length >= 5}
+                  named={a.mode === 'named'}
+                  key={screen}
+                  {...{ work, t, l, act, busy }}
+                  back={home}
+                />
+              </>
             ) : screen === 'add' ? (
               <>
                 <button
@@ -1758,7 +1763,7 @@ export function ArtistPortal({ t, l, legacy, directUpload, resale }) {
                       {data.clips.length >= 5 && (
                         <small>
                           {t(
-                            'Сохранено 5 роликов. Удалите один, чтобы создать новый.|מחקו סרטון כדי ליצור חדש.|احذف فيديو لإنشاء آخر.|Remove one of your five videos to create another.',
+                            'Сохранено 5 роликов. Откройте видеостудию и удалите один из архива, чтобы создать новый.|מחקו סרטון כדי ליצור חדש.|احذف فيديو لإنشاء آخر.|Remove one of your five videos to create another.',
                           )}
                         </small>
                       )}
@@ -1776,7 +1781,7 @@ export function ArtistPortal({ t, l, legacy, directUpload, resale }) {
                           </small>
                           <button
                             className="secondary"
-                            disabled={busy || running || data.clips.length >= 5}
+                            disabled={busy || running}
                             onClick={() => move(selectedWork.id)}
                           >
                             {t(studio)}
@@ -1809,7 +1814,7 @@ export function ArtistPortal({ t, l, legacy, directUpload, resale }) {
                           </button>
                         </article>
                       </div>
-                      {renderVideos((c) => c.work === selectedID)}
+                      {renderVideos((c) => c.work === selectedID, 'painting')}
                     </>
                   )}
                 </Desk>

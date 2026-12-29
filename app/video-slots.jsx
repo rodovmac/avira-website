@@ -97,14 +97,14 @@ export function VideoSlots({ t, slots, busy, onSet, upload, library = [] }) {
                       if (
                         confirm(
                           t(
-                            'Убрать видео только для этого языка?|להסיר את הסרטון משפה זו בלבד?|إزالة الفيديو لهذه اللغة فقط؟|Remove video for this language only?',
+                            'Удалить ролик только из этого квадрата? В остальных языковых версиях он сохранится.|למחוק רק ממשבצת זו? הסרטון יישאר בשאר השפות.|حذف الفيديو من هذه الخانة فقط؟ سيبقى باللغات الأخرى.|Delete from this slot only? Other language versions will keep this video.',
                           ),
                         )
                       )
                         onSet(code, null)
                     }}
                   >
-                    {t('Очистить|ניקוי|إفراغ|Clear')}
+                    {t('Удалить|מחיקה|حذف|Delete')}
                   </button>
                 </>
               )}
