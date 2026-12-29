@@ -37,6 +37,7 @@ export function SlotTarget({ value, onChange, t, disabled }) {
 export function VideoSlots({
   t,
   slots,
+  children,
   busy,
   onSet,
   upload,
@@ -75,16 +76,6 @@ export function VideoSlots({
             'Ролики по языкам сайта|סרטונים לפי שפת האתר|الفيديوهات حسب لغة الموقع|Videos by site language',
           )}
         </h3>
-        <button
-          type="button"
-          className={s.create}
-          disabled={busy}
-          aria-haspopup="dialog"
-          onClick={() => showPicker(t('ru|he|ar|en'), 'create')}
-        >
-          <Film size={17} />
-          {createLabel}
-        </button>
       </div>
       <small>
         {t(
@@ -165,6 +156,22 @@ export function VideoSlots({
             </div>
           )
         })}
+      </div>
+      <div className={s.toolbar}>
+        <h3>{createLabel}</h3>
+      </div>
+      {children}
+      <div className={s.toolbar}>
+        <button
+          type="button"
+          className={s.create}
+          disabled={busy}
+          aria-haspopup="dialog"
+          onClick={() => showPicker(t('ru|he|ar|en'), 'create')}
+        >
+          <Film size={17} />
+          {t('Монтаж видео|עריכת וידאו|تحرير الفيديو|Edit video')}
+        </button>
       </div>
       <dialog
         className={s.chooser}

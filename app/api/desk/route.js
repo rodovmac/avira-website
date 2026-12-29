@@ -1,5 +1,6 @@
 import { interiorOwner, isSameOriginWrite } from '../../auth'
 import { getDb } from '../../../db'
+import { paintingScript } from '../../../lib/painting-script.mjs'
 import { deskChat } from '../../../lib/desk-chat.mjs'
 import { limit, digest, setupInbox } from '../../../lib/inbox.mjs'
 export const dynamic = 'force-dynamic'
@@ -38,6 +39,11 @@ async function handle(req) {
       )
     )
       return reply(null, 413)
+    if (post && q.has('script')) {
+      if (!owner) return reply(null, 401)
+      if (+req.headers.get('content-length') > 42000) return reply(null, 413)
+      return await paintingScript(getDb(), internal, await req.json(), reply)
+    }
     if (post && q.has('chat')) {
       if (+req.headers.get('content-length') > 20000) return reply(null, 413)
       const x = await req.json()

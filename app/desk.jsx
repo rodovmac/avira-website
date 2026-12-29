@@ -41,6 +41,7 @@ import {
 import { whatsappNumber } from '../lib/whatsapp-number.mjs'
 import { ReceiveProfile, portraitLabel, videoLabel } from './profile-transfer'
 import { ReceiveWall } from './wall'
+import { PaintingScript } from './painting-script'
 import { VideoSlots } from './video-slots'
 import { videosOf } from '../deploy/admin/desk-fields.mjs'
 import { DeskMovie } from './desk-movie'
@@ -872,7 +873,15 @@ export function Desk({
                 </label>
               )
         }
-      />
+      >
+        <PaintingScript
+          key={[doc.id, doc.photos[0], langs[l]].join(':')}
+          id={doc.id}
+          photo={doc.photos[0]}
+          lang={langs[l]}
+          t={t}
+        />
+      </VideoSlots>
     )
   }
   function upload(
@@ -1708,9 +1717,7 @@ export function Desk({
                         </>
                       )}
                     </>
-                  ) : (
-                    renderSlots()
-                  )}
+                  ) : null}
                   {input('caption')}
                   <h3>{t('Переводы|תרגומים|الترجمات|Translations')}</h3>
                   <small>
@@ -1754,6 +1761,7 @@ export function Desk({
                         .map((f) => input(f, language))}
                     </div>
                   )}
+                  {!profile && renderSlots()}
                 </fieldset>
               )}
               <small>
